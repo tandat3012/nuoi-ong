@@ -225,7 +225,11 @@ export class AuthService {
         })
         .catch(throwClerkError);
       if (!result.verified)
-        throw new BadRequestException('Current password is incorrect');
+        throw new BadRequestException({
+          code: 'INVALID_CREDENTIALS',
+          reason: 'form_password_incorrect',
+          message: 'Current password is incorrect',
+        });
       await this.clerkClient.users
         .updateUser(clerkUserId, {
           password: input.newPassword,
