@@ -1,3 +1,4 @@
+import { validationErrorMessage } from "../../shared/api/validation-error.ts";
 export type WarrantyStatus =
   | "RECEIVED"
   | "AT_PARTNER"
@@ -174,6 +175,8 @@ export function lineAssets<T extends { itemId: string }>(
 }
 
 export function warrantyErrorMessage(error: unknown) {
+  const validation = validationErrorMessage(error);
+  if (validation) return validation;
   const failure = error as { details?: { code?: string; message?: string | string[] }; message?: string } | null;
   const code = failure?.details?.code;
   if (code && MESSAGES[code]) return MESSAGES[code];

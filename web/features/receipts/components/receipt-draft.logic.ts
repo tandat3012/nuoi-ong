@@ -1,3 +1,4 @@
+import { validationErrorMessage } from "../../../shared/api/validation-error.ts";
 import type {
   CreateReceiptInput,
   ReceiptDetail,
@@ -212,6 +213,10 @@ export function receiptSaveErrorMessage(
   message: string,
   action: 'tạo' | 'cập nhật',
 ) {
+  if (status === 400) {
+    const validation = validationErrorMessage(message);
+    if (validation) return validation;
+  }
   if (status === 403)
     return `Bạn không có quyền ${action} phiếu nhập trong trang trại này.`;
   if (status === 401) return 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.';

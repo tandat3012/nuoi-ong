@@ -1,3 +1,4 @@
+import { validationErrorMessage } from "../../shared/api/validation-error.ts";
 import type {
   DeliveryAction,
   PaymentMethod,
@@ -31,6 +32,8 @@ export const deliveryActionLabels: Record<DeliveryAction, string> = {
 };
 
 export function deliveryErrorMessage(error: unknown) {
+  const validation = validationErrorMessage(error);
+  if (validation) return validation;
   const failure = error as { status?: number; message?: string } | null;
   const message = failure?.message ?? "";
   if (message.includes("Only the shipper"))
