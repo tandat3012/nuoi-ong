@@ -19,7 +19,7 @@ const PRODUCTS = [
     price: '4500000',
     step: '1',
     status: 'PUBLISHED',
-    images: 2,
+    images: 1,
   },
   {
     slug: 'binh-tao-khoi-inox',
@@ -84,7 +84,12 @@ const PRODUCTS = [
 ];
 
 type IdRow = QueryResultRow & { id: string };
-type ItemRow = IdRow & { code: string; unit_code: string; unit_id: string };
+type ItemRow = IdRow & {
+  code: string;
+  unit_code: string;
+  unit_id: string;
+  image_url: string | null;
+};
 type WarehouseRow = IdRow & { farm_id: string };
 
 export async function seedStorefront(pool: Pool): Promise<void> {
@@ -113,7 +118,7 @@ export async function seedStorefront(pool: Pool): Promise<void> {
     }
 
     const items = await client.query<ItemRow>(
-      `SELECT i.id, i.code, i.unit_id, u.code AS unit_code FROM items i
+      `SELECT i.id, i.code, i.unit_id, u.code AS unit_code, i.image_url FROM items i
        JOIN units u ON u.id = i.unit_id
        WHERE i.farm_id = $1 AND i.status = 'ACTIVE' AND u.status = 'ACTIVE'
          AND i.code = ANY($2::text[]) FOR SHARE OF i, u`,
@@ -169,6 +174,7 @@ export async function seedStorefront(pool: Pool): Promise<void> {
       );
       const productId = result.rows[0].id;
       const item = itemByCode.get(product.itemCode)!;
+      const imageUrl = item.image_url || '/assets/bee-farm-hero.jpg';
       // The demo item's farm mapping identifies its variant across runs.
       const existing = await client.query<IdRow & { product_id: string }>(
         `SELECT v.id, v.product_id FROM store_variant_items m
@@ -206,19 +212,24 @@ export async function seedStorefront(pool: Pool): Promise<void> {
       }
 
       for (let position = 0; position < product.images; position++) {
-        // shortcut: dùng ảnh trại chung, thay khi có bộ ảnh sản phẩm.
         await client.query(
           `INSERT INTO store_product_images (product_id, url, alt, position)
-           VALUES ($1, '/assets/bee-farm-hero.jpg', $2, $3)
+           VALUES ($1, $2, $3, $4)
            ON CONFLICT (product_id, position) DO UPDATE SET
              url = EXCLUDED.url, alt = EXCLUDED.alt, updated_at = now()`,
           [
             productId,
+            imageUrl,
             `Ảnh minh họa ${product.name} (${position + 1})`,
             position,
           ],
         );
       }
+      await client.query(
+        `DELETE FROM store_product_images
+         WHERE product_id = $1 AND position > 0 AND url = '/assets/bee-farm-hero.jpg'`,
+        [productId],
+      );
     }
     await client.query('COMMIT');
   } catch (error) {
@@ -250,7 +261,7 @@ async function main() {
   try {
     await seedStorefront(pool);
     console.info(
-      'Storefront seed completed: 4 categories, 6 products, 6 variants, 7 images and 1 warehouse setting.',
+      'Storefront seed completed: 4 categories, 6 products, 6 variants, 6 images and 1 warehouse setting.',
     );
   } finally {
     await pool.end();

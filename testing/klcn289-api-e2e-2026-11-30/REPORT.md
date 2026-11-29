@@ -8,6 +8,20 @@ Ngày chạy: 30/11/2026 (Asia/Ho_Chi_Minh).
 - Môi trường: Node.js 26.13.1; Jest theo `api/test/jest-e2e.json`, `--runInBand`; PostgreSQL 18 trong container tạm `nuoi-ong-klcn289-e2e-20261130`, cổng loopback 55439, dữ liệu tmpfs.
 - Mỗi lượt dùng database mới, xác nhận `current_database()` trước khi migrate bằng `api/scripts/migrate.cjs`. Không chạy core/catalog seed; các test tạo fixture riêng. Không thay `.env` hay database dự án.
 
+## Cập nhật sau khi thống nhất dữ liệu một ảnh
+
+Thành viên nhóm xác nhận việc mỗi sản phẩm dùng một ảnh là có chủ đích trong thay đổi Cloudinary. Đã cập nhật test storefront từ 23 thành 22 bản ghi (4 danh mục + 6 sản phẩm + 6 biến thể + 6 ảnh), và thông báo CLI từ 7 thành 6 ảnh. Bản cập nhật chia sẻ cùng thay đổi seed một ảnh sẵn có, lấy URL từ `items.image_url` và dùng ảnh dự phòng khi thiếu URL.
+
+| Lượt sau sửa | PASS | FAIL | Tổng | Suite |
+| --- | ---: | ---: | ---: | --- |
+| Storefront seed riêng, database mới | 7 | 0 | 7 | 1/1 PASS |
+| Toàn bộ API E2E, database sạch lần 1 | 767 | 0 | 767 | 41/41 PASS |
+| Toàn bộ API E2E, database sạch lần 2 | 767 | 0 | 767 | 41/41 PASS |
+
+Log/JSON local: `imagefix-storefront`, `imagefix-full1`, `imagefix-full2` (đuôi `.log`/`.json`). Database lần lượt là `klcn289_test_imagefix_storefront`, `klcn289_test_imagefix_full1`, `klcn289_test_imagefix_full2`, cùng PostgreSQL tạm cổng 55439; migrate từ rỗng trước từng lượt. Hai lượt toàn bộ mất 59.660 giây và 61.604 giây theo Jest. Hai ca KLCN289 tiếp tục PASS trong cả hai lượt. Kết quả cũ bên dưới được giữ làm lịch sử, đã được thay thế bằng kết quả mới này.
+
+Prettier và ESLint trên test storefront/script seed, cùng `git diff --check`: PASS. Bản minh chứng cho slide: [MINH_CHUNG_KIEM_THU_SLIDE.md](MINH_CHUNG_KIEM_THU_SLIDE.md).
+
 ## Thay đổi
 
 1. `api/test/stock-document-approval.integration.e2e-spec.ts`: chuẩn hóa thứ tự cả mảng thực tế và kỳ vọng, gồm cả nhánh duyệt trực tiếp từng bị so sánh theo thứ tự `created_at`. So sánh chính xác người nhận và **toàn bộ type**, giữ kiểm tra số lượng; không loại bỏ bản ghi trùng khi chuẩn hóa. Vẫn kiểm tra approver, creator và actor như hợp đồng hiện hành.
@@ -16,7 +30,7 @@ Ngày chạy: 30/11/2026 (Asia/Ho_Chi_Minh).
 
 Không thay đổi code nghiệp vụ, schema hoặc migration.
 
-## Kết quả có log
+## Kết quả trước khi cập nhật test seed một ảnh
 
 | Lượt | PASS | FAIL | SKIP | Tổng |
 | --- | ---: | ---: | ---: | ---: |
@@ -40,7 +54,7 @@ Prettier check, ESLint trên bốn file đã sửa, và `git diff --check`: PASS
 
 ## Lệnh và bằng chứng
 
-Bản commit chia sẻ gồm bốn file test/fixture đã sửa và báo cáo này. Runner, log/JSON thô và script migration local được giữ tại máy, không nằm trong commit. Các lệnh runner dưới đây ghi lại cách đã chạy ở checkout local; kết quả toàn bộ (bao gồm lỗi seed storefront) phụ thuộc cả những thay đổi chưa commit của checkout đó.
+Bản commit đầu (`bc542b1`) gồm bốn file test/fixture đã sửa và báo cáo này. Runner, log/JSON thô và script migration local được giữ tại máy, không nằm trong commit. Các lệnh runner dưới đây ghi lại cách đã chạy ở checkout local; kết quả toàn bộ (bao gồm lỗi seed storefront) phụ thuộc cả những thay đổi chưa commit của checkout đó.
 
 Chạy từ thư mục gốc dự án, sau khi tạo PostgreSQL tạm:
 
