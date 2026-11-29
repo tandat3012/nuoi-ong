@@ -1,3 +1,4 @@
+import { validationErrorMessage } from "../../shared/api/validation-error.ts";
 import type { RequestsQuery, RequestStatus, TransferRequestRow } from "./types/request";
 import { FARM_ADMIN_ROLES, MAINTENANCE_SCHEDULE_ROLES, WAREHOUSE_MANAGE_ROLES, hasAnyRole } from "../auth/farm-roles.ts";
 
@@ -175,7 +176,7 @@ export function requestErrorMessage(status: number | null, message: string) {
     if (/description|Description/.test(message))
       return "Mô tả phải có từ 3 đến 4000 ký tự.";
     if (/scheduledAt/.test(message)) return "Hãy chọn ngày và giờ bảo trì hợp lệ.";
-    return "Dữ liệu yêu cầu không hợp lệ. Vui lòng kiểm tra lại thông tin đã nhập.";
+    return validationErrorMessage(message) ?? "Dữ liệu yêu cầu không hợp lệ. Vui lòng kiểm tra lại thông tin đã nhập.";
   }
   return "Chưa nhận được kết quả. Hãy kiểm tra dữ liệu đã tải lại trước khi thử tiếp.";
 }

@@ -49,7 +49,26 @@ export class AccountProvisioningService {
       .from(personnelAccountProvisions)
       .where(eq(personnelAccountProvisions.id, input.requestId));
     if (!provision) {
-      await this.personnel.validateCreation(farmId, clerkUserId, input);
+      await this.personnel
+        .validateCreation(farmId, clerkUserId, input)
+        .catch((error: unknown) => {
+          if (
+            error instanceof HttpException &&
+            [400, 403, 404, 409].includes(error.getStatus())
+          ) {
+            const response = error.getResponse();
+            throw new HttpException(
+              {
+                ...(typeof response === 'object'
+                  ? response
+                  : { message: response }),
+                editable: true,
+              },
+              error.getStatus(),
+            );
+          }
+          throw error;
+        });
       await this.database.db
         .insert(personnelAccountProvisions)
         .values({
@@ -113,14 +132,16 @@ export class AccountProvisioningService {
               });
             user =
               recovered.data[0] ??
-              (await this.clerk.users.createUser({
-                externalId,
-                emailAddress: [payload.email],
-                emailAddressIdentificationStatus: ['reserved'],
-                firstName: payload.fullName,
-                password: input.initialPassword,
-                banned: true,
-              }));
+              (await this.clerk.users
+                .createUser({
+                  externalId,
+                  emailAddress: [payload.email],
+                  emailAddressIdentificationStatus: ['reserved'],
+                  firstName: payload.fullName,
+                  password: input.initialPassword,
+                  banned: true,
+                })
+                .catch((error: unknown) => throwClerkError(error, true)));
           }
         } catch (error) {
           if (error instanceof HttpException) throw error;

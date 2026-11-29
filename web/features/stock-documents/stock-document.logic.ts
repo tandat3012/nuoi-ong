@@ -1,3 +1,4 @@
+import { validationErrorMessage } from "../../shared/api/validation-error.ts";
 import {
   STOCK_WRITE_ROLES,
   WAREHOUSE_MANAGE_ROLES,
@@ -127,6 +128,10 @@ export function stockDocumentErrorMessage(
   status: number | null,
   message: string,
 ) {
+  if (status === 400) {
+    const validation = validationErrorMessage(message);
+    if (validation) return validation;
+  }
   if (status === 401)
     return "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.";
   if (status === 403)

@@ -5,9 +5,39 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 
+const credentialReasons = new Set([
+  'form_password_length_too_short',
+  'form_password_length_too_long',
+  'form_password_size_in_bytes_exceeded',
+  'form_password_no_lowercase',
+  'form_password_no_uppercase',
+  'form_password_no_number',
+  'form_password_no_special_char',
+  'form_password_not_strong_enough',
+  'form_password_pwned',
+  'form_password_compromised',
+  'form_password_matches_identifier',
+  'form_password_incorrect',
+  'form_password_or_identifier_incorrect',
+  'form_password_validation_failed',
+  'form_new_password_matches_current',
+  'form_param_format_invalid',
+  'form_param_value_invalid',
+  'form_param_nil',
+  'form_email_address_blocked',
+  'form_identifier_not_found',
+  'not_allowed_access',
+]);
+
 // Clerk exceptions may contain credential requests; expose only our fixed messages/codes.
-export function throwClerkError(error: unknown): never {
-  const failure = error as { status?: number; errors?: { code?: string }[] };
+export function throwClerkError(error: unknown, editable = false): never {
+  const failure = error as {
+    status?: number;
+    errors?: {
+      code?: string;
+      meta?: { paramName?: string; param_name?: string };
+    }[];
+  };
   const codes = Array.isArray(failure?.errors)
     ? failure.errors.map((item) => item?.code ?? '')
     : [];
@@ -27,15 +57,34 @@ export function throwClerkError(error: unknown): never {
   )
     throw new ConflictException({
       code: 'ACCOUNT_ALREADY_EXISTS',
+      editable,
+      field: 'email',
       message:
         'An account already uses this email. Add the existing account instead.',
     });
-  if (failure?.status === 400 || failure?.status === 422)
+  if (failure?.status === 400 || failure?.status === 422) {
+    const reason = codes.find((code) => credentialReasons.has(code));
+    const detail = failure.errors?.find((item) => item.code === reason);
+    const parameter = detail?.meta?.paramName ?? detail?.meta?.param_name;
+    const field =
+      parameter === 'email_address' ||
+      parameter === 'email_address[0]' ||
+      parameter === 'emailAddress'
+        ? 'email'
+        : parameter === 'password'
+          ? 'initialPassword'
+          : parameter === 'first_name'
+            ? 'fullName'
+            : undefined;
     throw new BadRequestException({
       code: 'INVALID_CREDENTIALS',
+      reason,
+      field,
+      editable,
       message:
         'Check the email and password. The password must meet the sign-in security requirements.',
     });
+  }
   throw new ServiceUnavailableException({
     code: 'IDENTITY_UNAVAILABLE',
     message: 'The identity service is unavailable. Retry the same request.',
