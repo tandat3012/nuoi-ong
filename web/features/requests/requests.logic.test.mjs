@@ -124,7 +124,7 @@ test("API auth, not-found and validation failures have Vietnamese messages", () 
   assert.match(requestErrorMessage(400, "rejectionReason must be longer than or equal to 3 characters"), /3 đến 1000/);
   assert.match(requestErrorMessage(400, "Description must have at least 3 characters"), /3 đến 4000/);
   assert.match(requestErrorMessage(400, "scheduledAt must be a valid ISO 8601 date string"), /ngày và giờ/);
-  assert.match(requestErrorMessage(400, "assetId must be a UUID"), /Dữ liệu yêu cầu không hợp lệ/);
+  assert.match(requestErrorMessage(400, "assetId must be a UUID"), /Tài sản: lựa chọn không hợp lệ/);
   assert.match(requestErrorMessage(null, "offline"), /Chưa nhận được kết quả/);
 });
 
@@ -169,8 +169,10 @@ test("transfer destinations use joined names with code fallbacks", () => {
   assert.equal(transferDestination({ toWarehouseName: null, toWarehouseCode: "K1", toLocationName: null, toLocationCode: "A" }), "K1 — A");
 });
 
-test("only the owner or admin approves a maintenance request (P1-05)", () => {
-  assert.equal(requestActions(["WAREHOUSE_MANAGER"], "PENDING_APPROVAL", true).approve, false);
+test("owner, admin, warehouse manager and maintenance staff approve a maintenance request", () => {
+  assert.equal(requestActions(["WAREHOUSE_MANAGER"], "PENDING_APPROVAL", true).approve, true);
+  assert.equal(requestActions(["MAINTENANCE_STAFF"], "PENDING_APPROVAL", true).approve, true);
+  assert.equal(requestActions(["EMPLOYEE"], "PENDING_APPROVAL", true).approve, false);
   assert.equal(requestActions(["WAREHOUSE_MANAGER"], "PENDING_APPROVAL").approve, true);
   assert.equal(requestActions(["FARM_OWNER"], "PENDING_APPROVAL", true).approve, true);
 });

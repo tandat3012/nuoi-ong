@@ -53,6 +53,7 @@ import {
 } from '../../common/swagger-docs';
 import {
   FARM_AREA_ROLES,
+  RESTOCK_ROLES,
   WAREHOUSE_MANAGE_ROLES,
 } from '../auth/farm-access/farm-role-groups';
 
@@ -166,6 +167,7 @@ export class CatalogController {
   }
 
   @Get('items')
+  @FarmRoles(...RESTOCK_ROLES)
   @UseGuards(FarmAccessGuard)
   @ApiOperation({
     summary: 'Danh sách vật tư, dụng cụ và thiết bị',
@@ -186,6 +188,12 @@ export class CatalogController {
     'Cách theo dõi tồn kho.',
   )
   @ApiEnumQuery('status', recordStatus.enumValues, 'Trạng thái mặt hàng.')
+  @ApiUuidQuery('categoryId', 'Lọc theo danh mục.')
+  @ApiEnumQuery(
+    'excludeTrackingMode',
+    trackingMode.enumValues,
+    'Loại trừ cách theo dõi tồn kho.',
+  )
   @ApiOkResponse({
     description: 'Trang kết quả; ngưỡng minStockLevel là chuỗi thập phân.',
     schema: {
@@ -232,7 +240,17 @@ export class CatalogController {
     @Query('itemType') itemTypeValue?: string | string[],
     @Query('trackingMode') trackingModeValue?: string,
     @Query('status') statusValue?: string,
+    @Query('categoryId') categoryIdValue?: string,
+    @Query('excludeTrackingMode') excludeTrackingModeValue?: string,
   ) {
+    const categoryId = categoryIdValue
+      ? requireUuid(categoryIdValue, 'categoryId')
+      : undefined;
+    const excludeTrackingMode = parseOptionalEnum(
+      excludeTrackingModeValue,
+      trackingMode.enumValues,
+      'excludeTrackingMode',
+    );
     return this.catalogService.listItems({
       farmId: requireUuid(farmIdValue, 'farmId'),
       ...parsePagination(pageValue, pageSizeValue),
@@ -244,6 +262,8 @@ export class CatalogController {
         'trackingMode',
       ),
       status: parseOptionalEnum(statusValue, recordStatus.enumValues, 'status'),
+      ...(categoryId ? { categoryId } : {}),
+      ...(excludeTrackingMode ? { excludeTrackingMode } : {}),
     });
   }
 
@@ -318,6 +338,7 @@ export class CatalogController {
   }
 
   @Get('suppliers')
+  @FarmRoles(...RESTOCK_ROLES)
   @UseGuards(FarmAccessGuard)
   @ApiOperation({ summary: 'Danh sách nhà cung cấp' })
   @ApiFarmIdQuery()
@@ -383,6 +404,7 @@ export class CatalogController {
   }
 
   @Get('suppliers/:id')
+  @FarmRoles(...RESTOCK_ROLES)
   @UseGuards(FarmAccessGuard)
   @ApiOperation({ summary: 'Chi tiết nhà cung cấp' })
   @ApiUuidParam('id', 'ID nhà cung cấp.')
@@ -436,6 +458,7 @@ export class CatalogController {
   }
 
   @Get('locations')
+  @FarmRoles(...RESTOCK_ROLES)
   @UseGuards(FarmAccessGuard)
   @ApiOperation({ summary: 'Danh sách vị trí' })
   @ApiFarmIdQuery()

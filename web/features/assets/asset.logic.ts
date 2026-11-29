@@ -1,3 +1,4 @@
+import { validationErrorMessage } from "../../shared/api/validation-error.ts";
 import type { AssetFilters, AssetStatus } from "./types/asset";
 import { WAREHOUSE_MANAGE_ROLES, hasAnyRole } from "../auth/farm-roles.ts";
 
@@ -64,6 +65,8 @@ export function assetError(
   error: unknown,
   write = false,
 ): { message: string; reloadRequired: boolean } {
+  const validation = validationErrorMessage(error);
+  if (validation) return { message: validation, reloadRequired: false };
   const status =
     error && typeof error === "object" && "status" in error ? error.status : 0;
   if (status === 400 && error instanceof Error) {

@@ -1280,15 +1280,20 @@ export class StoreOrdersService implements StockTransferHook {
           )
           .orderBy(asc(storeOrderItems.id))
       : [];
+    // Group once instead of filtering all lines per order; keeps line order.
+    const linesByOrder = new Map<
+      string,
+      Omit<(typeof lines)[number], 'orderId'>[]
+    >();
+    for (const { orderId, ...line } of lines) {
+      const group = linesByOrder.get(orderId);
+      if (group) group.push(line);
+      else linesByOrder.set(orderId, [line]);
+    }
     return rows.map(({ orderNumber, ...row }) => ({
       ...row,
       code: orderCode(orderNumber),
-      items: lines
-        .filter((line) => line.orderId === row.id)
-        .map(({ orderId, ...line }) => {
-          void orderId;
-          return line;
-        }),
+      items: linesByOrder.get(row.id) ?? [],
     }));
   }
 
@@ -1506,8 +1511,6 @@ export class StoreOrdersService implements StockTransferHook {
   /**
    * First sales warehouse, in stable farm order, that alone holds every line:
    * an order is never split across warehouses.
-   * shortcut: one stock query per warehouse and line, fine for a handful of
-   * farms and small carts; batch per warehouse if farms grow into the dozens.
    */
   private async pickWarehouse(
     tx: Transaction,
@@ -1730,7 +1733,11 @@ export class StoreOrdersService implements StockTransferHook {
         .from(storeOrders)
         .innerJoin(users, eq(users.id, storeOrders.userId))
         .where(where)
-        .orderBy(desc(storeOrders.createdAt), desc(storeOrders.id))
+        .orderBy(
+          // NULLS LAST matches the (…, created_at DESC NULLS LAST, id) indexes; created_at is NOT NULL.
+          sql`${storeOrders.createdAt} DESC NULLS LAST`,
+          desc(storeOrders.id),
+        )
         .limit(filters.pageSize)
         .offset(filters.offset),
       db

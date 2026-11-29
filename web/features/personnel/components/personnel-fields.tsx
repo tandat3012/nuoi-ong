@@ -19,9 +19,11 @@ const OPERATIONAL_ROLES = [
 export function WorkProfileFields({
   value,
   onChange,
+  errors,
 }: {
   value: WorkProfile;
   onChange: (value: WorkProfile) => void;
+  errors?: Record<string, string>;
 }) {
   return (
     <div className="grid gap-4 sm:grid-cols-2">
@@ -38,23 +40,50 @@ export function WorkProfileFields({
           </span>
           <Input
             value={value[key] ?? ""}
-            maxLength={key === "jobTitle" ? 100 : 50}
+            aria-invalid={!!errors?.[key]}
+            aria-describedby={
+              errors?.[key] ? `personnel-${key}-error` : undefined
+            }
+            maxLength={key === "phone" ? 10 : key === "jobTitle" ? 100 : 50}
             type={key === "phone" ? "tel" : "text"}
+            inputMode={key === "phone" ? "numeric" : undefined}
+            pattern={key === "phone" ? "0[35789][0-9]{8}" : undefined}
+            title={
+              key === "phone"
+                ? "Nhập 10 chữ số, bắt đầu bằng 03, 05, 07, 08 hoặc 09."
+                : undefined
+            }
+            placeholder={key === "phone" ? "Ví dụ: 0912345678" : undefined}
             onChange={(event) =>
               onChange({ ...value, [key]: event.target.value || null })
             }
           />
+          {errors?.[key] && (
+            <p
+              id={`personnel-${key}-error`}
+              className="text-xs text-destructive"
+            >
+              {errors[key]}
+            </p>
+          )}
         </label>
       ))}
       <label className="space-y-1 text-sm font-medium sm:col-span-2">
         <span>Ghi chú</span>
         <Textarea
           value={value.note ?? ""}
+          aria-invalid={!!errors?.note}
+          aria-describedby={errors?.note ? "personnel-note-error" : undefined}
           maxLength={4000}
           onChange={(event) =>
             onChange({ ...value, note: event.target.value || null })
           }
         />
+        {errors?.note && (
+          <p id="personnel-note-error" className="text-xs text-destructive">
+            {errors.note}
+          </p>
+        )}
       </label>
     </div>
   );

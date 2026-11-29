@@ -1,3 +1,4 @@
+import { validationErrorMessage } from "../../shared/api/validation-error.ts";
 import {
   STOCK_WRITE_ROLES,
   WAREHOUSE_MANAGE_ROLES,
@@ -57,6 +58,16 @@ export function canCreateStockDocuments(roles: readonly string[]) {
   return hasAnyRole(roles, STOCK_WRITE_ROLES);
 }
 
+/** Receipts and transfers: a store manager also drafts them, for the sales warehouse. */
+export function canCreateRestock(roles: readonly string[]) {
+  return canCreateStockDocuments(roles) || roles.includes("STORE_MANAGER");
+}
+
+/** A store manager with no stock role: transfers go from a source warehouse into the sales warehouse. */
+export function isSalesRestockOnly(roles: readonly string[]) {
+  return !canCreateStockDocuments(roles) && roles.includes("STORE_MANAGER");
+}
+
 /**
  * Mirrors the API rules: approvers confirm drafts directly and review submitted
  * documents; employees edit, cancel and submit only their own drafts.
@@ -64,11 +75,12 @@ export function canCreateStockDocuments(roles: readonly string[]) {
 export function stockDocumentActions(
   viewer: StockDocumentViewer,
   document: StockDocumentState,
+  canCreate = canCreateStockDocuments(viewer.roles),
 ) {
   const approver = canApproveStockDocuments(viewer.roles);
   const own =
     Boolean(viewer.memberId) && document.createdByMemberId === viewer.memberId;
-  const ownWriter = canCreateStockDocuments(viewer.roles) && own;
+  const ownWriter = canCreate && own;
   const draft = document.status === "DRAFT" || document.status === "COUNTING";
   const pending = document.status === "PENDING_APPROVAL";
   return {
@@ -116,6 +128,10 @@ export function stockDocumentErrorMessage(
   status: number | null,
   message: string,
 ) {
+  if (status === 400) {
+    const validation = validationErrorMessage(message);
+    if (validation) return validation;
+  }
   if (status === 401)
     return "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.";
   if (status === 403)

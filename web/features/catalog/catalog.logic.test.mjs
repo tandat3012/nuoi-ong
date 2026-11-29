@@ -52,7 +52,7 @@ test('catalogError maps API failures to Vietnamese messages', () => {
   assert.match(catalogError({ status: 403 }), /không có quyền/);
   assert.equal(
     catalogError({ status: 400, details: { message: ['email must be an email'] } }),
-    'Dữ liệu không hợp lệ: email must be an email',
+    'Email: phải đúng định dạng email.',
   );
   assert.match(catalogError(new Error('boom')), /Không thể xử lý/);
 });

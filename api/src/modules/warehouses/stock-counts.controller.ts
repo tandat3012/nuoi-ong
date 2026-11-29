@@ -30,6 +30,7 @@ import {
   OPENAPI_PAGE,
 } from '../../common/swagger-docs';
 import {
+  normalizeSearch,
   parseOptionalEnum,
   parsePagination,
   requireUuid,
@@ -139,12 +140,15 @@ export class StockCountsController {
     @Query('page') page?: string,
     @Query('pageSize') pageSize?: string,
     @Query('status') status?: string,
+    @Query('search') search?: string,
   ) {
+    const normalizedSearch = normalizeSearch(search);
     return this.service.list({
       clerkUserId: auth.clerkUserId,
       farmId: requireUuid(farmId, 'farmId'),
       ...parsePagination(page, pageSize),
       status: parseOptionalEnum(status, stockCountStatus.enumValues, 'status'),
+      ...(normalizedSearch ? { search: normalizedSearch } : {}),
     });
   }
 
@@ -304,7 +308,8 @@ export class StockCountsController {
     description: 'Thiếu hoặc không hợp lệ Clerk session JWT.',
   })
   @ApiForbiddenResponse({
-    description: 'Chỉ quản trị viên hoặc chủ trang trại được xác nhận phiếu.',
+    description:
+      'Chỉ ADMIN, FARM_OWNER (toàn Farm) hoặc WAREHOUSE_MANAGER (kho được phân công) được xác nhận phiếu; người lập không được tự duyệt phiếu có chênh lệch (SELF_APPROVAL).',
   })
   async confirm(
     @CurrentAuth() auth: { clerkUserId: string },

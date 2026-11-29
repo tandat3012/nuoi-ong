@@ -149,6 +149,27 @@ describe('Store orders (migrated PostgreSQL)', () => {
       ).toBe('585000');
     }));
 
+  it('lists each delivery with only its own lines', () =>
+    inRollback(async ({ ids, service, issues, input }) => {
+      const orders: string[] = [];
+      for (const quantity of [3, 2]) {
+        const { order } = await service.create(ids.customer, input(quantity));
+        const confirmed = await service.confirm(ids.farm, ids.staff, order.id);
+        await issues.confirm(confirmed.stockIssue.id, ids.farm, ids.admin);
+        orders.push(order.id);
+      }
+      const ready = await service.deliveries(ids.farm, ids.staff, 'available');
+      expect(
+        ready.map(({ id, items }) => ({
+          id,
+          items: items.map((item) => item.quantity),
+        })),
+      ).toEqual([
+        { id: orders[0], items: [3] },
+        { id: orders[1], items: [2] },
+      ]);
+    }));
+
   it('lets delivery staff take an order, return it with a reason and mark it delivered', () =>
     inRollback(async ({ ids, service, issues, input }, tx) => {
       const [deliveryRole] = await tx
@@ -923,6 +944,162 @@ describe('Store orders (migrated PostgreSQL)', () => {
       expect(cart.groups).toEqual(
         expect.arrayContaining([[ids.variant], [secondVariant]]),
       );
+    }));
+
+  it('checks every sales warehouse and cart line in one stock query, keeping cart order', () =>
+    inRollback(async (ctx, tx) => {
+      const { ids, commerce } = ctx;
+      await tx
+        .update(schema.storeSettings)
+        .set({ salesEnabled: false })
+        .where(ne(schema.storeSettings.farmId, ids.farm));
+      const other = await addSeller(ctx, tx, '10');
+      const secondVariant = randomUUID();
+      const secondItem = randomUUID();
+      await tx.insert(schema.storeProductVariants).values({
+        id: secondVariant,
+        productId: ids.product,
+        unitId: ids.unit,
+        name: 'Thùng',
+        price: '50000',
+      });
+      await tx.insert(schema.items).values({
+        id: secondItem,
+        farmId: ids.otherFarm,
+        categoryId: ids.category,
+        unitId: ids.unit,
+        code: secondItem,
+        name: 'Hive',
+        itemType: 'MATERIAL',
+        trackingMode: 'QUANTITY',
+      });
+      await tx.insert(schema.storeVariantItems).values({
+        variantId: secondVariant,
+        farmId: ids.otherFarm,
+        itemId: secondItem,
+      });
+      await tx.insert(schema.inventoryBalances).values({
+        farmId: ids.otherFarm,
+        warehouseId: other.warehouseId,
+        itemId: secondItem,
+        quantityOnHand: '5',
+      });
+      const scoped = tx as unknown as Parameters<
+        typeof commerce.cartCoverage
+      >[0];
+      const select = jest.spyOn(scoped, 'select');
+      const execute = jest.spyOn(scoped, 'execute');
+
+      const coverage = await commerce.cartCoverage(scoped, 'SOUTH', [
+        { variantId: secondVariant, quantity: 1 },
+        { variantId: ids.variant, quantity: 1 },
+        { variantId: randomUUID(), quantity: 1 },
+      ]);
+
+      // One query locks the candidate warehouses, one checks all their stock.
+      expect(select).toHaveBeenCalledTimes(1);
+      expect(execute).toHaveBeenCalledTimes(1);
+      const byWarehouse = new Map(
+        coverage.map(({ warehouse, items }) => [
+          warehouse.warehouseId,
+          [...items],
+        ]),
+      );
+      expect(byWarehouse).toEqual(
+        new Map([
+          [ids.warehouse, [[ids.variant, ids.item]]],
+          [
+            other.warehouseId,
+            [
+              [secondVariant, secondItem],
+              [ids.variant, other.itemId],
+            ],
+          ],
+        ]),
+      );
+      // Each line keeps its own quantity: ten units at a step of 0.125 cover 80, not 81.
+      const sizes = async (quantity: number) =>
+        (
+          await commerce.cartCoverage(scoped, 'SOUTH', [
+            { variantId: ids.variant, quantity },
+          ])
+        ).map(({ items }) => items.size);
+      expect(await sizes(80)).toEqual([1, 1]);
+      expect(await sizes(81)).toEqual([0, 0]);
+    }));
+
+  it('labels every cart line in one query, in cart order', () =>
+    inRollback(async (ctx, tx) => {
+      const { ids, commerce, database } = ctx;
+      await tx
+        .update(schema.storeSettings)
+        .set({ salesEnabled: false })
+        .where(ne(schema.storeSettings.farmId, ids.farm));
+      const other = await addSeller(ctx, tx, '10');
+      const southOnly = randomUUID();
+      const southItem = randomUUID();
+      await tx.insert(schema.storeProductVariants).values({
+        id: southOnly,
+        productId: ids.product,
+        unitId: ids.unit,
+        name: 'Thùng',
+        price: '50000',
+      });
+      await tx.insert(schema.items).values({
+        id: southItem,
+        farmId: ids.otherFarm,
+        categoryId: ids.category,
+        unitId: ids.unit,
+        code: southItem,
+        name: 'Hive',
+        itemType: 'MATERIAL',
+        trackingMode: 'QUANTITY',
+      });
+      await tx.insert(schema.storeVariantItems).values({
+        variantId: southOnly,
+        farmId: ids.otherFarm,
+        itemId: southItem,
+      });
+      await tx.insert(schema.inventoryBalances).values({
+        farmId: ids.otherFarm,
+        warehouseId: other.warehouseId,
+        itemId: southItem,
+        quantityOnHand: '5',
+      });
+      type Tx = Parameters<typeof commerce.cartCoverage>[0];
+      type RunInTx = (fn: (t: Tx) => Promise<unknown>) => Promise<unknown>;
+      const db = database.db as unknown as { transaction: RunInTx };
+      const selects: jest.SpyInstance[] = [];
+      // The spy calls through after this once: the inner call is the real transaction.
+      jest
+        .spyOn(db, 'transaction')
+        .mockImplementationOnce((fn: (t: Tx) => Promise<unknown>) =>
+          db.transaction((t: Tx) => {
+            selects.push(jest.spyOn(t, 'select'));
+            return fn(t);
+          }),
+        );
+      const unknown = randomUUID();
+
+      const cart = await commerce.cartAvailability('CENTRAL', [
+        { variantId: unknown, quantity: 1 },
+        { variantId: southOnly, quantity: 1 },
+        { variantId: ids.variant, quantity: 96 },
+        { variantId: ids.variant, quantity: 1 },
+      ]);
+
+      // One query locks the warehouses, one labels every line.
+      expect(selects[0].mock.calls).toHaveLength(2);
+      expect(cart).toEqual({
+        canOrder: false,
+        lines: [
+          { variantId: unknown, availability: 'OUT_OF_STOCK' },
+          { variantId: southOnly, availability: 'REGION_NOT_SUPPORTED' },
+          { variantId: ids.variant, availability: 'INSUFFICIENT_IN_REGION' },
+          { variantId: ids.variant, availability: 'AVAILABLE' },
+        ],
+        groups: [[ids.variant]],
+      });
     }));
 
   it('confirms an order next to a legacy XB- issue code without reusing it', () =>

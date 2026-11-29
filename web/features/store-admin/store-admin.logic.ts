@@ -1,3 +1,4 @@
+import { validationErrorMessage } from "../../shared/api/validation-error.ts";
 import type { StoreProductStatus } from "./types/store-admin";
 export { storeRegionLabels } from "../commerce/orders/order.logic.ts";
 import { STORE_MANAGE_ROLES, hasAnyRole } from "../auth/farm-roles.ts";
@@ -47,6 +48,8 @@ export function moveItem<T>(list: readonly T[], from: number, to: number) {
 }
 
 export function storeAdminError(error: unknown): string {
+  const validation = validationErrorMessage(error);
+  if (validation) return validation;
   if (!error || typeof error !== "object" || !("status" in error))
     return "Không thể xử lý yêu cầu. Vui lòng thử lại.";
   const { status } = error;

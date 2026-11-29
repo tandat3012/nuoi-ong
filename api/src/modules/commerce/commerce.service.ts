@@ -202,14 +202,12 @@ export class CommerceService {
 
     if (!row) throw new NotFoundException('Product not found');
 
-    const extras = await this.loadProductExtras([row.id], region, quantity);
-
-    const images = await this.databaseService.db
+    const imagesQuery = this.databaseService.db
       .select({ src: storeProductImages.url, alt: storeProductImages.alt })
       .from(storeProductImages)
       .where(eq(storeProductImages.productId, row.id))
       .orderBy(asc(storeProductImages.position));
-    const variants = await this.databaseService.db
+    const variantsQuery = this.databaseService.db
       .select({
         id: storeProductVariants.id,
         name: storeProductVariants.name,
@@ -239,13 +237,24 @@ export class CommerceService {
         ),
       )
       .orderBy(asc(storeProductVariants.id));
+
+    const [stockByProduct, images, variants] = await Promise.all([
+      this.loadProductAvailability([row.id], region, quantity),
+      imagesQuery,
+      variantsQuery,
+    ]);
+    const [image] = images;
+    const extras = {
+      ...(stockByProduct.get(row.id) ?? this.toAvailability(NO_STOCK, region)),
+      ...(image ? { image } : {}),
+    };
     const primary =
       variants.find((v) =>
         region ? v.regionQty || v.regionStep || v.served : v.anywhere,
       ) ?? variants[0];
 
     return {
-      ...this.toProduct(row, extras.get(row.id)),
+      ...this.toProduct(row, extras),
       unitName: primary?.unitName,
       unitSymbol: primary?.unitSymbol ?? null,
       itemType: primary?.itemType ?? null,
@@ -337,43 +346,55 @@ export class CommerceService {
     lines: { variantId: string; quantity: number }[],
   ) {
     const candidates = await this.salesWarehouses(tx, region);
-    const coverage: {
-      warehouse: SalesWarehouse;
-      items: Map<string, string>;
-    }[] = [];
-    for (const warehouse of candidates) {
-      const covered = new Map<string, string>();
-      for (const line of lines) {
-        const [row] = await tx
-          .select({
-            itemId: storeVariantItems.itemId,
-            inStock: this.variantInStock(
-              sql`${storeProductVariants.quantityStep} * ${line.quantity}::numeric`,
-              eq(storeSettings.salesWarehouseId, warehouse.warehouseId),
-            ).as('in_stock'),
-          })
-          .from(storeVariantItems)
-          .innerJoin(
-            storeProductVariants,
-            eq(storeProductVariants.id, storeVariantItems.variantId),
-          )
-          .innerJoin(
-            storeProducts,
-            eq(storeProducts.id, storeProductVariants.productId),
-          )
-          .innerJoin(units, eq(units.id, storeProductVariants.unitId))
-          .where(
-            and(
-              eq(storeVariantItems.variantId, line.variantId),
-              eq(storeVariantItems.farmId, warehouse.farmId),
-              this.orderableVariantConditions(),
-            ),
-          )
-          .limit(1);
-        if (row?.inStock) covered.set(line.variantId, row.itemId);
-      }
-      coverage.push({ warehouse, items: covered });
-    }
+    const coverage = candidates.map((warehouse) => ({
+      warehouse,
+      items: new Map<string, string>(),
+    }));
+    if (coverage.length === 0 || lines.length === 0) return coverage;
+
+    // One statement for every warehouse × line pair; same stock rule as before.
+    // Aliases must not clash with the ones inside itemStock() (b, l, ii, si, ti, st).
+    const { rows } = await tx.execute<{
+      warehouse_id: string;
+      line: number;
+      item_id: string;
+    }>(sql`
+      SELECT cart_wh.warehouse_id, cart_line.line, ${storeVariantItems.itemId} AS item_id
+      FROM (VALUES ${sql.join(
+        candidates.map(
+          ({ warehouseId, farmId }) =>
+            sql`(${warehouseId}::uuid, ${farmId}::uuid)`,
+        ),
+        sql`, `,
+      )}) AS cart_wh(warehouse_id, farm_id)
+      CROSS JOIN (VALUES ${sql.join(
+        lines.map(
+          ({ variantId, quantity }, line) =>
+            sql`(${line}::int, ${variantId}::uuid, ${quantity}::numeric)`,
+        ),
+        sql`, `,
+      )}) AS cart_line(line, variant_id, quantity)
+      JOIN ${storeVariantItems}
+        ON ${storeVariantItems.variantId} = cart_line.variant_id
+        AND ${storeVariantItems.farmId} = cart_wh.farm_id
+      JOIN ${storeProductVariants} ON ${storeProductVariants.id} = ${storeVariantItems.variantId}
+      JOIN ${storeProducts} ON ${storeProducts.id} = ${storeProductVariants.productId}
+      JOIN ${units} ON ${units.id} = ${storeProductVariants.unitId}
+      WHERE ${this.orderableVariantConditions()}
+        AND ${this.variantInStock(
+          sql`${storeProductVariants.quantityStep} * cart_line.quantity`,
+          sql`${storeSettings.salesWarehouseId} = cart_wh.warehouse_id`,
+        )}
+    `);
+    const found = new Map(
+      rows.map((row) => [`${row.warehouse_id}:${row.line}`, row.item_id]),
+    );
+    // Insert in cart order, as the per-line loop did: splitGroups() keeps it.
+    for (const { warehouse, items } of coverage)
+      lines.forEach(({ variantId }, line) => {
+        const itemId = found.get(`${warehouse.warehouseId}:${line}`);
+        if (itemId) items.set(variantId, itemId);
+      });
     return coverage;
   }
 
@@ -387,30 +408,7 @@ export class CommerceService {
   ) {
     return this.databaseService.db.transaction(async (tx) => {
       const coverage = await this.cartCoverage(tx, region, lines);
-      const statuses = await Promise.all(
-        lines.map(async ({ variantId, quantity }) => {
-          const [flags] = await tx
-            .select(this.availabilityFlags(region, quantity))
-            .from(storeProductVariants)
-            .innerJoin(
-              storeProducts,
-              eq(storeProducts.id, storeProductVariants.productId),
-            )
-            .innerJoin(units, eq(units.id, storeProductVariants.unitId))
-            .where(
-              and(
-                eq(storeProductVariants.id, variantId),
-                this.orderableVariantConditions(),
-              ),
-            );
-          return {
-            variantId,
-            availability: flags
-              ? this.toAvailability(flags, region).availability
-              : ('OUT_OF_STOCK' as const),
-          };
-        }),
-      );
+      const statuses = await this.cartLineLabels(tx, region, lines);
       const canOrder = coverage.some(
         ({ items }) => items.size === lines.length,
       );
@@ -419,6 +417,51 @@ export class CommerceService {
         canOrder,
         lines: statuses,
         groups: canOrder ? [] : this.splitGroups(coverage),
+      };
+    });
+  }
+
+  /** Availability label of each cart line, in cart order, from one query. */
+  private async cartLineLabels(
+    tx: Transaction,
+    region: StoreRegion,
+    lines: { variantId: string; quantity: number }[],
+  ) {
+    if (lines.length === 0) return [];
+    // Alias must not clash with the ones inside itemStock() (b, l, ii, si, ti, st).
+    const cartLines = sql`(VALUES ${sql.join(
+      lines.map(
+        ({ variantId, quantity }, line) =>
+          sql`(${line}::int, ${variantId}::uuid, ${quantity}::numeric)`,
+      ),
+      sql`, `,
+    )}) AS cart_line(line, variant_id, quantity)`;
+    const rows = await tx
+      .select({
+        line: sql<number>`cart_line.line`.as('line'),
+        ...this.availabilityFlags(region, sql`cart_line.quantity`),
+      })
+      .from(storeProductVariants)
+      .innerJoin(
+        cartLines,
+        sql`cart_line.variant_id = ${storeProductVariants.id}`,
+      )
+      .innerJoin(
+        storeProducts,
+        eq(storeProducts.id, storeProductVariants.productId),
+      )
+      .innerJoin(units, eq(units.id, storeProductVariants.unitId))
+      .where(this.orderableVariantConditions());
+    const flagsByLine = new Map(
+      rows.map(({ line, ...flags }) => [line, flags]),
+    );
+    return lines.map(({ variantId }, line) => {
+      const flags = flagsByLine.get(line);
+      return {
+        variantId,
+        availability: flags
+          ? this.toAvailability(flags, region).availability
+          : ('OUT_OF_STOCK' as const),
       };
     });
   }
@@ -493,7 +536,7 @@ export class CommerceService {
    */
   private availabilityFlags(
     region?: StoreRegion,
-    quantity = 1,
+    quantity: number | SQL = 1,
     aggregate = false,
   ) {
     const step = sql`${storeProductVariants.quantityStep}`;
@@ -738,13 +781,12 @@ export class CommerceService {
   private async loadProductExtras(
     productIds: string[],
     region?: StoreRegion,
-    quantity = 1,
   ): Promise<Map<string, ProductExtras>> {
     const extras = new Map<string, ProductExtras>();
     if (productIds.length === 0) return extras;
 
     const db = this.databaseService.db;
-    const [images, availability] = await Promise.all([
+    const [images, stockByProduct] = await Promise.all([
       db
         .selectDistinctOn([storeProductImages.productId], {
           productId: storeProductImages.productId,
@@ -757,42 +799,12 @@ export class CommerceService {
           asc(storeProductImages.productId),
           asc(storeProductImages.position),
         ),
-      db
-        .select({
-          productId: storeProductVariants.productId,
-          maxPrice: sql<string>`MAX(${storeProductVariants.price})`.as(
-            'max_price',
-          ),
-          variantCount: sql<number>`COUNT(${storeProductVariants.id})::int`.as(
-            'variant_count',
-          ),
-          ...this.availabilityFlags(region, quantity, true),
-        })
-        .from(storeProductVariants)
-        .innerJoin(units, eq(units.id, storeProductVariants.unitId))
-        .where(
-          and(
-            this.eligibleVariantConditions(),
-            inArray(storeProductVariants.productId, productIds),
-          ),
-        )
-        .groupBy(storeProductVariants.productId),
+      this.loadProductAvailability(productIds, region),
     ]);
 
     const imageByProduct = new Map(
       images.map(({ productId, src, alt }) => [productId, { src, alt }]),
     );
-    const stockByProduct = new Map(
-      availability.map(({ productId, maxPrice, variantCount, ...flags }) => [
-        productId,
-        {
-          ...this.toAvailability(flags, region),
-          maxPrice: this.toPrice(maxPrice),
-          variantCount,
-        },
-      ]),
-    );
-
     for (const id of productIds) {
       const image = imageByProduct.get(id);
       extras.set(id, {
@@ -802,6 +814,44 @@ export class CommerceService {
     }
 
     return extras;
+  }
+
+  private async loadProductAvailability(
+    productIds: string[],
+    region?: StoreRegion,
+    quantity = 1,
+  ) {
+    const availability = await this.databaseService.db
+      .select({
+        productId: storeProductVariants.productId,
+        maxPrice: sql<string>`MAX(${storeProductVariants.price})`.as(
+          'max_price',
+        ),
+        variantCount: sql<number>`COUNT(${storeProductVariants.id})::int`.as(
+          'variant_count',
+        ),
+        ...this.availabilityFlags(region, quantity, true),
+      })
+      .from(storeProductVariants)
+      .innerJoin(units, eq(units.id, storeProductVariants.unitId))
+      .where(
+        and(
+          this.eligibleVariantConditions(),
+          inArray(storeProductVariants.productId, productIds),
+        ),
+      )
+      .groupBy(storeProductVariants.productId);
+
+    return new Map(
+      availability.map(({ productId, maxPrice, variantCount, ...flags }) => [
+        productId,
+        {
+          ...this.toAvailability(flags, region),
+          maxPrice: this.toPrice(maxPrice),
+          variantCount,
+        },
+      ]),
+    );
   }
 
   private toProduct(row: ProductRow, extras: ProductExtras | undefined) {

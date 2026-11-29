@@ -30,6 +30,7 @@ import {
   OPENAPI_PAGE,
 } from '../../common/swagger-docs';
 import {
+  normalizeSearch,
   parseOptionalEnum,
   parsePagination,
   requireUuid,
@@ -46,7 +47,7 @@ import {
 import { StockTransfersService } from './stock-transfers.service';
 import { FarmAccessGuard } from '../auth/farm-access/farm-access.guard';
 import { FarmRoles } from '../auth/farm-access/farm-access.decorator';
-import { FARM_AREA_ROLES } from '../auth/farm-access/farm-role-groups';
+import { RESTOCK_ROLES } from '../auth/farm-access/farm-role-groups';
 
 const transferSchema = {
   type: 'object',
@@ -128,7 +129,7 @@ const transferDetailSchema = {
 @Controller('stock-transfers')
 @UseGuards(FarmAccessGuard)
 // Store-only managers have no access to warehouse, asset or maintenance modules.
-@FarmRoles(...FARM_AREA_ROLES)
+@FarmRoles(...RESTOCK_ROLES)
 @ApiTags('Điều chuyển kho')
 @ApiBearerAuth('clerk-jwt')
 export class StockTransfersController {
@@ -168,12 +169,15 @@ export class StockTransfersController {
     @Query('page') page?: string,
     @Query('pageSize') pageSize?: string,
     @Query('status') status?: string,
+    @Query('search') search?: string,
   ) {
+    const normalizedSearch = normalizeSearch(search);
     return this.service.list({
       clerkUserId: auth.clerkUserId,
       farmId: requireUuid(farmId, 'farmId'),
       ...parsePagination(page, pageSize),
       status: parseOptionalEnum(status, documentStatus.enumValues, 'status'),
+      ...(normalizedSearch ? { search: normalizedSearch } : {}),
     });
   }
 

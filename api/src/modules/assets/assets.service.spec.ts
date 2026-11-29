@@ -49,7 +49,12 @@ describe('AssetsService', () => {
     const rows = [{ asset: { id: assetId, assetCode: 'ASSET-001' } }];
     select
       .mockReturnValueOnce(queryReturning(rows))
-      .mockReturnValueOnce(queryReturning([{ value: '1' }]));
+      // Page total and summary come from one aggregate query.
+      .mockReturnValueOnce(
+        queryReturning([
+          { totalItems: 1, available: 1, inUse: 0, attention: 0 },
+        ]),
+      );
 
     await expect(
       service.listAssets({
@@ -63,6 +68,7 @@ describe('AssetsService', () => {
       }),
     ).resolves.toEqual({
       data: rows,
+      summary: { available: 1, inUse: 0, attention: 0 },
       page: { number: 1, size: 20, totalItems: 1, totalPages: 1 },
     });
   });

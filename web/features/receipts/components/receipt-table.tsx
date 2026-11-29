@@ -26,15 +26,15 @@ function formatReceiptDate(dateString: string) {
 export function ReceiptTable({ receipts, onOpen }: ReceiptTableProps) {
   return (
     <div className="overflow-x-auto rounded-xl border border-border bg-card shadow-2xs">
-      <table className="w-full min-w-[950px] text-left text-sm">
+      <table className="w-full min-w-[950px] table-fixed text-left text-sm">
         <caption className="sr-only">Danh sách phiếu nhập kho</caption>
         <thead className="border-b border-border bg-muted/60 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
           <tr>
-            <th scope="col" className="px-4 py-3.5">Mã phiếu</th>
-            <th scope="col" className="px-4 py-3.5">Ngày nhập</th>
-            <th scope="col" className="px-4 py-3.5">Kho nhập</th>
-            <th scope="col" className="px-4 py-3.5">Nhà cung cấp</th>
-            <th scope="col" className="px-4 py-3.5">Trạng thái</th>
+            <th scope="col" className="w-[13%] px-4 py-3.5">Mã phiếu</th>
+            <th scope="col" className="w-[13%] px-4 py-3.5">Ngày nhập</th>
+            <th scope="col" className="w-[17%] px-4 py-3.5">Kho nhập</th>
+            <th scope="col" className="w-[19%] px-4 py-3.5">Nhà cung cấp</th>
+            <th scope="col" className="w-[17%] px-4 py-3.5">Trạng thái</th>
             <th scope="col" className="px-4 py-3.5">Ghi chú</th>
             <th scope="col" className="px-4 py-3.5 text-center w-28">Thao tác</th>
           </tr>
@@ -53,7 +53,7 @@ export function ReceiptTable({ receipts, onOpen }: ReceiptTableProps) {
               >
                 {/* Receipt Code */}
                 <td className="px-4 py-3">
-                  <span className="font-mono text-xs font-semibold px-2.5 py-1 rounded-md bg-muted text-foreground border border-border/80 group-hover:border-primary/40 group-hover:text-primary transition-colors">
+                  <span title={code} className="inline-block max-w-full truncate align-middle font-mono text-xs font-semibold px-2.5 py-1 rounded-md bg-muted text-foreground border border-border/80 group-hover:border-primary/40 group-hover:text-primary transition-colors">
                     {code}
                   </span>
                 </td>
@@ -72,10 +72,10 @@ export function ReceiptTable({ receipts, onOpen }: ReceiptTableProps) {
                     <div>
                       <div className="font-semibold text-xs text-foreground flex items-center gap-1">
                         <Warehouse className="size-3 text-muted-foreground shrink-0" />
-                        <span>{receipt.warehouseName}</span>
+                        <span className="min-w-0 truncate" title={receipt.warehouseName}>{receipt.warehouseName}</span>
                       </div>
                       {receipt.warehouseCode && (
-                        <div className="text-[0.7rem] font-mono text-muted-foreground pl-4">
+                        <div title={receipt.warehouseCode} className="truncate text-[0.7rem] font-mono text-muted-foreground pl-4">
                           {receipt.warehouseCode}
                         </div>
                       )}
@@ -91,10 +91,10 @@ export function ReceiptTable({ receipts, onOpen }: ReceiptTableProps) {
                     <div>
                       <div className="font-medium text-xs text-foreground flex items-center gap-1">
                         <Building2 className="size-3 text-muted-foreground shrink-0" />
-                        <span>{receipt.supplierName}</span>
+                        <span className="min-w-0 truncate" title={receipt.supplierName}>{receipt.supplierName}</span>
                       </div>
                       {receipt.supplierCode && (
-                        <div className="text-[0.7rem] font-mono text-muted-foreground pl-4">
+                        <div title={receipt.supplierCode} className="truncate text-[0.7rem] font-mono text-muted-foreground pl-4">
                           {receipt.supplierCode}
                         </div>
                       )}
@@ -125,8 +125,8 @@ export function ReceiptTable({ receipts, onOpen }: ReceiptTableProps) {
                 </td>
 
                 {/* Note */}
-                <td className="max-w-xs px-4 py-3 text-xs text-muted-foreground">
-                  <span className="line-clamp-2" title={receipt.note ?? undefined}>
+                <td className="px-4 py-3 text-xs text-muted-foreground">
+                  <span className="block truncate" title={receipt.note ?? undefined}>
                     {receipt.note || '—'}
                   </span>
                 </td>

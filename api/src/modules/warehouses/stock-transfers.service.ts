@@ -12,6 +12,7 @@ import {
   desc,
   eq,
   gte,
+  ilike,
   isNull,
   or,
   sql,
@@ -49,6 +50,7 @@ import {
 } from './stock-document-code';
 import {
   notifyDocumentCreator,
+  notifyFarmAdminsAndCreator,
   notifyFarmApprovers,
 } from '../notifications/notification-events';
 import {
@@ -72,6 +74,7 @@ type Filters = PaginationParams & {
   farmId: string;
   clerkUserId: string;
   status?: typeof stockTransfers.$inferSelect.status;
+  search?: string;
 };
 @Injectable()
 export class StockTransfersService {
@@ -95,13 +98,22 @@ export class StockTransfersService {
     if (readMemberId)
       c.push(eq(stockTransfers.createdByMemberId, readMemberId));
     if (f.status) c.push(eq(stockTransfers.status, f.status));
+    if (f.search) {
+      const pattern = `%${f.search.replace(/[\\%_]/g, '\\$&')}%`;
+      c.push(
+        or(
+          ilike(stockTransfers.transferCode, pattern),
+          ilike(stockTransfers.note, pattern),
+        )!,
+      );
+    }
     const w = and(...c);
     const [data, t] = await Promise.all([
       this.databaseService.db
         .select()
         .from(stockTransfers)
         .where(w)
-        .orderBy(desc(stockTransfers.createdAt))
+        .orderBy(desc(stockTransfers.createdAt), desc(stockTransfers.id))
         .limit(f.pageSize)
         .offset(f.offset),
       this.databaseService.db
@@ -138,8 +150,16 @@ export class StockTransfersService {
     const writer = await this.warehousesService.assertDocumentWriter(
       farmId,
       user,
+      true,
     );
     assertInScope(writer.scope, input.fromWarehouseId, input.toWarehouseId);
+    if (writer.salesOnly)
+      await this.warehousesService.assertSalesRestock(
+        writer,
+        farmId,
+        input.fromWarehouseId,
+        input.toWarehouseId,
+      );
     const member = writer.memberId;
     const numbering = numberingOptionChanges(input, writer);
     this.validateItems(input.items);
@@ -198,6 +218,7 @@ export class StockTransfersService {
     const writer = await this.warehousesService.assertDocumentWriter(
       farmId,
       user,
+      true,
     );
     const numbering = numberingOptionChanges(input, writer);
     await this.databaseService.db.transaction(async (tx) => {
@@ -213,6 +234,13 @@ export class StockTransfersService {
       const from = input.fromWarehouseId ?? cur.fromWarehouseId;
       const to = input.toWarehouseId ?? cur.toWarehouseId;
       assertInScope(writer.scope, from, to);
+      if (writer.salesOnly)
+        await this.warehousesService.assertSalesRestock(
+          writer,
+          farmId,
+          from,
+          to,
+        );
       if (from === to)
         throw new BadRequestException(
           'Source and destination warehouses must differ',
@@ -272,6 +300,7 @@ export class StockTransfersService {
     const writer = await this.warehousesService.assertDocumentWriter(
       farmId,
       user,
+      true,
     );
     await this.databaseService.db.transaction(async (tx) => {
       const row = await this.only(id, farmId, tx, true);
@@ -309,6 +338,7 @@ export class StockTransfersService {
     const writer = await this.warehousesService.assertDocumentWriter(
       farmId,
       user,
+      true,
     );
     await this.databaseService.db.transaction(async (tx) => {
       const row = await this.only(id, farmId, tx, true);
@@ -643,8 +673,18 @@ export class StockTransfersService {
         confirmed,
         { after: received },
       );
-      // The order waiting on this top-up keeps waiting until the rest is settled.
-      if (anyShort) return;
+      // A short receipt remains open for farm-admin resolution; notify both
+      // authorized resolvers and the member who created the transfer.
+      if (anyShort) {
+        await notifyFarmAdminsAndCreator(
+          tx,
+          this.notification(confirmed, 'DISCREPANCY'),
+          member,
+          row.createdByMemberId,
+        );
+        // The order waiting on this top-up keeps waiting until the rest is settled.
+        return;
+      }
       if (row.createdByMemberId !== member)
         await notifyDocumentCreator(
           tx,
@@ -840,7 +880,12 @@ export class StockTransfersService {
   }
   private notification(
     row: typeof stockTransfers.$inferSelect,
-    status: 'PENDING_APPROVAL' | 'IN_TRANSIT' | 'CONFIRMED' | 'REJECTED',
+    status:
+      | 'PENDING_APPROVAL'
+      | 'IN_TRANSIT'
+      | 'DISCREPANCY'
+      | 'CONFIRMED'
+      | 'REJECTED',
   ) {
     return {
       farmId: row.farmId,
@@ -873,6 +918,7 @@ export class StockTransfersService {
         ...getTableColumns(stockTransferItems),
         itemCode: items.code,
         itemName: items.name,
+        itemImageUrl: items.imageUrl,
         trackingMode: items.trackingMode,
         unitName: units.name,
         unitSymbol: units.symbol,

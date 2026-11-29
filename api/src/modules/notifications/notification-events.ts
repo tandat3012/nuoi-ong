@@ -34,6 +34,8 @@ type DocumentNotification = {
     | 'CONFIRMED'
     | 'REJECTED';
   rejectionReason?: string;
+  /** Optional event-specific copy for workflow milestones. */
+  body?: string;
   /** Overrides the default stock-document title ("Phiếu …"). */
   title?: string;
 };
@@ -167,7 +169,7 @@ async function insertForUsers(
         farmId: notification.farmId,
         type: labels.type,
         title: notification.title ?? labels.title,
-        body: labels.body,
+        body: notification.body ?? labels.body,
         entityType: notification.entityType,
         entityId: notification.entityId,
         data: {
@@ -217,6 +219,42 @@ export async function notifyFarmApprovers(
                   AND fmw.warehouse_id = ${warehouseId})`,
             )
           : undefined,
+      ),
+    );
+  await insertForUsers(
+    tx,
+    recipients.map(({ userId }) => userId),
+    notification,
+  );
+}
+
+/** Notify farm admins and the document creator, excluding the member who just received it. */
+export async function notifyFarmAdminsAndCreator(
+  tx: Transaction,
+  notification: DocumentNotification,
+  actingMemberId: string,
+  creatorMemberId: string | null,
+) {
+  const recipientRoles = inArray(roles.code, FARM_ADMIN_ROLES);
+  const recipientScope = creatorMemberId
+    ? or(recipientRoles, eq(farmMembers.id, creatorMemberId))
+    : recipientRoles;
+  const recipients = await tx
+    .select({ userId: farmMembers.userId })
+    .from(farmMembers)
+    .innerJoin(users, eq(users.id, farmMembers.userId))
+    .innerJoin(
+      farmMemberRoleLink,
+      eq(farmMemberRoleLink.farmMemberId, farmMembers.id),
+    )
+    .innerJoin(roles, eq(roles.id, farmMemberRoleLink.roleId))
+    .where(
+      and(
+        eq(farmMembers.farmId, notification.farmId),
+        eq(farmMembers.status, 'ACTIVE'),
+        eq(users.status, 'ACTIVE'),
+        ne(farmMembers.id, actingMemberId),
+        recipientScope,
       ),
     );
   await insertForUsers(

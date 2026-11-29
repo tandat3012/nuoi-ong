@@ -1,9 +1,12 @@
+import { validationErrorMessage } from "@/shared/api/validation-error";
 import { ApiError } from '@/shared/api/client';
 
 export function formatWarehouseApiError(
   error: unknown,
   writing = false,
 ): string {
+  const validation = validationErrorMessage(error);
+  if (validation) return validation;
   if (!(error instanceof ApiError)) {
     return 'Không thể xử lý yêu cầu. Vui lòng thử lại.';
   }
