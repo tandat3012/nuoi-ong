@@ -6,6 +6,7 @@ import { colors, dimensions, radius, spacing, typography } from '@/src/core/them
 import { useAuthContext } from '@/src/features/auth/context/AuthContext';
 import { MobileApiError } from '@/src/shared/api/client';
 import { AppShell, Card, Icon, PageHeader, Pill, SectionTitle } from '@/src/shared/ui/MobileShell';
+import { BeeLoader } from '@/src/shared/ui/BeeLoader';
 import { listNotifications, markAllNotificationsRead, markNotificationRead, notificationBodyText, notificationDocumentCode, notificationRoute, type AppNotification } from '../api';
 
 type Filter = 'all' | 'unread';
@@ -155,7 +156,7 @@ export default function NotificationCenterScreen() {
       </View>
 
       {!currentFarmId ? <Card style={styles.messageCard}><Icon name="hive" color={colors.primary} /><Text style={styles.message}>Chọn trang trại để xem hộp thông báo.</Text></Card>
-        : loading ? <Card style={styles.messageCard}><ActivityIndicator color={colors.primary} /><Text style={styles.message}>Đang tải thông báo...</Text></Card>
+        : loading ? <Card style={styles.messageCard}><BeeLoader label="Đang tải thông báo..." size="sm" /></Card>
           : error && rows.length === 0 ? <Card style={styles.errorCard}><Icon name="error-outline" color={colors.error} /><View style={styles.messageCopy}><Text style={styles.errorTitle}>Không tải được thông báo</Text><Text style={styles.errorText}>{error}</Text><Pressable onPress={reload} style={styles.retry}><Text style={styles.retryText}>Thử lại</Text></Pressable></View></Card>
             : rows.length === 0 ? <Card style={styles.emptyCard}><View style={styles.emptyIcon}><Icon name={filter === 'unread' ? 'done-all' : 'notifications-none'} color={colors.primary} size={25} /></View><Text style={styles.emptyTitle}>{filter === 'unread' ? 'Không còn thông báo chưa đọc' : 'Chưa có thông báo'}</Text><Text style={styles.emptyText}>{filter === 'unread' ? 'Các cập nhật mới sẽ xuất hiện tại đây.' : `Thông báo của ${farmName} sẽ được lưu tại đây.`}</Text></Card>
               : <View style={styles.list}>{rows.map((row) => <NotificationCard key={row.id} notification={row} onPress={() => void openNotification(row)} />)}</View>}

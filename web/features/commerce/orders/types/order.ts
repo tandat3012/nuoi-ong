@@ -106,6 +106,9 @@ export interface CustomerDeliveredAsset {
 
 export type CustomerOrder = Omit<Order, StaffOrderField>;
 export type CustomerOrderItem = Omit<OrderItem, "itemId"> & {
+  /** Base inventory unit used to render the converted order quantity. */
+  unitSymbol?: string | null;
+  unitName?: string | null;
   productSlug?: string | null;
   imageUrl?: string | null;
   deliveredAssets?: CustomerDeliveredAsset[];

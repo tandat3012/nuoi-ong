@@ -137,3 +137,26 @@
 - **Bug ID:** Không còn lỗi chưa khắc phục được ghi nhận trong phạm vi test case này.
 - **Evidence:** Kết quả được xác nhận bởi người dùng. Không đính kèm ảnh hoặc log; thông tin thiết bị, build và mã phiếu fixture chưa được cung cấp.
 - **Ghi chú:** Run #5 là kết quả kiểm thử cuối cùng. Giữ nguyên lịch sử Run #1–#4, không thay đổi hoặc ghi đè các kết quả trước đó.
+
+### Run #6 — Android USB, workflow hai bước và resolve, 28/11/2026
+
+- **Test Case ID:** `UIUX-MOB-009`.
+- **Source:** `feature/warehouse@77a227651291fd2e9b8b06a95fac59bb236422c4`, working tree dirty; không gán SHA này cho native APK.
+- **Thiết bị / app:** HUAWEI P30 lite MAR-LX2, Android 10; app 1.0.0, versionCode 4, native APK cài 11/11/2026; JS từ Metro QA 8082.
+- **Thời điểm:** Fixture tạo 13:05+07 ngày 28/11/2026; xuất/nhận 13:20:20+07; resolve 13:21:51+07; final checks 13:23+07.
+- **Môi trường:** Clerk Development, API QA 5051, DB bản sao `nuoi_ong_qa_mobile` cổng 5436; không sửa trực tiếp status DB.
+- **Fixture:** `QA-MOB009-20261128`, Transfer `c2348af5-9a1f-4904-a42b-be4cee9d1eec`, mã `CK-2026-000002`; SURV-078, WH-FIELD → WH-MAIN. Ban đầu nguồn=194, đích=0.
+- **Actors:** EMPLOYEE Quốc Khánh tạo/gửi và xem Mobile; FARM_OWNER Nguyễn Quốc Duy xuất, nhận, resolve qua API. WAREHOUSE_MANAGER không còn phiên hoạt động tại lúc xuất nên không gán bước xử lý cho role đó.
+- **Expected Result:** DISCREPANCY được hiểu là đang chờ xử lý; hiển thị số đã xuất/nhận/lệch khi có; không nói tồn kho không đổi/phiếu kết thúc khi nguồn đã giảm và đích đã nhận một phần.
+- **Actual Result:** Workflow API hợp lệ xuất 10, nhận 8 kèm lý do thiếu 2. Android detail hiện badge amber CHỜ XỬ LÝ CHÊNH LỆCH, đúng số lượng, lý do, hai kho và thông điệp chưa hoàn tất. DB nguồn=184, đích=8; ledger -10/+8. Resolve RETURN_TO_SOURCE hợp lệ rồi refresh Mobile: badge xanh ĐÃ XỬ LÝ LỆCH, đúng căn cứ/thời điểm/thông điệp hoàn phần thiếu. DB CONFIRMED, nguồn=186, đích=8, ledger thêm RETURN_IN +2; tổng tồn bảo toàn, không có fixture trùng.
+- **Status:** `PASS`.
+- **Giới hạn:** Mở detail bằng deep link của app; không kiểm giao push hoặc bấm notification. Không chạy retry/concurrency. Mã phiếu dài xuống dòng cạnh badge được ghi nhận phụ trong báo cáo, không sửa source lúc test.
+- **Evidence:** [Báo cáo Run #6](../logs/dev-mobile-2026-11-28/UIUX-MOB-006-009-RUN6.md), [API/DB](../logs/dev-mobile-2026-11-28/transfer-009-api-db.redacted.json), [trước resolve](../screenshots/dev-mobile-2026-11-28/009-before-resolve.png), [10/8/2 và lý do](../screenshots/dev-mobile-2026-11-28/009-quantities-notice.png), [sau resolve](../screenshots/dev-mobile-2026-11-28/009-after-resolve-top.png), [final read-only checks](../logs/dev-mobile-2026-11-28/final-checks.redacted.json).
+- **Retest:** Bổ sung lượt mới độc lập; lịch sử trước được giữ nguyên.
+
+### Closure check sau Run #6 — 28/11/2026
+
+- **Test Case ID / Status:** `UIUX-MOB-009` / **PASS giữ nguyên từ Run #6**; đây là kiểm tra lại dữ liệu cuối, không phải một lượt chạy Mobile mới.
+- **Actual Result:** DB QA vẫn ghi `QA-MOB009-20261128` ở `CONFIRMED`, resolution `RETURN_TO_SOURCE`; ledger `-10/+8/+2`. DB gốc không chứa fixture. Ảnh Android và trạng thái trước/sau resolve đã được ghi ở Run #6.
+- **Evidence:** [Báo cáo khép ca](../logs/dev-mobile-2026-11-28/UIUX-MOB-006-009-CLOSURE.md), [assertions DB chỉ đọc](../logs/dev-mobile-2026-11-28/run7-final-checks.redacted.json).
+- **Giới hạn:** Không chạy lại thông báo push, notification-click, retry/concurrency hoặc nhánh WRITE_OFF.

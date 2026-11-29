@@ -453,6 +453,10 @@ export class StockReceiptsService {
           .where(eq(stockReceiptItems.stockReceiptId, id));
         if (rows.length) await tx.insert(stockReceiptItems).values(rows);
       }
+      const updatedItems = await tx
+        .select()
+        .from(stockReceiptItems)
+        .where(eq(stockReceiptItems.stockReceiptId, id));
       await auditStockDocument(
         tx,
         writer.memberId,
@@ -460,7 +464,7 @@ export class StockReceiptsService {
         'UPDATE',
         receipt,
         { ...receipt, ...changes },
-        input.items ? { before: currentItems, after: input.items } : {},
+        { before: currentItems, after: updatedItems },
       );
     });
     await transaction.catch((error: unknown) =>

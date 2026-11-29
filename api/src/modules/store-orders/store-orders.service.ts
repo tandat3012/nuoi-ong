@@ -1774,8 +1774,14 @@ export class StoreOrdersService implements StockTransferHook {
       .limit(1);
     if (!row) throw new NotFoundException('Order not found');
     const lines = await db
-      .select()
+      .select({
+        ...getTableColumns(storeOrderItems),
+        unitSymbol: units.symbol,
+        unitName: units.name,
+      })
       .from(storeOrderItems)
+      .innerJoin(items, eq(items.id, storeOrderItems.itemId))
+      .innerJoin(units, eq(units.id, items.unitId))
       .where(eq(storeOrderItems.orderId, id))
       .orderBy(asc(storeOrderItems.id));
     const [issue] = row.order.stockIssueId

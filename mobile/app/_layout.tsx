@@ -20,6 +20,7 @@ import { pushRegistrationManager } from '@/src/features/notifications/push-regis
 import { completeSessionStartup } from '@/src/features/auth/session/startup-runtime';
 import { signOutDevice } from '@/src/features/auth/session/sign-out-device';
 import { clearApiCache } from '@/src/shared/api/client';
+import { BeeLoader } from '@/src/shared/ui/BeeLoader';
 import { colors, spacing, typography } from '@/src/core/theme/tokens';
 
 const tokenCache = {
@@ -107,16 +108,20 @@ function SessionStartup({ children }: { children: ReactNode }) {
         </Pressable>
       </View>
     );
-  if (!ready) return null;
+  if (!ready)
+    return (
+      <View style={{ flex: 1, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' }}>
+        <BeeLoader label="Đang chuẩn bị phiên làm việc..." delayMs={0} />
+      </View>
+    );
   return <>{children}</>;
 }
 
 function AppNavigator() {
   const { isSignedIn } = useAuth();
-  const { data, currentFarmId, isLoading } = useAuthContext();
+  const { data, currentFarmId } = useAuthContext();
   const membership = data?.memberships.find(({ farm }) => farm.id === currentFarmId);
   const canOperate = canUseMobileOperations(membership?.roles);
-  if (isSignedIn && isLoading) return null;
   return (
     <Stack screenOptions={{ headerShown: false, animation: 'none' }}>
       <Stack.Screen name="index" options={{ animation: 'none' }} />
@@ -164,7 +169,11 @@ export default function RootLayout() {
   });
 
   if (!fontsLoaded) {
-    return null;
+    return (
+      <View style={{ flex: 1, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' }}>
+        <BeeLoader label="Đang tải giao diện..." delayMs={0} />
+      </View>
+    );
   }
 
   return (

@@ -11,6 +11,7 @@ import { documentCodeLabel, formatDate, statusLabel, type Paginated, type Wareho
 import { navigateToReceiptList } from '@/src/features/inventory/receipt-list.logic';
 import { apiRequest, clearApiCache, MobileApiError } from '@/src/shared/api/client';
 import { OperationResultDialog } from '@/src/shared/ui/OperationResultDialog';
+import { BeeLoader } from '@/src/shared/ui/BeeLoader';
 import { AppShell, Card, HoneycombDecor, Icon, PageHeader, Pill, PrimaryButton, SectionTitle } from '@/src/shared/ui/MobileShell';
 import NotificationBell from './NotificationBell';
 
@@ -144,7 +145,7 @@ export default function TransferNotificationDetailScreen() {
   return <>
     <AppShell active="receipts">
       <PageHeader title="Phiếu điều chuyển" subtitle={member?.farm.name ?? 'Nhật ký kho vận'} onBack={() => router.back()} action={<View style={styles.headerActions}><NotificationBell /><Pressable accessibilityLabel="Làm mới phiếu" onPress={sync} style={styles.sync}><Animated.View style={syncTransform}><Icon name="sync" color={colors.primary} /></Animated.View></Pressable></View>} />
-      {loading ? <Card><Text style={styles.message}>Đang tải phiếu điều chuyển...</Text></Card> : error ? <Card><Text style={styles.error}>{error}</Text></Card> : transfer ? <>
+      {loading ? <Card><BeeLoader label="Đang tải phiếu điều chuyển..." size="sm" /></Card> : error ? <Card><Text style={styles.error}>{error}</Text></Card> : transfer ? <>
         <Card style={[styles.hero, transfer.status === 'DRAFT' && styles.draft]}>
           <HoneycombDecor tone={statusTone(transfer.status) === 'success' ? 'green' : 'amber'} />
           <View style={styles.heroContent}>

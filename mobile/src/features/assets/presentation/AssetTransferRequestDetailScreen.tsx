@@ -7,6 +7,7 @@ import NotificationBell from '@/src/features/notifications/presentation/Notifica
 import { apiRequest, MobileApiError } from '@/src/shared/api/client';
 import { formatApiDateTime } from '@/src/shared/format-date-time';
 import { AppShell, Card, Icon, PageHeader, Pill } from '@/src/shared/ui/MobileShell';
+import { BeeLoader } from '@/src/shared/ui/BeeLoader';
 import { colors, spacing, typography } from '@/src/core/theme/tokens';
 
 type RequestDetail = { data: {
@@ -61,7 +62,7 @@ export default function AssetTransferRequestDetailScreen() {
 
   return <AppShell active="scan">
     <PageHeader title="Yêu cầu chuyển tài sản" subtitle="Theo dõi kết quả xử lý" onBack={() => router.back()} action={<NotificationBell />} />
-    {loading ? <Card><Text style={styles.muted}>Đang tải yêu cầu...</Text></Card> : error ? <Card><Text style={styles.error}>{error}</Text></Card> : request ? <>
+    {loading ? <Card><BeeLoader label="Đang tải yêu cầu chuyển tài sản..." size="sm" /></Card> : error ? <Card><Text style={styles.error}>{error}</Text></Card> : request ? <>
       <Card style={styles.card}>
         <View style={styles.row}><Text style={styles.heading}>{request.itemName}</Text><Pill tone={request.status === 'CONFIRMED' ? 'success' : request.status === 'REJECTED' ? 'danger' : 'amber'}><Text style={styles.status}>{statusLabels[request.status] ?? request.status}</Text></Pill></View>
         <Text style={styles.value}>Mã tài sản: {request.assetCode}</Text>

@@ -4,6 +4,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppShell, Card, HoneycombDecor, Icon, PageHeader, Pill, SectionTitle } from '@/src/shared/ui/MobileShell';
+import { BeeLoader } from '@/src/shared/ui/BeeLoader';
 import { colors, dimensions, radius, spacing, typography } from '@/src/core/theme/tokens';
 import NotificationBell from '@/src/features/notifications/presentation/NotificationBell';
 import { useAuthContext } from '@/src/features/auth/context/AuthContext';
@@ -550,7 +551,7 @@ export default function ReceiptListScreen() {
         ListHeaderComponent={listHeaderElement}
         ListEmptyComponent={
           loading ? (
-            <Text style={styles.emptyText}>Đang tải danh sách phiếu...</Text>
+            <BeeLoader label="Đang tải danh sách phiếu..." size="sm" />
           ) : (
             <Text style={styles.emptyText}>
               {error ?? (debouncedSearch || activeDateRange.dateFrom || activeDateRange.dateTo ? 'Không có kết quả phù hợp với bộ lọc.' : 'Chưa có dữ liệu.')}
