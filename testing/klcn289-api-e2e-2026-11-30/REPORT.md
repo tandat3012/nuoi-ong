@@ -1,0 +1,61 @@
+# KLCN289 — Kết quả sửa và chạy lại hai ca API E2E
+
+Ngày chạy: 30/11/2026 (Asia/Ho_Chi_Minh).
+
+- Nhánh kiểm thử ban đầu: `fix/klcn289-api-e2e`; đổi thành `fix-klcn289-api-e2e` khi push vì remote đã có nhánh `fix`, không cho tạo tên `fix/*`.
+- HEAD: `d653c347ecb31c329ef477d238b532103d03a5a5` cộng các thay đổi chưa commit.
+- Tại thời điểm kiểm thử, checkout có thay đổi của người dùng từ trước; chưa commit hoặc push. Kết quả dưới đây phản ánh checkout đó, không phải một clean checkout của riêng bản sửa test.
+- Môi trường: Node.js 26.13.1; Jest theo `api/test/jest-e2e.json`, `--runInBand`; PostgreSQL 18 trong container tạm `nuoi-ong-klcn289-e2e-20261130`, cổng loopback 55439, dữ liệu tmpfs.
+- Mỗi lượt dùng database mới, xác nhận `current_database()` trước khi migrate bằng `api/scripts/migrate.cjs`. Không chạy core/catalog seed; các test tạo fixture riêng. Không thay `.env` hay database dự án.
+
+## Thay đổi
+
+1. `api/test/stock-document-approval.integration.e2e-spec.ts`: chuẩn hóa thứ tự cả mảng thực tế và kỳ vọng, gồm cả nhánh duyệt trực tiếp từng bị so sánh theo thứ tự `created_at`. So sánh chính xác người nhận và **toàn bộ type**, giữ kiểm tra số lượng; không loại bỏ bản ghi trùng khi chuẩn hóa. Vẫn kiểm tra approver, creator và actor như hợp đồng hiện hành.
+2. Thống nhất `ADMIN` scope `SYSTEM` theo seed tại ba nơi có thể tạo role đó: `api/test/store-orders.fixture.ts`, `api/test/stock-document-approval.integration.e2e-spec.ts`, `api/test/notification-outbox.integration.e2e-spec.ts`.
+3. `api/test/personnel.integration.e2e-spec.ts`: kiểm tra scope `ADMIN` ngay trong bước chuẩn bị để phát hiện fixture nhiễm từ suite khác. Giữ nguyên assertion bảo toàn ADMIN khi đổi sang GUEST/EMPLOYEE.
+
+Không thay đổi code nghiệp vụ, schema hoặc migration.
+
+## Kết quả có log
+
+| Lượt | PASS | FAIL | SKIP | Tổng |
+| --- | ---: | ---: | ---: | ---: |
+| Ca thông báo transfer, database sạch lần 1 | 1 | 0 | 58 | 59 |
+| Ca thông báo transfer, database sạch lần 2 | 1 | 0 | 58 | 59 |
+| Ca thông báo transfer, database sạch lần 3 | 1 | 0 | 58 | 59 |
+| Riêng suite nhân sự | 18 | 0 | 0 | 18 |
+| Toàn bộ E2E lần 1 | 758 | 9 | 0 | 767 |
+| Toàn bộ E2E lần 2, sửa tên database test | 766 | 1 | 0 | 767 |
+| Riêng suite seed storefront để đối chiếu lỗi còn lại | 6 | 1 | 0 | 7 |
+
+Hai ca được yêu cầu đều PASS trong **cả hai** lượt toàn bộ. Hai suite chứa chúng đạt 59/59 và 18/18 trong cả hai lượt; thứ tự hai suite giữa hai lượt cũng đảo nhau (xem JSON).
+
+Lần toàn bộ đầu dùng database `klcn289_full1` riêng nhưng tên thiếu chữ `test`, khiến 7 ca seed bị guard từ chối. Hai ca khác báo `ECONNRESET` tại kiểm thử chuyển kho đồng thời; chúng PASS trong lần toàn bộ thứ hai. Lần thứ hai dùng `klcn289_test_full2`.
+
+Lỗi còn lại của lần thứ hai: `Storefront seed — upserts all five tables twice with stable IDs and unchanged warehouse data`, tại `api/test/storefront-seed.integration.e2e-spec.ts:124`, kỳ vọng 23 bản ghi nhưng nhận 22. Chạy riêng suite này trên database mới cũng tái hiện cùng lỗi (6 PASS, 1 FAIL). Không sửa phần seed storefront đang có thay đổi sẵn của người dùng trong công việc sửa hai ca này. Vì bộ đầy đủ chưa PASS nên runner dừng trước lượt `full3`; không tuyên bố toàn bộ bộ test xanh.
+
+Tổng 767 ca thuộc checkout hiện tại, khác số lịch sử 752 ca của commit `fbdd89c0157eed704d1b3cc91f26ce10a1103426`. Suite nhân sự hiện tại có 18 ca, khác con số lịch sử 31.
+
+Prettier check, ESLint trên bốn file đã sửa, và `git diff --check`: PASS.
+
+## Lệnh và bằng chứng
+
+Bản commit chia sẻ gồm bốn file test/fixture đã sửa và báo cáo này. Runner, log/JSON thô và script migration local được giữ tại máy, không nằm trong commit. Các lệnh runner dưới đây ghi lại cách đã chạy ở checkout local; kết quả toàn bộ (bao gồm lỗi seed storefront) phụ thuộc cả những thay đổi chưa commit của checkout đó.
+
+Chạy từ thư mục gốc dự án, sau khi tạo PostgreSQL tạm:
+
+```bash
+docker run -d --name nuoi-ong-klcn289-e2e-20261130 --tmpfs /var/lib/postgresql -e POSTGRES_HOST_AUTH_METHOD=trust -e POSTGRES_DB=klcn289_test -p 127.0.0.1:55439:5432 postgres:18-bookworm
+node testing/klcn289-api-e2e-2026-11-30/run.cjs
+node testing/klcn289-api-e2e-2026-11-30/run.cjs full
+node testing/klcn289-api-e2e-2026-11-30/run.cjs storefront
+```
+
+Runner đặt DATABASE_URL riêng cho child process, gọi migration rồi Jest. Lệnh Jest cho hai ca:
+
+```bash
+node node_modules/jest/bin/jest.js --config test/jest-e2e.json --runInBand --runTestsByPath test/stock-document-approval.integration.e2e-spec.ts -t 'transfer notifies approvers on submit and the creator on review, but never the actor'
+node node_modules/jest/bin/jest.js --config test/jest-e2e.json --runInBand --runTestsByPath test/personnel.integration.e2e-spec.ts
+```
+
+Lệnh Jest chạy từ `api/`, với DATABASE_URL được runner ghi đè. Tại máy chạy test, log stdout/stderr, log migration và JSON kết quả nằm cùng thư mục báo cáo. Lần đầu runner dùng tên database `klcn289_notification1/2/3`, `klcn289_personnel`, `klcn289_full1`; runner hiện dùng tiền tố `klcn289_test_` để đáp ứng guard. Tái chạy runner cần container mới hoặc tên database mới. Container tạm được dừng sau khi kiểm tra; dữ liệu tmpfs được giải phóng, log vẫn được giữ.

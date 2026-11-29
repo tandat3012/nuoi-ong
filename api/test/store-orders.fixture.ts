@@ -70,7 +70,7 @@ export async function seedOrders(db: OrderTestDb) {
     .values([
       { code: 'EMPLOYEE', name: 'Employee', scope: 'FARM' },
       { code: 'STORE_MANAGER', name: 'Store manager', scope: 'FARM' },
-      { code: 'ADMIN', name: 'Admin', scope: 'FARM' },
+      { code: 'ADMIN', name: 'Admin', scope: 'SYSTEM' },
     ])
     .onConflictDoNothing()
     .returning();
