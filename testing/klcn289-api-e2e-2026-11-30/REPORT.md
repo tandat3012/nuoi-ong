@@ -8,6 +8,23 @@ Ngày chạy: 30/11/2026 (Asia/Ho_Chi_Minh).
 - Môi trường: Node.js 26.13.1; Jest theo `api/test/jest-e2e.json`, `--runInBand`; PostgreSQL 18 trong container tạm `nuoi-ong-klcn289-e2e-20261130`, cổng loopback 55439, dữ liệu tmpfs.
 - Mỗi lượt dùng database mới, xác nhận `current_database()` trước khi migrate bằng `api/scripts/migrate.cjs`. Không chạy core/catalog seed; các test tạo fixture riêng. Không thay `.env` hay database dự án.
 
+## Kết quả mới nhất sau khi kết hợp dev 6116a9f
+
+Bản mã kiểm thử: `2d1cc43` trên nhánh `fix-klcn289-api-e2e`, đã merge `origin/dev` tại `6116a9f`. Xung đột fixture được giải quyết bằng cách giữ cả ADMIN/SYSTEM và DELIVERY_STAFF mới.
+
+Lượt đầu sau kết hợp phát hiện 11 ca bảo hành dùng quản lý cửa hàng để giao đơn, không còn hợp lệ theo phân quyền mới. Đã sửa riêng fixture `api/test/store-warranties.integration.e2e-spec.ts` tại ba chỗ: quản lý phân công nhân viên DELIVERY_STAFF, nhân viên được phân công thực hiện ship/complete. Giữ nguyên assertion nghiệp vụ bảo hành. Hai matcher được khai báo kiểu `unknown` để đáp ứng ESLint, không đổi hành vi assertion.
+
+| Kiểm tra mới | PASS | FAIL | Tổng | Suite |
+| --- | ---: | ---: | ---: | --- |
+| Unit test API liên quan | 13 | 0 | 13 | 3/3 PASS |
+| Bộ bảo hành riêng sau sửa fixture | 11 | 0 | 11 | 1/1 PASS |
+| Toàn bộ API E2E lần 1 | 769 | 0 | 769 | 41/41 PASS |
+| Toàn bộ API E2E lần 2 | 769 | 0 | 769 | 41/41 PASS |
+
+Thời gian Jest: 113.106 giây và 88.89 giây. Hai database mới: `klcn289_test_pr_fixed_full1`, `klcn289_test_pr_fixed_full2`, PostgreSQL tạm cổng 55439. Không thay database dự án. Code được chạy từ worktree riêng, dùng dependency hiện có; helper migrate local được chép sang để chuẩn bị database rỗng, không nằm trong commit. Các thay đổi chưa commit khác của checkout người dùng không được đưa sang worktree. Log/JSON local: `pr-fixed-full1.log/.json`, `pr-fixed-full2.log/.json`; lỗi phát hiện trước sửa có trong `pr-full1.log/.json` và lượt bảo hành đã sửa trong `pr-warranty-fixed.log/.json`.
+
+Prettier, ESLint các file test/seed thuộc bản sửa và `git diff --check`: PASS. Tổng 769 cao hơn lượt trước 767 vì dev có thêm hai ca E2E; không thay thế số liệu lịch sử 752 bằng cách cộng gộp. Lỗi phục hồi danh sách nhân viên giao hàng chưa được sửa trong PR này.
+
 ## Cập nhật sau khi thống nhất dữ liệu một ảnh
 
 Thành viên nhóm xác nhận việc mỗi sản phẩm dùng một ảnh là có chủ đích trong thay đổi Cloudinary. Đã cập nhật test storefront từ 23 thành 22 bản ghi (4 danh mục + 6 sản phẩm + 6 biến thể + 6 ảnh), và thông báo CLI từ 7 thành 6 ảnh. Bản cập nhật chia sẻ cùng thay đổi seed một ảnh sẵn có, lấy URL từ `items.image_url` và dùng ảnh dự phòng khi thiếu URL.
