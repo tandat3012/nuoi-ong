@@ -27,8 +27,8 @@ export const FARM_AREA_ROLES = [
 export const MASTER_DATA_ROLES = [...STOCK_WRITE_ROLES, "GUEST"];
 /** Receipts and the lists their form reads; the API limits a store manager to the sales warehouse. */
 export const RESTOCK_ROLES = [...FARM_AREA_ROLES, "STORE_MANAGER"];
-/** Staff with dashboard metrics and change history (own documents unless farm admin). */
-export const HISTORY_ROLES = [...STOCK_WRITE_ROLES, "STORE_MANAGER"];
+/** Staff permitted to view change history within their API scope. */
+export const HISTORY_ROLES = [...STOCK_WRITE_ROLES, "STORE_MANAGER", "DELIVERY_STAFF"];
 
 export const hasAnyRole = (
   roles: readonly string[],

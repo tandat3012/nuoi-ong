@@ -24,8 +24,8 @@ import type { DeliveryOrder, DeliveryScope } from "../types";
 import { ReturnDeliveryDialog } from "./return-delivery-dialog";
 
 const tabs: { scope: DeliveryScope; label: string }[] = [
-  { scope: "available", label: "Chờ giao" },
-  { scope: "mine", label: "Tôi đang giao" },
+  { scope: "available", label: "Đơn giao" },
+  { scope: "mine", label: "Đang giao" },
 ];
 
 export function DeliveriesScreen() {
@@ -130,7 +130,7 @@ function Deliveries({ farmId }: { farmId: string }) {
           description={
             scope === "available"
               ? "Đơn xuất hiện ở đây khi đã xác nhận và phiếu xuất đã được duyệt."
-              : "Nhận đơn ở tab Chờ giao để bắt đầu giao."
+              : "Nhận đơn ở tab Đơn giao để bắt đầu giao."
           }
         />
       )}
