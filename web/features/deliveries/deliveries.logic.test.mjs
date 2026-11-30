@@ -22,7 +22,7 @@ test("the shipper collects the total only for unpaid COD", () => {
 test("API refusals become Vietnamese messages", () => {
   assert.match(
     deliveryErrorMessage({ status: 403, message: "Only the shipper of this order or a store manager can do this" }),
-    /người đang giao/,
+    /nhân viên được phân công/,
   );
   assert.match(deliveryErrorMessage({ status: 409, message: "Only CONFIRMED orders can be shipped" }), /đã có người nhận/);
   assert.match(deliveryErrorMessage({ status: 403, message: "Delivery permission is required" }), /không có quyền/);
