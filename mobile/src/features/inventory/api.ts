@@ -1,4 +1,5 @@
 import { apiRequest } from '@/src/shared/api/client';
+import { documentStatusLabel } from '@/src/shared/document-status';
 
 export type Page = {
   number: number;
@@ -441,16 +442,7 @@ export function unwrap<T>(value: { data: T } | T): T {
 }
 
 export function statusLabel(status: string) {
-  switch (status) {
-    case 'PENDING_APPROVAL': return 'CHỜ DUYỆT';
-    case 'IN_TRANSIT': return 'ĐANG CHUYỂN';
-    case 'DISCREPANCY': return 'CHỜ XỬ LÝ LỆCH';
-    case 'CONFIRMED': return 'ĐÃ DUYỆT';
-    case 'REJECTED': return 'TỪ CHỐI';
-    case 'CANCELLED': return 'ĐÃ HỦY';
-    case 'COUNTING': return 'ĐANG KIỂM KÊ';
-    default: return 'BẢN NHÁP';
-  }
+  return documentStatusLabel(status);
 }
 
 export function formatDate(value?: string | null) {
@@ -877,6 +869,7 @@ export function listMaintenanceRecordsPage(
   farmId: string,
   filters: {
     assetId?: string;
+    recordId?: string;
     status?: string;
     dateFrom?: string;
     dateTo?: string;
@@ -891,6 +884,7 @@ export function listMaintenanceRecordsPage(
     params: {
       farmId,
       assetId: filters.assetId || undefined,
+      recordId: filters.recordId || undefined,
       status: filters.status || undefined,
       dateFrom: filters.dateFrom || undefined,
       dateTo: filters.dateTo || undefined,

@@ -9,6 +9,7 @@ import { apiRequest, MobileApiError } from '@/src/shared/api/client';
 import { normalizeApiTimestamp } from '@/src/shared/format-date-time';
 import { AppShell, Card, PageHeader, Pill } from '@/src/shared/ui/MobileShell';
 import { BeeLoader } from '@/src/shared/ui/BeeLoader';
+import { documentStatusLabel } from '@/src/shared/document-status';
 
 type RequestDetail = { data: {
   id: string;
@@ -68,23 +69,22 @@ function ResultField({ label, value, error = false }: { label: string; value: st
 }
 
 function statusLabel(status: string) {
-  return ({ PENDING_APPROVAL: 'Chờ duyệt', CONFIRMED: 'Đã duyệt', REJECTED: 'Đã từ chối' } as Record<string, string>)[status] ?? status;
+  return documentStatusLabel(status, 'MAINTENANCE_REQUEST');
 }
 
 function maintenanceStatusLabel(status: string | null) {
   if (!status) return 'Chưa lập lịch';
-  return ({ SCHEDULED: 'Đã lên lịch', IN_PROGRESS: 'Đang bảo trì', RECEIVED: 'Đã nhận về · chờ nghiệm thu', COMPLETED: 'Đã nghiệm thu đạt', FAILED: 'Bảo trì không đạt', CANCELLED: 'Lịch đã hủy' } as Record<string, string>)[status] ?? status;
+  return documentStatusLabel(status, 'MAINTENANCE_RECORD');
 }
 
 function currentStatusLabel(request: RequestDetail['data']) {
   if (request.status !== 'CONFIRMED' || !request.maintenanceRecordStatus) return statusLabel(request.status);
-  if (request.maintenanceReturnStatus === 'PENDING_APPROVAL') return 'Chờ quản lý kho duyệt nhập lại';
-  if (request.maintenanceReturnStatus === 'REJECTED') return 'Phiếu nhập lại bị từ chối · cần gửi lại';
+  if (request.maintenanceReturnStatus === 'PENDING_APPROVAL') return documentStatusLabel('RETURN_PENDING_APPROVAL', 'MAINTENANCE_REQUEST');
+  if (request.maintenanceReturnStatus === 'REJECTED') return documentStatusLabel('RETURN_REJECTED', 'MAINTENANCE_REQUEST');
   if (request.maintenanceReturnStatus === 'CONFIRMED') {
-    if (request.maintenanceRecordStatus === 'FAILED') return 'Đã nhập kho · bảo trì không đạt, chưa được sử dụng';
-    if (request.maintenanceFinalDecision === 'REUSE') return 'Hoàn tất · được sử dụng lại';
-    if (request.maintenanceFinalDecision === 'HOLD') return 'Đã nhập kho · tạm giữ';
-    if (request.maintenanceRecordStatus === 'COMPLETED') return 'Đã nhập kho · chờ quyết định cho dùng lại';
+    if (request.maintenanceRecordStatus === 'FAILED') return documentStatusLabel('RETURN_CONFIRMED_FAILED', 'MAINTENANCE_REQUEST');
+    if (request.maintenanceFinalDecision === 'REUSE' || request.maintenanceFinalDecision === 'HOLD') return documentStatusLabel(request.maintenanceFinalDecision, 'MAINTENANCE_REQUEST');
+    if (request.maintenanceRecordStatus === 'COMPLETED') return documentStatusLabel('AWAITING_FINAL_DECISION', 'MAINTENANCE_REQUEST');
   }
   return maintenanceStatusLabel(request.maintenanceRecordStatus);
 }

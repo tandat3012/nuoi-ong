@@ -27,6 +27,7 @@
     },
     "android": {
       "package": "com.nuoi.ong.mobile",
+      "softwareKeyboardLayoutMode": "resize",
       "adaptiveIcon": {
         "foregroundImage": "./app/assets/app-icon.png",
         "backgroundColor": "#FFF8E7"

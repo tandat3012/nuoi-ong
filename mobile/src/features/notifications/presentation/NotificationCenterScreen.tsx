@@ -7,6 +7,7 @@ import { useAuthContext } from '@/src/features/auth/context/AuthContext';
 import { MobileApiError } from '@/src/shared/api/client';
 import { AppShell, Card, Icon, PageHeader, Pill, SectionTitle } from '@/src/shared/ui/MobileShell';
 import { BeeLoader } from '@/src/shared/ui/BeeLoader';
+import { documentStatusLabel } from '@/src/shared/document-status';
 import { listNotifications, markAllNotificationsRead, markNotificationRead, notificationBodyText, notificationDocumentCode, notificationRoute, type AppNotification } from '../api';
 
 type Filter = 'all' | 'unread';
@@ -186,7 +187,7 @@ function NotificationCard({ notification, onPress }: { notification: AppNotifica
           <Text style={styles.notificationBody}>{notificationBodyText(notification)}</Text>
           <View style={styles.notificationMeta}>
             <Text style={styles.time}>{new Date(notification.createdAt).toLocaleString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })}</Text>
-            {status ? <Pill tone={tone}><Text style={styles.status}>{statusLabel(status, entityType, notification.title)}</Text></Pill> : null}
+            {status ? <Pill tone={tone} style={styles.statusPill}><Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} style={styles.status}>{statusLabel(status, entityType, notification.title)}</Text></Pill> : null}
           </View>
           {notificationDocumentCode(notification) ? <Text style={styles.documentCode}>{notificationDocumentCode(notification)}</Text> : null}
         </View>
@@ -206,16 +207,9 @@ function iconForNotification(notification: AppNotification): 'build' | 'inventor
 }
 
 function statusLabel(status: string, entityType?: string | null, title?: string) {
-  if (entityType === 'MAINTENANCE_REQUEST' && status === 'PENDING_APPROVAL') return 'ĐÃ GỬI';
-  if (entityType === 'MAINTENANCE_REQUEST' && (title?.includes('Kết quả bảo trì') || title?.includes('quyết định cuối'))) return 'CẬP NHẬT';
-  switch (status) {
-    case 'PENDING_APPROVAL': return 'Chờ duyệt';
-    case 'IN_TRANSIT': return 'Đang chuyển';
-    case 'DISCREPANCY': return 'Chờ xử lý lệch';
-    case 'CONFIRMED': return entityType === 'STOCK_TRANSFER' ? 'Đã nhận' : 'Đã duyệt';
-    case 'REJECTED': return 'Từ chối';
-    default: return status;
-  }
+  if (entityType === 'MAINTENANCE_REQUEST' && status === 'PENDING_APPROVAL') return 'Đã gửi';
+  if (entityType === 'MAINTENANCE_REQUEST' && (title?.includes('Kết quả bảo trì') || title?.includes('quyết định cuối'))) return 'Cập nhật';
+  return documentStatusLabel(status, entityType);
 }
 
 const styles = StyleSheet.create({
@@ -248,7 +242,8 @@ const styles = StyleSheet.create({
   notificationBody: { ...typography.bodySm, color: colors.onSurfaceVariant },
   notificationMeta: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.spaceXs, flexWrap: 'wrap' },
   time: { ...typography.labelSm, color: colors.outline },
-  status: { ...typography.labelSm, color: colors.deepAmberStrong },
+  statusPill: { width: 80, minHeight: 30, height: 30, paddingVertical: 0, flexShrink: 0, flexWrap: 'nowrap' },
+  status: { ...typography.labelSm, color: colors.deepAmberStrong, textAlign: 'center', flexShrink: 1 },
   documentCode: { ...typography.labelSm, color: colors.secondary },
   messageCard: { flexDirection: 'row', alignItems: 'center', gap: spacing.spaceSm },
   message: { ...typography.bodyMd, color: colors.onSurfaceVariant, flex: 1 },

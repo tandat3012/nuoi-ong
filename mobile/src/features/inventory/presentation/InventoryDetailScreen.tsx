@@ -1,16 +1,20 @@
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
-import { Alert, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
+import { AppAlert as Alert } from '@/src/shared/ui/AppAlert';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { AppShell, Card, HoneycombDecor, Icon, PageHeader, Pill, PrimaryButton, SectionTitle } from '@/src/shared/ui/MobileShell';
 import { BeeLoader } from '@/src/shared/ui/BeeLoader';
-import { colors, radius, spacing, typography } from '@/src/core/theme/tokens';
+import { colors, gradients, radius, spacing, typography } from '@/src/core/theme/tokens';
 import NotificationBell from '@/src/features/notifications/presentation/NotificationBell';
 import { formatQuantity } from '@/src/shared/format-quantity';
 import { useAuthContext } from '@/src/features/auth/context/AuthContext';
 import { apiRequest, clearApiCache, isAbortError, MobileApiError } from '@/src/shared/api/client';
 import { filterAvailableAssetsForScope, filterPositiveBalancesForScope, getAssetById, getInventoryLot, getItemById, listAssetsPage, listBalancesPage, listMaintenanceRecordsPage, listWarehouses, type AssetDetailRecord, type AvailableAsset, type InventoryBalance, type Item, type MaintenanceRecord, type Warehouse } from '@/src/features/inventory/api';
 import { toThumbnailUrl } from '@/src/shared/cloudinary-url';
+import { documentStatusLabel } from '@/src/shared/document-status';
+import { assetStatusLabel } from '@/src/features/assets/asset-status';
 
 export default function InventoryDetailScreen() {
   const router = useRouter();
@@ -31,6 +35,7 @@ export default function InventoryDetailScreen() {
   const [selectedAsset, setSelectedAsset] = useState<AssetDetailRecord | null>(null);
   const [maintenanceRecords, setMaintenanceRecords] = useState<MaintenanceRecord[]>([]);
   const [maintenanceTotal, setMaintenanceTotal] = useState(0);
+  const [pendingMaintenanceRequestId, setPendingMaintenanceRequestId] = useState<string | null>(null);
   const [assetHolderName, setAssetHolderName] = useState<string | null>(null);
   const [latestAssetActivity, setLatestAssetActivity] = useState<string | null>(null);
   const [assetDetailLoading, setAssetDetailLoading] = useState(false);
@@ -174,8 +179,12 @@ export default function InventoryDetailScreen() {
   }, [currentFarmId, getAccessToken, item?.id, item?.trackingMode, itemId, lotId, reloadNonce, selectedWarehouseId, warehouses]);
 
   useEffect(() => {
-    setSelectedAssetId((current) => assetRows.some(({ asset }) => asset.id === current) ? current : assetRows[0]?.asset.id ?? null);
-  }, [assetRows]);
+    const availableInSelectedWarehouse = (asset: AvailableAsset) =>
+      asset.asset.status === 'AVAILABLE' && asset.locationWarehouseId === selectedWarehouseId;
+    setSelectedAssetId((current) => assetRows.some((row) => row.asset.id === current && availableInSelectedWarehouse(row))
+      ? current
+      : assetRows.find(availableInSelectedWarehouse)?.asset.id ?? assetRows[0]?.asset.id ?? null);
+  }, [assetRows, selectedWarehouseId]);
 
   useEffect(() => {
     if (!currentFarmId || !selectedAssetId || item?.trackingMode !== 'ASSET') {
@@ -188,6 +197,7 @@ export default function InventoryDetailScreen() {
     setSelectedAsset(null);
     setMaintenanceRecords([]);
     setMaintenanceTotal(0);
+    setPendingMaintenanceRequestId(null);
     setAssetHolderName(null);
     setLatestAssetActivity(null);
     setAssetDetailError(null);
@@ -197,6 +207,12 @@ export default function InventoryDetailScreen() {
       return Promise.all([
         getAssetById(token, currentFarmId, selectedAssetId, controller.signal),
         listMaintenanceRecordsPage(token, currentFarmId, { assetId: selectedAssetId, page: 1, pageSize: 2, skipCache: true }, controller.signal),
+        apiRequest<{ data: Array<{ id: string; status: string }> }>('/maintenance-requests', {
+          token,
+          params: { farmId: currentFarmId, assetId: selectedAssetId, page: 1, pageSize: 1, status: 'PENDING_APPROVAL' },
+          skipCache: true,
+          signal: controller.signal,
+        }),
         apiRequest<{ data: { memberName: string } | null }>(`/assets/${encodeURIComponent(selectedAssetId)}/holder`, {
           token, params: { farmId: currentFarmId }, signal: controller.signal,
         }),
@@ -204,7 +220,7 @@ export default function InventoryDetailScreen() {
           token, params: { farmId: currentFarmId, kind: 'movements', page: 1, pageSize: 1 }, signal: controller.signal,
         }),
       ]);
-    }).then(([asset, maintenance, holder, history]) => {
+    }).then(([asset, maintenance, pendingRequests, holder, history]) => {
       if (controller.signal.aborted) return;
       if (asset.asset.farmId !== currentFarmId || asset.asset.itemId !== item?.id) {
         throw new Error('Tài sản không thuộc mặt hàng đang xem.');
@@ -212,6 +228,7 @@ export default function InventoryDetailScreen() {
       setSelectedAsset(asset);
       setMaintenanceRecords(maintenance.data.filter((record) => record.assetId === selectedAssetId));
       setMaintenanceTotal(maintenance.page.totalItems);
+      setPendingMaintenanceRequestId(pendingRequests.data.find((request) => request.status === 'PENDING_APPROVAL')?.id ?? null);
       setAssetHolderName(holder.data?.memberName ?? null);
       setLatestAssetActivity(history.data[0] ? `${history.data[0].title} · ${history.data[0].detail}` : null);
     }).catch((cause: unknown) => {
@@ -221,6 +238,17 @@ export default function InventoryDetailScreen() {
     return () => controller.abort();
   }, [currentFarmId, getAccessToken, item?.id, item?.trackingMode, reloadNonce, selectedAssetId]);
 
+  const currentMembership = data?.memberships.find(({ farm }) => farm.id === currentFarmId);
+  const hasActiveMaintenance = maintenanceRecords.some((record) => ['SCHEDULED', 'IN_PROGRESS', 'RECEIVED'].includes(record.status));
+  const canRequestAssetMaintenance = Boolean(currentMembership?.roles.includes('EMPLOYEE'))
+    && ['AVAILABLE', 'ASSIGNED', 'IN_USE'].includes(selectedAsset?.asset.status ?? '')
+    && !hasActiveMaintenance
+    && !pendingMaintenanceRequestId;
+  const canRequestAssetTransfer = Boolean(currentMembership?.roles.includes('EMPLOYEE'))
+    && selectedAsset?.asset.status === 'AVAILABLE'
+    && Boolean(selectedAsset.locationWarehouseId)
+    && !hasActiveMaintenance
+    && !pendingMaintenanceRequestId;
   const warehouseById = useMemo(() => new Map(warehouses.map((warehouse) => [warehouse.id, warehouse])), [warehouses]);
   const selectedWarehouse = warehouses.find((warehouse) => warehouse.id === selectedWarehouseId);
   const totalQuantity = balances.reduce((total, entry) => total + Number(entry.balance.quantityOnHand || 0), 0);
@@ -236,7 +264,7 @@ export default function InventoryDetailScreen() {
   const heroImageUrl = toThumbnailUrl(item?.imageUrl, 256);
 
   return <AppShell active="inventory">
-    <PageHeader title={farmName} subtitle="Chi tiết tồn kho" onBack={() => router.back()} action={<View style={{ flexDirection: 'row', alignItems: 'center' }}><NotificationBell /><Pressable onPress={() => { clearApiCache(); setReloadNonce((v) => v + 1); Alert.alert('Đồng bộ', 'Dữ liệu đang được đồng bộ.'); }} style={({ pressed }) => [styles.headerButton, pressed && styles.pressed]}><Icon name="sync" color={colors.primary} /></Pressable></View>} />
+    <PageHeader title={farmName} titleNumberOfLines={1} subtitle="Chi tiết tồn kho" onBack={() => router.back()} action={<View style={{ flexDirection: 'row', alignItems: 'center' }}><NotificationBell /><Pressable onPress={() => { clearApiCache(); setReloadNonce((v) => v + 1); Alert.alert('Đồng bộ', 'Dữ liệu đang được đồng bộ.'); }} style={({ pressed }) => [styles.headerButton, pressed && styles.pressed]}><Icon name="sync" color={colors.primary} /></Pressable></View>} />
     <View style={styles.breadcrumb}><Text style={styles.crumbMuted}>Tồn kho</Text><Icon name="chevron-right" size={16} color={colors.outline} /><Text style={styles.crumbStrong}>Chi tiết tồn kho</Text><Pill tone="amber"><Text style={styles.track}>{trackingLabel}</Text></Pill></View>
     <View style={styles.warehouseSelect}><View style={styles.warehouseSelectCopy}><Text style={styles.warehouseSelectLabel}>KHO ĐANG XEM</Text><Text style={styles.warehouseSelectValue}>{selectedWarehouse ? `${selectedWarehouse.code} • ${selectedWarehouse.name}` : loading ? 'Đang tải kho...' : 'Chưa xác định kho từ màn hình tồn kho'}</Text></View></View>
 
@@ -288,7 +316,7 @@ export default function InventoryDetailScreen() {
               </View>) : <Text style={styles.assetMeta}>Chưa có bản ghi bảo dưỡng.</Text>}
               <Pressable
                 accessibilityRole="button"
-                onPress={() => router.push(`/maintenance/history?assetId=${encodeURIComponent(selectedAsset.asset.id)}&assetCode=${encodeURIComponent(selectedAsset.asset.assetCode)}&itemName=${encodeURIComponent(item?.name ?? '')}` as never)}
+                onPress={() => router.push(`/inventory-maintenance-history?assetId=${encodeURIComponent(selectedAsset.asset.id)}&assetCode=${encodeURIComponent(selectedAsset.asset.assetCode)}&itemName=${encodeURIComponent(item?.name ?? '')}` as never)}
                 style={({ pressed }) => [styles.assetHistoryLink, pressed && styles.pressed]}
               >
                 <Text style={styles.assetHistoryText}>Mở toàn bộ lịch sử ({maintenanceTotal})</Text>
@@ -337,12 +365,36 @@ export default function InventoryDetailScreen() {
         </> : null}
         <Info label="Trang trại hiện tại" value={farmName} />
       </Card>
-      <View style={styles.actions}>
+      {item?.trackingMode === 'ASSET' ? <View style={styles.assetActionsGroup}>
+        <Text style={styles.assetActionHeading}>Thao tác khả dụng</Text>
+        <View style={styles.assetActionsGrid}>
+          <AssetActionButton label="Tạo phiếu nhập" icon="input" onPress={() => openDocument('receipt')} />
+          {canIssueOrTransfer ? <AssetActionButton label="Tạo phiếu xuất" icon="output" onPress={() => openDocument('issue')} /> : null}
+          {canRequestAssetMaintenance && selectedAsset ? <AssetActionButton
+            label="Báo sự cố cần duyệt"
+            icon="report-problem"
+            onPress={() => router.push(`/maintenance/new?assetId=${encodeURIComponent(selectedAsset.asset.id)}` as never)}
+          /> : null}
+          {canRequestAssetTransfer && selectedAsset ? <AssetActionButton
+            label="Yêu cầu chuyển tài sản"
+            icon="swap-horiz"
+            onPress={() => router.push(`/assets/transfer-request?assetCode=${encodeURIComponent(selectedAsset.asset.assetCode)}` as never)}
+          /> : null}
+        </View>
+        {!canRequestAssetMaintenance && !canRequestAssetTransfer && pendingMaintenanceRequestId ? <Pressable
+          onPress={() => router.push(`/maintenance/requests/${encodeURIComponent(pendingMaintenanceRequestId)}` as never)}
+          style={styles.assetPendingLink}
+        >
+          <Text style={styles.assetPendingText}>Theo dõi yêu cầu bảo trì đang xử lý</Text>
+          <Icon name="chevron-right" size={18} color={colors.primary} />
+        </Pressable> : null}
+        {!canIssueOrTransfer && !balanceLoading ? <Text style={styles.noStockNotice}>Không có tài sản khả dụng để xuất tại kho này.</Text> : null}
+      </View> : <View style={styles.actions}>
         <View style={styles.action}><PrimaryButton label="Tạo phiếu nhập" icon="input" onPress={() => openDocument('receipt')} /></View>
         {canIssueOrTransfer ? <View style={styles.action}><PrimaryButton label="Tạo phiếu xuất" icon="output" onPress={() => openDocument('issue')} /></View> : null}
-        {canIssueOrTransfer && item?.trackingMode !== 'ASSET' ? <View style={styles.action}><PrimaryButton label="Điều chuyển kho" icon="swap-horiz" onPress={() => openDocument('transfer')} /></View> : null}
+        {canIssueOrTransfer ? <View style={styles.action}><PrimaryButton label="Điều chuyển kho" icon="swap-horiz" onPress={() => openDocument('transfer')} /></View> : null}
         {!canIssueOrTransfer && !balanceLoading ? <Text style={styles.noStockNotice}>Chưa có tồn dương tại kho này; chỉ có thể tạo phiếu nhập.</Text> : null}
-      </View>
+      </View>}
     </>}
   </AppShell>;
 
@@ -357,7 +409,19 @@ export default function InventoryDetailScreen() {
       router.push(`/transfers/new?itemId=${scopedItemId}&sourceWarehouseId=${encodeURIComponent(selectedWarehouseId)}${scopedLot}` as never);
       return;
     }
-    router.push(`/receipts/new?type=${type}&itemId=${scopedItemId}&warehouseId=${encodeURIComponent(selectedWarehouseId)}${scopedLot}` as never);
+    const selectedIssueAsset = type === 'issue' && item?.trackingMode === 'ASSET'
+      ? assetRows.find(({ asset, locationWarehouseId }) => asset.id === selectedAssetId
+        && asset.status === 'AVAILABLE'
+        && locationWarehouseId === selectedWarehouseId)
+        ?? assetRows.find(({ asset, locationWarehouseId }) => asset.status === 'AVAILABLE'
+          && locationWarehouseId === selectedWarehouseId)
+      : null;
+    if (type === 'issue' && item?.trackingMode === 'ASSET' && !selectedIssueAsset) {
+      Alert.alert('Chưa chọn tài sản khả dụng', 'Chọn một tài sản đang ở kho hiện tại trước khi tạo phiếu xuất.');
+      return;
+    }
+    const scopedAsset = selectedIssueAsset ? `&assetId=${encodeURIComponent(selectedIssueAsset.asset.id)}` : '';
+    router.push(`/receipts/new?type=${type}&itemId=${scopedItemId}&warehouseId=${encodeURIComponent(selectedWarehouseId)}${scopedLot}${scopedAsset}` as never);
   }
 
   async function loadMoreAssets() {
@@ -379,20 +443,6 @@ export default function InventoryDetailScreen() {
   }
 }
 
-function assetStatusLabel(status: string) {
-  const labels: Record<string, string> = {
-    AVAILABLE: 'Sẵn sàng sử dụng',
-    ASSIGNED: 'Đã cấp phát',
-    IN_USE: 'Đang sử dụng',
-    MAINTENANCE: 'Đang bảo trì',
-    DAMAGED: 'Hư hỏng',
-    LOST: 'Thất lạc',
-    DISPOSED: 'Đã thanh lý',
-    TRANSFER_PENDING: 'Chờ chuyển tài sản',
-  };
-  return labels[status] ?? status;
-}
-
 function maintenanceTypeLabel(type: string) {
   const labels: Record<string, string> = {
     PREVENTIVE: 'Bảo dưỡng định kỳ',
@@ -403,14 +453,7 @@ function maintenanceTypeLabel(type: string) {
 }
 
 function maintenanceStatusLabel(status: string) {
-  const labels: Record<string, string> = {
-    SCHEDULED: 'Đã lên lịch',
-    IN_PROGRESS: 'Đang bảo trì',
-    RECEIVED: 'Đã nhận lại',
-    COMPLETED: 'Đã nghiệm thu đạt',
-    FAILED: 'Nghiệm thu không đạt',
-  };
-  return labels[status] ?? status;
+  return documentStatusLabel(status, 'MAINTENANCE_RECORD');
 }
 
 function finalDecisionLabel(decision: string) {
@@ -421,6 +464,25 @@ function formatAssetDate(value?: string | null) {
   if (!value) return 'Chưa có lịch bảo dưỡng';
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? value : date.toLocaleDateString('vi-VN');
+}
+
+function AssetActionButton({ label, icon, onPress }: {
+  label: string;
+  icon: 'input' | 'output' | 'report-problem' | 'swap-horiz';
+  onPress: () => void;
+}) {
+  return <Pressable
+    accessibilityRole="button"
+    accessibilityLabel={label}
+    onPress={onPress}
+    android_ripple={{ color: colors.primary }}
+    style={({ pressed }) => [styles.assetActionButton, pressed && styles.pressed]}
+  >
+    <LinearGradient colors={gradients.honeyCta} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.assetActionGradient}>
+      <Icon name={icon} size={17} color={colors.onPrimary} filled />
+      <Text style={styles.assetActionButtonText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.72}>{label}</Text>
+    </LinearGradient>
+  </Pressable>;
 }
 
 function Info({ label, value }: { label: string; value: string }) { return <View style={styles.infoRow}><Text style={styles.infoLabel}>{label}</Text><Text style={styles.infoValue}>{value}</Text></View>; }
@@ -490,6 +552,14 @@ const styles = StyleSheet.create({
   operationLabel: { ...typography.labelSm, color: colors.onSurfaceVariant },
   operationValue: { ...typography.bodyMd, color: colors.onSurface, fontWeight: '700', flexShrink: 1 },
   operationPill: { ...typography.labelSm, color: colors.deepAmber, flexShrink: 1 },
+  assetActionsGroup: { gap: spacing.spaceSm, paddingTop: spacing.spaceMd },
+  assetActionHeading: { ...typography.labelLg, color: colors.primary },
+  assetActionsGrid: { flexDirection: 'row', flexWrap: 'wrap', columnGap: spacing.spaceSm, rowGap: spacing.spaceSm },
+  assetActionButton: { flexBasis: '47%', flexGrow: 1, minWidth: 0, minHeight: 48, borderRadius: radius.full, elevation: 2, overflow: 'hidden' },
+  assetActionGradient: { flex: 1, minHeight: 48, paddingHorizontal: spacing.spaceXs, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.spaceXs },
+  assetActionButtonText: { ...typography.labelSm, color: colors.onPrimary, flexShrink: 1, textAlign: 'center' },
+  assetPendingLink: { minHeight: 44, paddingHorizontal: spacing.spaceMd, borderRadius: radius.default, borderWidth: 1, borderColor: colors.outlineVariant, flexDirection: 'row', alignItems: 'center', gap: spacing.spaceSm },
+  assetPendingText: { ...typography.labelMd, color: colors.primary, flex: 1 },
   actions: { flexDirection: 'row', gap: spacing.spaceSm, flexWrap: 'wrap' },
   action: { flex: 1, minWidth: 150 },
   noStockNotice: { ...typography.bodySm, color: colors.onSurfaceVariant, flexBasis: '100%', textAlign: 'center', padding: spacing.spaceSm, borderRadius: radius.default, backgroundColor: colors.surfaceContainerLow },

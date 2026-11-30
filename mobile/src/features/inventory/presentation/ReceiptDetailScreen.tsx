@@ -5,7 +5,6 @@ import { useCallback, useEffect, useMemo, useRef, useState, memo } from 'react';
 import {
   ActivityIndicator,
   Animated,
-  Alert,
   FlatList,
   Image,
   Modal,
@@ -17,6 +16,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { AppAlert as Alert } from '@/src/shared/ui/AppAlert';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { ComponentProps, ReactNode } from 'react';
 
@@ -62,6 +62,8 @@ import {
   type MultiSelectLine,
 } from '@/src/features/inventory/presentation/ItemMultiSelectModal';
 import { LotPickerModal } from '@/src/features/inventory/presentation/LotPickerModal';
+import InventoryQrScannerModal from '@/src/features/inventory/presentation/InventoryQrScannerModal';
+import type { InventoryQrScan } from '@/src/features/inventory/inventory-qr';
 import { isReceiptDocumentEditable, navigateToReceiptList } from '@/src/features/inventory/receipt-list.logic';
 import { receiptItemsPayload } from '@/src/features/inventory/receipt-payload';
 
@@ -318,6 +320,8 @@ export default function ReceiptDetailScreen() {
   const [documentError, setDocumentError] = useState<string | null>(null);
   const [loading, setLoading] = useState(Boolean(params.id));
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [qrScannerOpen, setQrScannerOpen] = useState(false);
+  const [qrProcessing, setQrProcessing] = useState(false);
   const [pickerNotice, setPickerNotice] = useState<string | null>(null);
   const [lotPickerOpen, setLotPickerOpen] = useState(false);
   const [lotPickerItem, setLotPickerItem] = useState<ReceiptItem | null>(null);
@@ -1532,6 +1536,152 @@ export default function ReceiptDetailScreen() {
     });
   }, [documentType, newAssetLine]);
 
+  const handleInventoryQrScan = useCallback(async (scan: InventoryQrScan) => {
+    if (!canEditDocumentRef.current) return;
+    if (scan.kind === 'empty' || scan.kind === 'expo') {
+      Alert.alert(scan.kind === 'empty' ? 'Thiếu mã QR' : 'Sai loại mã QR', scan.kind === 'empty'
+        ? 'Hãy quét mã vật tư, lô hoặc tồn kho.'
+        : 'Đây là mã kết nối Expo, không phải mã vật tư hoặc tài sản.');
+      return;
+    }
+    if (!currentFarmId) {
+      Alert.alert('Chưa chọn trang trại', 'Vui lòng chọn trang trại trước khi quét.');
+      return;
+    }
+
+    setQrProcessing(true);
+    try {
+      const token = await getAccessToken();
+      if (!token) throw new MobileApiError('Phiên đăng nhập đã hết hạn.', 401);
+      const itemLine = (item: Item, values?: Partial<MultiSelectLine>): MultiSelectLine => ({
+        id: item.trackingMode === 'LOT' && values?.lotId ? `${item.id}:${values.lotId}` : item.id,
+        itemId: item.id,
+        name: item.name,
+        code: item.code,
+        unit: item.unitSymbol ?? item.unitName ?? item.itemType,
+        trackingMode: item.trackingMode,
+        imageUrl: item.imageUrl,
+        quantity: '1',
+        ...values,
+      });
+
+      if (scan.kind === 'item') {
+        const item = await getItemById(token, currentFarmId, scan.value);
+        if (item.farmId !== currentFarmId || item.status !== 'ACTIVE') throw new Error('Vật tư không thuộc trang trại hiện tại hoặc đã ngừng hoạt động.');
+        if (documentType === 'issue' && item.trackingMode === 'ASSET') {
+          Alert.alert('Cần mã tài sản riêng', 'Hãy quét QR của từng tài sản định danh để xuất đúng tài sản.');
+          return;
+        }
+        if (documentType === 'receipt' && item.trackingMode === 'ASSET') {
+          mergeSelectedModalLines([itemLine(item)]);
+          setQrScannerOpen(false);
+          return;
+        }
+        if (documentType === 'issue') {
+          if (!warehouseId) throw new Error('Hãy chọn kho xuất trước khi quét.');
+          const rows = await listBalancesPage(token, currentFarmId, {
+            warehouseId, itemIds: [item.id], trackingMode: item.trackingMode,
+            positiveOnly: true, page: 1, pageSize: 100, skipCache: true,
+          });
+          const scoped = filterPositiveBalancesForScope(rows.data, currentFarmId, warehouseId)
+            .filter((row) => row.trackingMode === item.trackingMode && balanceMatchesTrackingMode(row.balance, row.trackingMode));
+          if (scoped.length !== 1) {
+            setPickerNotice(scoped.length ? 'Mã vật tư có nhiều lô hoặc nhiều số dư; hãy chọn đúng dòng trong danh sách.' : 'Vật tư chưa có tồn khả dụng tại kho đang chọn.');
+            setQrScannerOpen(false);
+            setPickerOpen(true);
+            return;
+          }
+          const row = scoped[0];
+          const unit = item.unitSymbol ?? item.unitName ?? item.itemType;
+          mergeSelectedModalLines([itemLine(item, {
+            lotId: row.balance.lotId, lotCode: row.lot?.lotCode ?? row.lotCode ?? undefined,
+            supplierLotNumber: row.lot?.supplierLotNumber ?? undefined, expiryDate: row.lot?.expiryDate ?? undefined,
+            availableQuantity: Number(row.balance.quantityOnHand), unit,
+          })]);
+        } else {
+          mergeSelectedModalLines([itemLine(item)]);
+        }
+        setQrScannerOpen(false);
+        return;
+      }
+
+      const balanceId = scan.kind === 'inventory' ? scan.value : scan.value;
+      try {
+        const response = await apiRequest<{ data: {
+          balanceId: string;
+          balance: InventoryBalance['balance'];
+          itemCode: string;
+          itemName: string;
+          itemImageUrl?: string | null;
+          itemType: string;
+          trackingMode: string;
+          warehouseName: string;
+          lotCode?: string | null;
+        } }>(`/inventory/${encodeURIComponent(balanceId)}/qr`, { token, params: { farmId: currentFarmId } });
+        const payload = response.data;
+        if (payload.balance.farmId !== currentFarmId) throw new Error('Tồn kho không thuộc trang trại đang chọn.');
+        if (documentType === 'issue' && (!warehouseId || payload.balance.warehouseId !== warehouseId)) {
+          throw new Error(`Mã QR thuộc kho “${payload.warehouseName}”, không phải kho xuất đang chọn.`);
+        }
+        if (payload.trackingMode === 'ASSET') throw new Error('Đây là tồn của tài sản định danh. Hãy quét mã QR riêng trên từng tài sản.');
+        const item = await getItemById(token, currentFarmId, payload.balance.itemId);
+        const qty = Number(payload.balance.quantityOnHand);
+        const unit = item.unitSymbol ?? item.unitName ?? item.itemType;
+        if (documentType === 'receipt' && payload.trackingMode === 'LOT' && payload.balance.lotId) {
+          const lot = await getInventoryLot(token, currentFarmId, payload.balance.lotId);
+          setItems((current) => {
+            const existingIndex = current.findIndex((line) => line.metadata === 'LOT'
+              && line.itemId === item.id && line.lotId === lot.id && line.lotMode === 'EXISTING');
+            if (existingIndex >= 0) {
+              const next = [...current];
+              const quantity = next[existingIndex].quantity + 1;
+              next[existingIndex] = { ...next[existingIndex], quantity, quantityInput: String(quantity) };
+              return next;
+            }
+            return [...current, {
+              id: `${item.id}:scan-lot:${++newReceiptLineId.current}`, itemId: item.id, itemCode: item.code,
+              name: item.name, codeLabel: 'Mã lô', code: lot.lotCode, metadata: 'LOT', unit,
+              quantity: 1, quantityInput: '1', badge: 'ACTIVE', badgeTone: 'cream', note: '',
+              image: item.imageUrl ?? undefined, lotId: lot.id, lotMode: 'EXISTING', lotCode: lot.lotCode,
+              supplierLotNumber: lot.supplierLotNumber ?? undefined, legacyLotNumber: lot.legacyLotNumber ?? undefined,
+              manufacturedDate: lot.manufacturedDate ?? undefined, expiryDate: lot.expiryDate ?? undefined,
+            }];
+          });
+        } else {
+          mergeSelectedModalLines([itemLine(item, {
+            lotId: payload.trackingMode === 'LOT' ? payload.balance.lotId : null,
+            lotCode: payload.lotCode ?? undefined,
+            availableQuantity: Number.isFinite(qty) ? qty : undefined,
+            unit,
+          })]);
+        }
+        setQrScannerOpen(false);
+      } catch (balanceCause) {
+        if (scan.kind === 'inventory') throw balanceCause;
+        if (documentType !== 'issue') throw new Error('Không tìm thấy mã vật tư/tồn kho. Với phiếu nhập, hãy quét mã vật tư trong danh mục.');
+        const asset = await apiRequest<{ data: {
+          asset: { id: string; itemId: string; assetCode: string; status: string };
+          itemCode: string; itemName: string; itemImageUrl?: string | null; locationWarehouseId: string | null;
+        } }>(`/assets/by-code/${encodeURIComponent(scan.value)}`, { token, params: { farmId: currentFarmId } });
+        if (!warehouseId || asset.data.locationWarehouseId !== warehouseId || asset.data.asset.status !== 'AVAILABLE') {
+          throw new Error('Tài sản không ở trạng thái khả dụng tại kho xuất đang chọn.');
+        }
+        const selectedAsset: MultiSelectLine = {
+          id: `${asset.data.asset.itemId}:${asset.data.asset.id}`, itemId: asset.data.asset.itemId,
+          name: asset.data.itemName, code: asset.data.itemCode, unit: 'cái', trackingMode: 'ASSET',
+          assetId: asset.data.asset.id, assetCode: asset.data.asset.assetCode, imageUrl: asset.data.itemImageUrl,
+          availableQuantity: 1, quantity: '1',
+        };
+        mergeSelectedModalLines([selectedAsset]);
+        setQrScannerOpen(false);
+      }
+    } catch (cause) {
+      Alert.alert('Không thể thêm từ QR', cause instanceof Error ? cause.message : 'Không thể tra cứu mã QR.');
+    } finally {
+      setQrProcessing(false);
+    }
+  }, [currentFarmId, documentType, getAccessToken, mergeSelectedModalLines, warehouseId]);
+
   const handleModalConfirm = useCallback(
     (selectedLines: MultiSelectLine[]) => {
       if (!canEditDocumentRef.current || selectedLines.length === 0) return;
@@ -1896,6 +2046,16 @@ export default function ReceiptDetailScreen() {
           <Text style={styles.sectionTitle}>Danh mục vật tư & mật</Text>
           <View style={styles.headingActions}>
             <Pill tone="neutral"><Text style={styles.countText}>{documentItems.length} mục</Text></Pill>
+            {canEditDocument ? <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Quét QR để thêm vật tư"
+              onPress={() => setQrScannerOpen(true)}
+              android_ripple={{ color: colors.primaryFixed }}
+              style={({ pressed }) => [styles.addButton, pressed && styles.pressed]}
+            >
+              <Icon name="qr-code-scanner" size={20} color={colors.primary} />
+              <Text style={styles.addButtonText}>Quét QR</Text>
+            </Pressable> : null}
             {canEditDocument ? <Pressable onPress={openItemPicker} android_ripple={{ color: colors.primaryFixed }} style={({ pressed }) => [styles.addButton, pressed && styles.pressed]}>
               <Icon name="add-box" size={19} color={colors.primary} />
               <Text style={styles.addButtonText}>Thêm mục</Text>
@@ -2018,6 +2178,13 @@ export default function ReceiptDetailScreen() {
         hideCategoriesWhenTracking={['ASSET']}
         searchPlaceholder={documentType === 'issue' ? 'Tìm tên, mã VT, mã lô, mã TS...' : 'Tìm theo tên hoặc mã vật tư...'}
         onConfirm={handleModalConfirm}
+      />
+      <InventoryQrScannerModal
+        visible={qrScannerOpen}
+        title={documentType === 'receipt' ? 'Quét QR thêm vào phiếu nhập' : 'Quét QR thêm vào phiếu xuất'}
+        processing={qrProcessing}
+        onClose={() => setQrScannerOpen(false)}
+        onScan={handleInventoryQrScan}
       />
 
       <LotPickerModal

@@ -1,3 +1,5 @@
+import { documentStatusLabel } from '@/src/shared/document-status';
+
 export const WAREHOUSE_MANAGE_ROLES = ['ADMIN', 'FARM_OWNER', 'WAREHOUSE_MANAGER'] as const;
 
 export function canManageAssetTransfer(roles: readonly string[] = []): boolean {
@@ -13,18 +15,7 @@ export function canReceiveTransfer(roles: readonly string[] = [], status: string
 }
 
 export function transferRequestStatusLabel(status: string): string {
-  switch (status) {
-    case 'PENDING_APPROVAL':
-      return 'Chờ duyệt';
-    case 'IN_TRANSIT':
-      return 'Đang chuyển, chờ kho đích nhận';
-    case 'CONFIRMED':
-      return 'Đã hoàn tất';
-    case 'REJECTED':
-      return 'Đã từ chối';
-    default:
-      return status;
-  }
+  return documentStatusLabel(status, 'ASSET_TRANSFER_REQUEST');
 }
 
 export function transferRequestStatusTone(status: string): 'amber' | 'success' | 'danger' | 'neutral' {
