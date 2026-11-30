@@ -125,7 +125,7 @@ export function PrimaryButton({ label, icon = 'check', onPress, compact = false,
     return () => animation.stop();
   }, [loading, rotation]);
   const iconTransform = { transform: [{ rotate: rotation.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] }) }] };
-  return <Pressable onPress={onPress} android_ripple={{ color: colors.primary }} style={({ pressed }) => [styles.primaryButton, compact && styles.primaryButtonCompact, pressed && styles.pressed]}><LinearGradient colors={gradients.honeyCta} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.primaryGradient}><Animated.View style={loading ? iconTransform : undefined}><Icon name={icon} color={colors.onPrimary} filled /></Animated.View><Text numberOfLines={2} style={styles.primaryButtonText}>{label}</Text></LinearGradient></Pressable>;
+  return <Pressable onPress={onPress} android_ripple={{ color: colors.primary }} style={({ pressed }) => [styles.primaryButton, compact && styles.primaryButtonCompact, pressed && styles.pressed]}><LinearGradient colors={gradients.honeyCta} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.primaryGradient}><Animated.View collapsable={false} style={loading ? iconTransform : undefined}><Icon name={icon} color={colors.onPrimary} filled /></Animated.View><Text numberOfLines={2} style={styles.primaryButtonText}>{label}</Text></LinearGradient></Pressable>;
 }
 
 export function AppShell({ active, children, scroll = true, showScrollIndicator = false, scanWarehouseId }: { active: NavKey; children: ReactNode; scroll?: boolean; showScrollIndicator?: boolean; scanWarehouseId?: string }) {

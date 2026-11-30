@@ -4,6 +4,7 @@ import { ActivityIndicator, Alert, FlatList, Pressable, StyleSheet, Text, View }
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppShell, Card, Icon, PageHeader, Pill } from '@/src/shared/ui/MobileShell';
+import { BeeLoader } from '@/src/shared/ui/BeeLoader';
 import { colors, dimensions, radius, spacing, typography } from '@/src/core/theme/tokens';
 import NotificationBell from '@/src/features/notifications/presentation/NotificationBell';
 import { useAuthContext } from '@/src/features/auth/context/AuthContext';
@@ -195,8 +196,7 @@ export default function MaintenanceHistoryScreen() {
       ) : null}
       {loading ? (
         <Card style={styles.stateCard}>
-          <ActivityIndicator size="small" color={colors.primary} />
-          <Text style={styles.stateText}>Đang tải hồ sơ bảo dưỡng của tài sản…</Text>
+          <BeeLoader label="Đang tải hồ sơ bảo dưỡng của tài sản…" size="sm" />
         </Card>
       ) : null}
       {error ? (

@@ -1,0 +1,273 @@
+{
+  "timestamp": "2026-11-11T13:42:41.279Z",
+  "environment": {
+    "branch": "feature/warehouse",
+    "headSha": "8f21b8ec42efa5a37ed6e01aaeb38b8b310e987d",
+    "apiBaseUrl": "http://127.0.0.1:5050/api/v1",
+    "database": "nuoi-ong-db-local (127.0.0.1:5436/nuoi_ong_local)",
+    "authMode": "Clerk Development (tokens redacted)"
+  },
+  "fixtureId": "36015b5a-f202-4959-a1f6-9a01ca09dfc3",
+  "employeeApiReadback": {
+    "request": {
+      "method": "GET",
+      "url": "http://127.0.0.1:5050/api/v1/stock-receipts/36015b5a-f202-4959-a1f6-9a01ca09dfc3?farmId=59e1ddf2-b7f8-4f13-91e9-1ff50364446c",
+      "headers": {
+        "Authorization": "Bearer [REDACTED]"
+      }
+    },
+    "status": 200,
+    "body": {
+      "data": {
+        "receipt": {
+          "id": "36015b5a-f202-4959-a1f6-9a01ca09dfc3",
+          "farmId": "59e1ddf2-b7f8-4f13-91e9-1ff50364446c",
+          "warehouseId": "1eb6a938-594a-443c-beb2-d6e981f49c5c",
+          "supplierId": null,
+          "sourceIssueId": null,
+          "receiptCode": null,
+          "externalReference": null,
+          "requestedCode": null,
+          "requestedCodeReason": null,
+          "requestedByMemberId": null,
+          "codeSource": null,
+          "receiptDate": "2026-11-11",
+          "status": "DRAFT",
+          "note": "QA-MOB006-20261111-EDITED",
+          "createdByMemberId": "8f25cfb5-256a-4dd2-babd-ff4fc0d3da69",
+          "confirmedByMemberId": null,
+          "rejectionReason": null,
+          "rejectedByMemberId": null,
+          "rejectedAt": null,
+          "confirmedAt": null,
+          "cancelledAt": null,
+          "createdAt": "2026-11-11 13:25:48.110523+00",
+          "updatedAt": "2026-11-11 13:38:04.72+00"
+        },
+        "items": [
+          {
+            "id": "c4ada1d5-d6bc-429a-b9ce-ad7f9bf29068",
+            "stockReceiptId": "36015b5a-f202-4959-a1f6-9a01ca09dfc3",
+            "itemId": "af316e09-6ea9-4992-a738-fc30848a4fb2",
+            "quantity": "7.000",
+            "unitPrice": "0.00",
+            "lotId": null,
+            "supplierLotNumber": null,
+            "legacyLotNumber": null,
+            "manufacturedDate": null,
+            "expiryDate": null,
+            "locationId": null,
+            "assetId": null,
+            "assetCode": null,
+            "serialNumber": null,
+            "assetCondition": null,
+            "sourceIssueItemId": null,
+            "rejectedQuantity": "0.000",
+            "rejectionReason": null,
+            "note": "QA-MOB006-QTY-LINE",
+            "createdAt": "2026-11-11 13:38:04.708766+00",
+            "itemCode": "SURV-078",
+            "itemName": "Túi lưới vận chuyển nuc",
+            "itemType": "TOOL",
+            "trackingMode": "QUANTITY",
+            "unitId": "ee51d6d9-ab72-42aa-8576-1a00ea46638a",
+            "unitName": "Cái",
+            "unitSymbol": "cái",
+            "locationCode": null,
+            "locationName": null
+          },
+          {
+            "id": "e1a50c28-bfa9-49e7-9b08-2de74b245f8e",
+            "stockReceiptId": "36015b5a-f202-4959-a1f6-9a01ca09dfc3",
+            "itemId": "c5aabf28-be48-445c-92bd-36ad1738b49a",
+            "quantity": "1.000",
+            "unitPrice": "0.00",
+            "lotId": null,
+            "supplierLotNumber": null,
+            "legacyLotNumber": null,
+            "manufacturedDate": null,
+            "expiryDate": null,
+            "locationId": "a3c1dee2-4bac-4504-8320-7b965436a6a4",
+            "assetId": null,
+            "assetCode": "QA-MOB006-AST-01",
+            "serialNumber": "QA-MOB006-SN-01",
+            "assetCondition": null,
+            "sourceIssueItemId": null,
+            "rejectedQuantity": "0.000",
+            "rejectionReason": null,
+            "note": "QA-MOB006-ASSET-LINE",
+            "createdAt": "2026-11-11 13:38:04.708766+00",
+            "itemCode": "SURV-001",
+            "itemName": "Bộ thùng ong Langstroth",
+            "itemType": "TOOL",
+            "trackingMode": "ASSET",
+            "unitId": "35442a08-79d0-40de-9ce3-f3d0511f0621",
+            "unitName": "Bộ",
+            "unitSymbol": "bộ",
+            "locationCode": "LOC-FIELD-A",
+            "locationName": "Kệ A - kho điểm nuôi"
+          }
+        ],
+        "orderReturn": false
+      }
+    }
+  },
+  "managerApiReadback": {
+    "request": {
+      "method": "GET",
+      "url": "http://127.0.0.1:5050/api/v1/stock-receipts/36015b5a-f202-4959-a1f6-9a01ca09dfc3?farmId=59e1ddf2-b7f8-4f13-91e9-1ff50364446c",
+      "headers": {
+        "Authorization": "Bearer [REDACTED]"
+      }
+    },
+    "status": 200,
+    "body": {
+      "data": {
+        "receipt": {
+          "id": "36015b5a-f202-4959-a1f6-9a01ca09dfc3",
+          "farmId": "59e1ddf2-b7f8-4f13-91e9-1ff50364446c",
+          "warehouseId": "1eb6a938-594a-443c-beb2-d6e981f49c5c",
+          "status": "DRAFT",
+          "note": "QA-MOB006-20261111-EDITED",
+          "createdByMemberId": "8f25cfb5-256a-4dd2-babd-ff4fc0d3da69",
+          "createdAt": "2026-11-11 13:25:48.110523+00",
+          "updatedAt": "2026-11-11 13:38:04.72+00"
+        },
+        "items": [
+          {
+            "itemCode": "SURV-078",
+            "quantity": "7.000",
+            "locationId": null,
+            "note": "QA-MOB006-QTY-LINE"
+          },
+          {
+            "itemCode": "SURV-001",
+            "quantity": "1.000",
+            "assetCode": "QA-MOB006-AST-01",
+            "serialNumber": "QA-MOB006-SN-01",
+            "locationId": "a3c1dee2-4bac-4504-8320-7b965436a6a4",
+            "locationCode": "LOC-FIELD-A",
+            "locationName": "Kệ A - kho điểm nuôi",
+            "note": "QA-MOB006-ASSET-LINE"
+          }
+        ],
+        "orderReturn": false
+      }
+    }
+  },
+  "dbReadOnly": {
+    "stock_receipts": [
+      {
+        "id": "36015b5a-f202-4959-a1f6-9a01ca09dfc3",
+        "farm_id": "59e1ddf2-b7f8-4f13-91e9-1ff50364446c",
+        "warehouse_id": "1eb6a938-594a-443c-beb2-d6e981f49c5c",
+        "receipt_code": null,
+        "receipt_date": "2026-11-10T17:00:00.000Z",
+        "status": "DRAFT",
+        "note": "QA-MOB006-20261111-EDITED",
+        "created_by_member_id": "8f25cfb5-256a-4dd2-babd-ff4fc0d3da69",
+        "confirmed_by_member_id": null,
+        "confirmed_at": null,
+        "created_at": "2026-11-11T13:25:48.110Z",
+        "updated_at": "2026-11-11T13:38:04.720Z"
+      }
+    ],
+    "stock_receipt_items": [
+      {
+        "id": "c4ada1d5-d6bc-429a-b9ce-ad7f9bf29068",
+        "item_id": "af316e09-6ea9-4992-a738-fc30848a4fb2",
+        "quantity": "7.000",
+        "asset_code": null,
+        "serial_number": null,
+        "location_id": null,
+        "note": "QA-MOB006-QTY-LINE",
+        "created_at": "2026-11-11T13:38:04.708Z"
+      },
+      {
+        "id": "e1a50c28-bfa9-49e7-9b08-2de74b245f8e",
+        "item_id": "c5aabf28-be48-445c-92bd-36ad1738b49a",
+        "quantity": "1.000",
+        "asset_code": "QA-MOB006-AST-01",
+        "serial_number": "QA-MOB006-SN-01",
+        "location_id": "a3c1dee2-4bac-4504-8320-7b965436a6a4",
+        "note": "QA-MOB006-ASSET-LINE",
+        "created_at": "2026-11-11T13:38:04.708Z"
+      }
+    ],
+    "audit_logs": [
+      {
+        "id": "2d57673f-02ae-4fd1-bc7c-b2ec2b9121b7",
+        "action": "CREATE",
+        "entity_type": "STOCK_RECEIPT",
+        "entity_id": "36015b5a-f202-4959-a1f6-9a01ca09dfc3",
+        "old_data": null,
+        "new_data": {
+          "note": "QA-MOB006-20261111-INITIAL",
+          "items": [
+            {
+              "itemId": "af316e09-6ea9-4992-a738-fc30848a4fb2",
+              "quantity": "5.000"
+            },
+            {
+              "itemId": "c5aabf28-be48-445c-92bd-36ad1738b49a",
+              "quantity": "1",
+              "assetCode": "QA-MOB006-AST-01"
+            }
+          ],
+          "status": "DRAFT",
+          "receiptDate": "2026-11-11",
+          "warehouseId": "1eb6a938-594a-443c-beb2-d6e981f49c5c",
+          "createdByMemberId": "8f25cfb5-256a-4dd2-babd-ff4fc0d3da69"
+        },
+        "created_at": "2026-11-11T13:25:48.110Z"
+      },
+      {
+        "id": "fd1a42bf-1c87-42ce-a3da-e057880245aa",
+        "action": "UPDATE",
+        "entity_type": "STOCK_RECEIPT",
+        "entity_id": "36015b5a-f202-4959-a1f6-9a01ca09dfc3",
+        "old_data": {
+          "note": "QA-MOB006-20261111-INITIAL",
+          "items": [
+            {
+              "itemId": "af316e09-6ea9-4992-a738-fc30848a4fb2",
+              "quantity": "5.000",
+              "unitPrice": "0.00"
+            },
+            {
+              "itemId": "c5aabf28-be48-445c-92bd-36ad1738b49a",
+              "quantity": "1.000",
+              "assetCode": "QA-MOB006-AST-01",
+              "unitPrice": "0.00"
+            }
+          ],
+          "status": "DRAFT",
+          "receiptDate": "2026-11-11",
+          "warehouseId": "1eb6a938-594a-443c-beb2-d6e981f49c5c",
+          "createdByMemberId": "8f25cfb5-256a-4dd2-babd-ff4fc0d3da69"
+        },
+        "new_data": {
+          "note": "QA-MOB006-20261111-EDITED",
+          "items": [
+            {
+              "itemId": "af316e09-6ea9-4992-a738-fc30848a4fb2",
+              "quantity": "7"
+            },
+            {
+              "itemId": "c5aabf28-be48-445c-92bd-36ad1738b49a",
+              "quantity": "1",
+              "assetCode": "QA-MOB006-AST-01"
+            }
+          ],
+          "status": "DRAFT",
+          "receiptDate": "2026-11-11",
+          "warehouseId": "1eb6a938-594a-443c-beb2-d6e981f49c5c",
+          "createdByMemberId": "8f25cfb5-256a-4dd2-babd-ff4fc0d3da69"
+        },
+        "created_at": "2026-11-11T13:38:04.708Z"
+      }
+    ],
+    "notifications": [],
+    "inventory_transactions": []
+  }
+}

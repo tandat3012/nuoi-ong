@@ -24,6 +24,7 @@ import { colors, dimensions, gradients, radius, shadows, spacing, typography } f
 import NotificationBell from '@/src/features/notifications/presentation/NotificationBell';
 import { HoneycombDecor } from '@/src/shared/ui/MobileShell';
 import { OperationResultDialog } from '@/src/shared/ui/OperationResultDialog';
+import { BeeLoader } from '@/src/shared/ui/BeeLoader';
 import { useAuthContext } from '@/src/features/auth/context/AuthContext';
 import { apiRequest, clearApiCache, isAbortError, MobileApiError } from '@/src/shared/api/client';
 import { toThumbnailUrl } from '@/src/shared/cloudinary-url';
@@ -1842,7 +1843,7 @@ export default function ReceiptDetailScreen() {
           </Pill>
         </View>
 
-        {loading ? <Text style={styles.documentMessage}>Đang tải chi tiết phiếu...</Text> : documentError ? <Text style={styles.documentError}>{documentError}</Text> : null}
+        {loading ? <BeeLoader label="Đang tải chi tiết phiếu..." size="sm" /> : documentError ? <Text style={styles.documentError}>{documentError}</Text> : null}
         <View style={styles.primaryCard}>
           <HoneycombDecor />
           <View style={styles.primaryAccent} />

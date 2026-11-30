@@ -439,7 +439,7 @@ export function formatMoney(value: number | string) {
 
 export function formatValue(value: unknown, path: string, context?: FormatContext) {
   const { farm, references } = unpackContext(context);
-  if (value === undefined) return 'Không có trường này';
+  if (value === undefined) return 'Không có dữ liệu để đối chiếu';
   if (value === null) return 'Chưa có giá trị';
   const field = resolvedFieldFromPath(path);
   if (field === 'farmId' && value === farm?.id) return farm.name;

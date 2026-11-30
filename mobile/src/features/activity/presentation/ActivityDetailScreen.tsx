@@ -16,6 +16,7 @@ import {
   SectionTitle,
   type IconName,
 } from '@/src/shared/ui/MobileShell';
+import { BeeLoader } from '@/src/shared/ui/BeeLoader';
 import NotificationBell from '@/src/features/notifications/presentation/NotificationBell';
 import { getAuditLogDetail, type AuditLog } from '../api';
 import {
@@ -136,8 +137,7 @@ export default function ActivityDetailScreen() {
 
       {loading ? (
         <Card style={styles.stateCard}>
-          <Icon name="sync" color={colors.primary} />
-          <Text style={styles.body}>Đang tải chi tiết thao tác...</Text>
+          <BeeLoader label="Đang tải chi tiết thao tác..." size="sm" />
         </Card>
       ) : error ? (
         <Card style={styles.errorCard}>

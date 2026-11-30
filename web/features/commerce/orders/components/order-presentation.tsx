@@ -107,8 +107,8 @@ export function OrderItems({
             {[
               "Sản phẩm",
               "Đơn giá",
-              "Số lượng",
-              ...(showStock ? ["Số lượng kho"] : []),
+              "Lượng đặt (quy đổi)",
+              ...(showStock ? ["Lượng kho cần xuất"] : []),
               "Thành tiền",
             ].map((label) => (
               <th key={label} scope="col" className="px-4 py-3 font-medium">
@@ -118,24 +118,40 @@ export function OrderItems({
           </tr>
         </thead>
         <tbody className="divide-y">
-          {items.map((item) => (
-            <tr key={item.id}>
-              <td className="px-4 py-3">
-                <p className="font-medium">{item.productName}</p>
-                <p className="text-xs text-muted-foreground">
-                  {item.variantName}
-                </p>
-              </td>
-              <td className="px-4 py-3">{formatOrderMoney(item.unitPrice)}</td>
-              <td className="px-4 py-3 tabular-nums">{item.quantity}</td>
-              {showStock && (
-                <td className="px-4 py-3 tabular-nums">{formatInventoryQuantity(item.stockQuantity)}</td>
-              )}
-              <td className="px-4 py-3 font-medium">
-                {formatOrderMoney(item.lineTotal)}
-              </td>
-            </tr>
-          ))}
+          {items.map((item) => {
+            const unit = item.unitSymbol || item.unitName;
+            return (
+              <tr key={item.id}>
+                <td className="px-4 py-3">
+                  <p className="font-medium">{item.productName}</p>
+                  <p className="text-xs text-muted-foreground">
+                    {item.variantName}
+                  </p>
+                </td>
+                <td className="px-4 py-3">
+                  {formatOrderMoney(item.unitPrice)}
+                </td>
+                <td className="px-4 py-3 tabular-nums">
+                  <span>
+                    {formatInventoryQuantity(item.stockQuantity)}
+                    {unit ? ` ${unit}` : ""}
+                  </span>
+                  <p className="text-xs text-muted-foreground">
+                    {item.quantity} lượt mua theo quy cách
+                  </p>
+                </td>
+                {showStock && (
+                  <td className="px-4 py-3 tabular-nums">
+                    {formatInventoryQuantity(item.stockQuantity)}
+                    {unit ? ` ${unit}` : ""}
+                  </td>
+                )}
+                <td className="px-4 py-3 font-medium">
+                  {formatOrderMoney(item.lineTotal)}
+                </td>
+              </tr>
+            );
+          })}
         </tbody>
       </table>
     </div>

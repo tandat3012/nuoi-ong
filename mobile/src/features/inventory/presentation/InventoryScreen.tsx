@@ -5,6 +5,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppShell, Card, HoneycombDecor, Icon, PageHeader, Pill, SectionTitle } from '@/src/shared/ui/MobileShell';
+import { BeeLoader } from '@/src/shared/ui/BeeLoader';
 import { colors, dimensions, radius, spacing, typography } from '@/src/core/theme/tokens';
 import { useAuthContext } from '@/src/features/auth/context/AuthContext';
 import { clearApiCache, isAbortError, MobileApiError } from '@/src/shared/api/client';
@@ -513,7 +514,7 @@ export default function InventoryScreen() {
         ListHeaderComponent={listHeaderElement}
         ListEmptyComponent={
           loading ? (
-            <Text style={styles.emptyText}>Đang tải tồn kho...</Text>
+            <BeeLoader label="Đang tải tồn kho..." size="sm" />
           ) : (
             <Text style={styles.emptyText}>
               {activeError ?? (debouncedSearch || filter !== 'ALL' ? 'Không có vật tư phù hợp với bộ lọc.' : 'Farm hiện tại chưa có vật tư có tồn kho.')}

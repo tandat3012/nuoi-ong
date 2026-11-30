@@ -44,6 +44,7 @@ import { toThumbnailUrl } from '@/src/shared/cloudinary-url';
 import { formatQuantity } from '@/src/shared/format-quantity';
 import { quantityInputNumber, validateQuantityInput } from '@/src/shared/quantity-input';
 import { AppShell, Card, Icon, Pill, PrimaryButton, SectionTitle } from '@/src/shared/ui/MobileShell';
+import { BeeLoader } from '@/src/shared/ui/BeeLoader';
 import { OperationResultDialog } from '@/src/shared/ui/OperationResultDialog';
 
 type CountItem = {
@@ -1488,7 +1489,7 @@ export default function StockCountScreen() {
           ListHeaderComponent={listHeaderElement}
           ListEmptyComponent={
             loading ? (
-              <Text style={styles.emptyText}>Đang tải danh sách vật tư kiểm kê...</Text>
+              <BeeLoader label="Đang tải danh sách vật tư kiểm kê..." size="sm" />
             ) : error ? (
               <Text style={styles.errorText}>{error}</Text>
             ) : countItems.length === 0 ? (

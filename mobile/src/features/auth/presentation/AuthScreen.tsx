@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth, useSignIn } from '@clerk/clerk-expo';
 
 import { Icon, Pill, PrimaryButton } from '@/src/shared/ui/MobileShell';
+import { BeeLoader } from '@/src/shared/ui/BeeLoader';
 import { colors, radius, shadows, spacing, typography } from '@/src/core/theme/tokens';
 import { useAuthContext } from '@/src/features/auth/context/AuthContext';
 
@@ -58,11 +59,11 @@ export default function AuthScreen() {
   }, [statusPulse]);
 
   useEffect(() => {
-    if (sessionLoaded && isSignedIn && data && hasMembership && !dashboardRedirectStarted.current) {
+    if (sessionLoaded && isSignedIn && !authLoading && data && hasMembership && !dashboardRedirectStarted.current) {
       dashboardRedirectStarted.current = true;
       router.replace('/dashboard' as never);
     }
-  }, [data, hasMembership, isSignedIn, router, sessionLoaded]);
+  }, [authLoading, data, hasMembership, isSignedIn, router, sessionLoaded]);
 
   function showMessage(message: string) {
     setToast(message);
@@ -183,15 +184,16 @@ export default function AuthScreen() {
     }
   }
 
-  if (sessionLoaded && isSignedIn && (!data || !hasMembership)) {
-    const missingMembership = data && !hasMembership;
+  if (sessionLoaded && isSignedIn) {
+    const missingMembership = Boolean(data && !hasMembership);
+    const redirectingToDashboard = Boolean(data && hasMembership && !authLoading);
     return (
-      <View style={styles.root}>
-        <View style={[styles.sessionGate, { paddingTop: insets.top + spacing.spaceLg, paddingBottom: insets.bottom + spacing.spaceLg }]}>
-          <View style={styles.sessionGateIcon}><Icon name={authLoading ? 'sync' : 'cloud-sync'} size={30} color={colors.primary} /></View>
-          <Text style={styles.sessionGateTitle}>{missingMembership ? 'Chưa được cấp membership' : authLoading ? 'Đang khôi phục phiên' : 'Chưa tải được dữ liệu tài khoản'}</Text>
-          <Text style={styles.sessionGateText}>{missingMembership ? 'Tài khoản đã đăng nhập nhưng chưa được cấp quyền vào trang trại.' : authLoading ? 'Đang đồng bộ membership và trang trại của bạn...' : authError?.message ?? 'Kiểm tra kết nối rồi thử tải lại.'}</Text>
-          {!authLoading && !missingMembership ? <PrimaryButton label="Thử tải lại" icon="sync" onPress={reload} /> : null}
+      <View style={styles.root} collapsable={false}>
+        <View collapsable={false} style={[styles.sessionGate, { paddingTop: insets.top + spacing.spaceLg, paddingBottom: insets.bottom + spacing.spaceLg }]}>
+          {authLoading || redirectingToDashboard ? <BeeLoader label={authLoading ? 'Đang đồng bộ tài khoản và trang trại...' : 'Đang mở trang trại...'} size="sm" delayMs={0} /> : <View style={styles.sessionGateIcon}><Icon name="cloud-sync" size={30} color={colors.primary} /></View>}
+          <Text style={styles.sessionGateTitle}>{redirectingToDashboard ? 'Đang mở trang trại' : missingMembership ? 'Chưa được cấp membership' : authLoading ? 'Đang khôi phục phiên' : 'Chưa tải được dữ liệu tài khoản'}</Text>
+          <Text style={styles.sessionGateText}>{redirectingToDashboard ? 'Đang chuyển đến màn hình làm việc...' : missingMembership ? 'Tài khoản đã đăng nhập nhưng chưa được cấp quyền vào trang trại.' : authLoading ? 'Đang đồng bộ membership và trang trại của bạn...' : authError?.message ?? 'Kiểm tra kết nối rồi thử tải lại.'}</Text>
+          {!authLoading && !missingMembership && !redirectingToDashboard ? <PrimaryButton label="Thử tải lại" icon="sync" onPress={reload} /> : null}
         </View>
       </View>
     );
