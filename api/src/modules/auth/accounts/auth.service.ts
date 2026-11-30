@@ -46,7 +46,7 @@ export class AuthService {
     const userEmail = clerkUser.primaryEmailAddress?.emailAddress;
 
     if (!userEmail) {
-      throw new ServiceUnavailableException('Clerk user has no primary email');
+      throw new ServiceUnavailableException('Tài khoản chưa có địa chỉ email chính.');
     }
 
     const fullName =
@@ -80,7 +80,7 @@ export class AuthService {
     const user = await this.getOrCreateUser(clerkUserId);
 
     if (!user || user.status !== 'ACTIVE') {
-      throw new ForbiddenException('User account is inactive or not found');
+      throw new ForbiddenException('Tài khoản đã bị vô hiệu hóa hoặc không tồn tại.');
     }
 
     const rows = await this.databaseService.db
@@ -186,7 +186,7 @@ export class AuthService {
       throw new HttpException(
         {
           code: 'RATE_LIMITED',
-          message: 'Too many attempts. Try again in a minute.',
+          message: 'Bạn đã thử quá nhiều lần. Vui lòng chờ một phút rồi thử lại.',
         },
         429,
       );
@@ -198,12 +198,12 @@ export class AuthService {
   ) {
     const user = await this.getOrCreateUser(clerkUserId);
     if (user.status !== 'ACTIVE')
-      throw new ForbiddenException('User account is inactive');
+      throw new ForbiddenException('Tài khoản của bạn đã bị vô hiệu hóa.');
     await this.limitCredentialAction(user.id, 'CHANGE_PASSWORD');
     if (input.currentPassword === input.newPassword)
       throw new BadRequestException({
         code: 'PASSWORD_UNCHANGED',
-        message: 'Choose a different password.',
+        message: 'Hãy chọn mật khẩu mới khác mật khẩu hiện tại.',
       });
     await this.databaseService.db.transaction(async (tx) => {
       const [current] = await tx
@@ -212,11 +212,11 @@ export class AuthService {
         .where(eq(users.id, user.id))
         .for('update');
       if (current.status !== 'ACTIVE')
-        throw new ForbiddenException('User account is inactive');
+        throw new ForbiddenException('Tài khoản của bạn đã bị vô hiệu hóa.');
       if (!current.mustChangePassword)
         throw new BadRequestException({
           code: 'PASSWORD_CHANGE_NOT_REQUIRED',
-          message: 'An initial password change is not required.',
+          message: 'Tài khoản không yêu cầu đổi mật khẩu ban đầu.',
         });
       const result = await this.clerkClient.users
         .verifyPassword({
@@ -225,7 +225,7 @@ export class AuthService {
         })
         .catch(throwClerkError);
       if (!result.verified)
-        throw new BadRequestException('Current password is incorrect');
+        throw new BadRequestException('Mật khẩu hiện tại không chính xác.');
       await this.clerkClient.users
         .updateUser(clerkUserId, {
           password: input.newPassword,
@@ -238,7 +238,7 @@ export class AuthService {
         .where(eq(users.id, user.id));
     });
     return {
-      message: 'Password changed. Sign in again.',
+      message: 'Đã đổi mật khẩu. Vui lòng đăng nhập lại.',
       requiresSignIn: true,
     };
   }

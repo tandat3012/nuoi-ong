@@ -161,7 +161,7 @@ export default function ActivityDetailScreen() {
                 </Text>
               </View>
               <Pill tone={statusTone(status)}>
-                <Text style={styles.status}>{statusLabel(status)}</Text>
+                <Text style={styles.status}>{statusLabel(status, log.entityType, snapshotField(log.newData, 'resolution'))}</Text>
               </Pill>
             </View>
 

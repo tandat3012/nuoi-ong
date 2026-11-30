@@ -8,6 +8,7 @@ import { apiRequest, MobileApiError } from '@/src/shared/api/client';
 import { formatApiDateTime } from '@/src/shared/format-date-time';
 import { AppShell, Card, Icon, PageHeader, Pill } from '@/src/shared/ui/MobileShell';
 import { BeeLoader } from '@/src/shared/ui/BeeLoader';
+import { transferRequestStatusLabel } from '../asset-transfer.logic';
 import { colors, spacing, typography } from '@/src/core/theme/tokens';
 
 type RequestDetail = { data: {
@@ -29,10 +30,6 @@ type RequestDetail = { data: {
   reviewedByName: string | null;
   reviewedByEmail: string | null;
 } };
-
-const statusLabels: Record<string, string> = {
-  PENDING_APPROVAL: 'Chờ duyệt', CONFIRMED: 'Đã duyệt', REJECTED: 'Đã từ chối',
-};
 
 export default function AssetTransferRequestDetailScreen() {
   const router = useRouter();
@@ -64,7 +61,7 @@ export default function AssetTransferRequestDetailScreen() {
     <PageHeader title="Yêu cầu chuyển tài sản" subtitle="Theo dõi kết quả xử lý" onBack={() => router.back()} action={<NotificationBell />} />
     {loading ? <Card><BeeLoader label="Đang tải yêu cầu chuyển tài sản..." size="sm" /></Card> : error ? <Card><Text style={styles.error}>{error}</Text></Card> : request ? <>
       <Card style={styles.card}>
-        <View style={styles.row}><Text style={styles.heading}>{request.itemName}</Text><Pill tone={request.status === 'CONFIRMED' ? 'success' : request.status === 'REJECTED' ? 'danger' : 'amber'}><Text style={styles.status}>{statusLabels[request.status] ?? request.status}</Text></Pill></View>
+        <View style={styles.row}><Text style={styles.heading}>{request.itemName}</Text><Pill tone={request.status === 'CONFIRMED' ? 'success' : request.status === 'REJECTED' ? 'danger' : 'amber'}><Text style={styles.status}>{transferRequestStatusLabel(request.status)}</Text></Pill></View>
         <Text style={styles.value}>Mã tài sản: {request.assetCode}</Text>
         <Text style={styles.muted}>Mã yêu cầu: ATR-{request.id.slice(0, 8)}</Text>
       </Card>

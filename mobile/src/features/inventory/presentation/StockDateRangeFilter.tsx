@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { colors, radius, spacing, typography } from '@/src/core/theme/tokens';
-import { formatStockDateInput, parseStockDateRange, toDisplayDate, type StockDateRange } from '@/src/features/inventory/stock-date-range';
+import { parseStockDateRange, toDisplayDate, type StockDateRange } from '@/src/features/inventory/stock-date-range';
 import { Icon } from '@/src/shared/ui/MobileShell';
 
 type DateField = 'from' | 'to';
@@ -74,8 +74,8 @@ export default function StockDateRangeFilter({ value, onApply }: { value: StockD
   return <View style={styles.container}>
     <Text style={styles.title}>Lọc theo ngày</Text>
     <View style={styles.fields}>
-      <View style={styles.field}><Text style={styles.label}>Từ ngày</Text><View style={styles.inputRow}><TextInput accessibilityLabel="Từ ngày" value={from} onChangeText={(text) => { setFrom(formatStockDateInput(text)); setError(null); }} placeholder="dd/mm/yyyy" placeholderTextColor={colors.onSurfaceVariant} keyboardType="numeric" maxLength={10} style={styles.input} /><Pressable accessibilityRole="button" accessibilityLabel="Chọn từ ngày trên lịch" onPress={() => openCalendar('from')} style={styles.calendarButton}><Icon name="calendar-today" size={19} color={colors.primary} /></Pressable></View></View>
-      <View style={styles.field}><Text style={styles.label}>Đến ngày</Text><View style={styles.inputRow}><TextInput accessibilityLabel="Đến ngày" value={to} onChangeText={(text) => { setTo(formatStockDateInput(text)); setError(null); }} placeholder="dd/mm/yyyy" placeholderTextColor={colors.onSurfaceVariant} keyboardType="numeric" maxLength={10} style={styles.input} /><Pressable accessibilityRole="button" accessibilityLabel="Chọn đến ngày trên lịch" onPress={() => openCalendar('to')} style={styles.calendarButton}><Icon name="calendar-today" size={19} color={colors.primary} /></Pressable></View></View>
+      <View style={styles.field}><Text style={styles.label}>Từ ngày</Text><View style={styles.inputRow}><TextInput accessibilityLabel="Từ ngày" value={from} editable={false} showSoftInputOnFocus={false} placeholder="dd/mm/yyyy" placeholderTextColor={colors.onSurfaceVariant} style={styles.input} /><Pressable accessibilityRole="button" accessibilityLabel="Chọn từ ngày trên lịch" onPress={() => openCalendar('from')} style={styles.calendarButton}><Icon name="calendar-today" size={19} color={colors.primary} /></Pressable></View></View>
+      <View style={styles.field}><Text style={styles.label}>Đến ngày</Text><View style={styles.inputRow}><TextInput accessibilityLabel="Đến ngày" value={to} editable={false} showSoftInputOnFocus={false} placeholder="dd/mm/yyyy" placeholderTextColor={colors.onSurfaceVariant} style={styles.input} /><Pressable accessibilityRole="button" accessibilityLabel="Chọn đến ngày trên lịch" onPress={() => openCalendar('to')} style={styles.calendarButton}><Icon name="calendar-today" size={19} color={colors.primary} /></Pressable></View></View>
     </View>
     {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
     <View style={styles.actions}>
@@ -94,7 +94,7 @@ export default function StockDateRangeFilter({ value, onApply }: { value: StockD
         <View style={styles.calendarGrid}>{calendarDays.map((day, index) => {
           if (!day) return <View key={`empty-${index}`} style={styles.day} />;
           const iso = `${calendarMonth.getFullYear()}-${String(calendarMonth.getMonth() + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
-          const disabled = Boolean(otherIso && (calendarField === 'from' ? iso > otherIso : iso < otherIso));
+          const disabled = Boolean(otherIso && (calendarField === 'from' ? iso >= otherIso : iso <= otherIso));
           return <Pressable key={iso} disabled={disabled} accessibilityRole="button" accessibilityLabel={`${day} tháng ${calendarMonth.getMonth() + 1} năm ${calendarMonth.getFullYear()}`} onPress={() => chooseDay(day)} style={[styles.day, disabled && styles.dayDisabled]}><Text style={styles.dayText}>{day}</Text></Pressable>;
         })}</View>
         <Pressable accessibilityRole="button" onPress={() => setCalendarField(null)} style={styles.close}><Text style={styles.closeText}>Đóng</Text></Pressable>
@@ -110,8 +110,8 @@ const styles = StyleSheet.create({
   field: { flex: 1, minWidth: 0, gap: 4 },
   label: { ...typography.labelSm, color: colors.onSurfaceVariant },
   inputRow: { minHeight: 42, flexDirection: 'row', alignItems: 'center', borderRadius: radius.default, borderWidth: 1, borderColor: colors.outlineVariant, backgroundColor: colors.surfaceContainerLowest },
-  input: { flex: 1, minWidth: 0, minHeight: 42, paddingLeft: spacing.spaceSm, color: colors.onSurface, ...typography.bodyMd },
-  calendarButton: { width: 42, minHeight: 42, alignItems: 'center', justifyContent: 'center' },
+  input: { flex: 1, minWidth: 0, minHeight: 42, paddingLeft: spacing.spaceXs, paddingRight: 0, color: colors.onSurface, fontFamily: typography.bodyMd.fontFamily, fontSize: 14, lineHeight: 20 },
+  calendarButton: { width: 36, minHeight: 42, alignItems: 'center', justifyContent: 'center' },
   error: { ...typography.bodySm, color: colors.error },
   actions: { flexDirection: 'row', justifyContent: 'flex-end', gap: spacing.spaceSm },
   clear: { minHeight: 38, paddingHorizontal: spacing.spaceMd, alignItems: 'center', justifyContent: 'center' },

@@ -28,7 +28,7 @@ export class AccountStateGuard implements CanActivate {
     if (!user || user.status !== 'ACTIVE')
       throw new ForbiddenException({
         code: 'ACCOUNT_INACTIVE',
-        message: 'Your account is inactive.',
+        message: 'Tài khoản của bạn đã bị vô hiệu hóa.',
       });
     if (
       user.mustChangePassword &&
@@ -39,7 +39,7 @@ export class AccountStateGuard implements CanActivate {
     )
       throw new ForbiddenException({
         code: 'PASSWORD_CHANGE_REQUIRED',
-        message: 'Change your initial password before continuing.',
+        message: 'Bạn cần đổi mật khẩu ban đầu trước khi tiếp tục.',
       });
     return true;
   }

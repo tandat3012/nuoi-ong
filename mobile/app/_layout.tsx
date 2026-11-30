@@ -21,6 +21,7 @@ import { completeSessionStartup } from '@/src/features/auth/session/startup-runt
 import { signOutDevice } from '@/src/features/auth/session/sign-out-device';
 import { clearApiCache } from '@/src/shared/api/client';
 import { BeeLoader } from '@/src/shared/ui/BeeLoader';
+import { AppAlertHost } from '@/src/shared/ui/AppAlert';
 import { colors, spacing, typography } from '@/src/core/theme/tokens';
 
 const tokenCache = {
@@ -144,7 +145,7 @@ function AppNavigator() {
         ))}
         <Stack.Protected guard={canOperate}>
           {[
-            'inventory', 'inventory-detail', 'inventory-ledger', 'low-stock',
+            'inventory', 'inventory-detail', 'inventory-ledger', 'inventory-maintenance-history', 'low-stock',
             'activity', 'activity/[id]', 'activity/record',
             'assets/return', 'assets/transfer-request', 'assets/transfer-requests/[id]', 'materials/new',
             'counts/[id]', 'counts/new', 'lots/[id]',
@@ -186,6 +187,7 @@ export default function RootLayout() {
           <PushRegistrationProvider>
             <StatusBar style="dark" />
             <AppNavigator />
+            <AppAlertHost />
           </PushRegistrationProvider>
         </AuthContextProvider>
       </SessionStartup>

@@ -1,13 +1,14 @@
 import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Alert, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { AppAlert as Alert } from '@/src/shared/ui/AppAlert';
 
 import { colors, dimensions, radius, spacing, typography } from '@/src/core/theme/tokens';
 import { useAuthContext } from '@/src/features/auth/context/AuthContext';
 import { clearApiCache } from '@/src/shared/api/client';
 import { listAuditLogs, type AuditLog, type AuditLogPage } from '@/src/features/activity/api';
 import NotificationBell from '@/src/features/notifications/presentation/NotificationBell';
-import { actionLabel, actionLabels, entityLabel, entityLabels, formatDateTime, getStatus, normalizeEntity, recordLabel, statusLabel, statusTone } from '../model';
+import { actionLabel, actionLabels, entityLabel, entityLabels, formatDateTime, getStatus, normalizeEntity, recordLabel, snapshotField, statusLabel, statusTone } from '../model';
 import { AppShell, Card, Icon, PageHeader, Pill, type IconName } from '@/src/shared/ui/MobileShell';
 import { BeeLoader } from '@/src/shared/ui/BeeLoader';
 
@@ -115,7 +116,7 @@ export default function ActivityScreen() {
 function AuditCard({ log, references, onPress }: { log: AuditLog; references: Record<string, string>; onPress: () => void }) {
   const status = getStatus(log.newData) ?? getStatus(log.oldData);
   return <Pressable accessibilityRole="button" accessibilityLabel={`Xem chi tiết ${actionLabel(log.action)} ${entityLabel(log.entityType)}`} onPress={onPress} style={({ pressed }) => pressed && styles.pressed}><Card style={styles.auditCard}>
-    <View style={styles.auditHead}><View style={styles.iconBox}><Icon name={iconForEntity(log.entityType)} color={colors.primary} /></View><View style={styles.copy}><Text style={styles.action}>{actionLabel(log.action)}</Text><Text style={styles.target}>{entityLabel(log.entityType)}</Text></View><Pill tone={statusTone(status)}><Text style={styles.status}>{statusLabel(status)}</Text></Pill></View>
+    <View style={styles.auditHead}><View style={styles.iconBox}><Icon name={iconForEntity(log.entityType)} color={colors.primary} /></View><View style={styles.copy}><Text style={styles.action}>{actionLabel(log.action)}</Text><Text style={styles.target}>{entityLabel(log.entityType)}</Text></View><Pill tone={statusTone(status)}><Text style={styles.status}>{statusLabel(status, log.entityType, snapshotField(log.newData, 'resolution'))}</Text></Pill></View>
     <Text selectable style={styles.target}>{recordLabel(log, references)}</Text>
     <View style={styles.auditMeta}><Text style={styles.meta}>{log.actor?.name ?? log.actor?.email ?? 'Chưa có thông tin người thực hiện'}</Text><Text style={styles.meta}>{formatDateTime(log.createdAt)}</Text></View>
     <View style={styles.detailAction}><Text style={styles.link}>Xem chi tiết</Text><Icon name="chevron-right" color={colors.primary} size={18} /></View>

@@ -1,11 +1,13 @@
 import { useRouter } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Alert, Animated, Image, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Animated, Image, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { AppAlert as Alert } from '@/src/shared/ui/AppAlert';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useEffect, useRef, useState } from 'react';
 
 import { AppShell, Card, Icon, PageHeader, Pill, SectionTitle } from '@/src/shared/ui/MobileShell';
 import { BeeLoader } from '@/src/shared/ui/BeeLoader';
+import { documentStatusLabel } from '@/src/shared/document-status';
 import { colors, dimensions, radius, spacing, typography } from '@/src/core/theme/tokens';
 import NotificationBell from '@/src/features/notifications/presentation/NotificationBell';
 import { formatApiDateTime as formatDateTime } from '@/src/shared/format-date-time';
@@ -13,7 +15,7 @@ import { useAuthContext } from '@/src/features/auth/context/AuthContext';
 import { canUseMobileOperations } from '@/src/features/auth/mobile-access';
 import { apiRequest, clearApiCache, isAbortError, MobileApiError } from '@/src/shared/api/client';
 import { documentCodeLabel, listInventorySummaryPage, listWarehouses, statusLabel, type Paginated, type StockIssue, type StockReceipt } from '@/src/features/inventory/api';
-import { actionLabel, entityLabel, getStatus, recordLabel, statusLabel as auditStatusLabel, statusTone } from '@/src/features/activity/model';
+import { actionLabel, entityLabel, getStatus, recordLabel, snapshotField, statusLabel as auditStatusLabel, statusTone } from '@/src/features/activity/model';
 import { listAuditLogs, type AuditLog } from '@/src/features/activity/api';
 import { recentDocumentRoute } from '../dashboard.logic';
 
@@ -102,7 +104,7 @@ export default function DashboardScreen() {
         listInventorySummaryPage(token, currentFarmId, { page: 1, pageSize: 1 }, controller.signal),
         apiRequest<Paginated<StockReceipt>>('/stock-receipts', { token, params: { farmId: currentFarmId, page: 1, pageSize: 5 }, signal: controller.signal }),
         apiRequest<Paginated<StockIssue>>('/stock-issues', { token, params: { farmId: currentFarmId, page: 1, pageSize: 5 }, signal: controller.signal }),
-        apiRequest<Paginated<{ id: string; transferCode: string | null; status: string; fromWarehouseId: string; toWarehouseId: string; note?: string | null; createdAt?: string }>>('/stock-transfers', { token, params: { farmId: currentFarmId, page: 1, pageSize: 5 }, signal: controller.signal }),
+        apiRequest<Paginated<{ id: string; transferCode: string | null; status: string; resolution?: string | null; fromWarehouseId: string; toWarehouseId: string; note?: string | null; createdAt?: string }>>('/stock-transfers', { token, params: { farmId: currentFarmId, page: 1, pageSize: 5 }, signal: controller.signal }),
         listWarehouses(token, currentFarmId, true),
       ]);
     }).then(([warehouses, stockSummary, receipts, issues, transfers, allWarehouses]) => {
@@ -152,7 +154,7 @@ export default function DashboardScreen() {
             accessibilityLabel: `Mở chi tiết phiếu điều chuyển ${code}`,
             code,
             rawStatus: row.status,
-            status: row.status === 'IN_TRANSIT' ? 'ĐANG CHUYỂN' : row.status === 'CONFIRMED' ? 'ĐÃ NHẬN' : statusLabel(row.status),
+            status: documentStatusLabel(row.status, 'STOCK_TRANSFER', row.resolution),
             title: row.note || 'Điều chuyển vật tư giữa các kho',
             detail: `${warehouseLabels.get(row.fromWarehouseId) ?? row.fromWarehouseId} → ${warehouseLabels.get(row.toWarehouseId) ?? row.toWarehouseId}`,
             quantity: '',
@@ -272,7 +274,7 @@ function Action({ icon, title, sub, onPress }: { icon: Parameters<typeof Icon>[0
 
 function toAuditActivity(log: AuditLog, references?: Record<string, string>) {
   const rawStatus = getStatus(log.newData) ?? getStatus(log.oldData);
-  const status = auditStatusLabel(rawStatus);
+  const status = auditStatusLabel(rawStatus, log.entityType, snapshotField(log.newData, 'resolution'));
   const mappedTone = statusTone(rawStatus);
   const tone = mappedTone === 'cream' ? 'amber' as const : mappedTone;
   return {
