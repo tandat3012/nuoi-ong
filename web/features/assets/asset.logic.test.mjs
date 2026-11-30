@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   assetError,
+  maintenanceValidationField,
   canReturnAsset,
   changeAssetFilters,
   formatAssetDate,
@@ -123,4 +124,21 @@ test("terminal assets expose only safe lifecycle actions and writer checks do no
   assert.equal(canWriteAssets(["GUEST", "EMPLOYEE"]), false);
   assert.equal(canWriteAssets(["FARM_OWNER"]), true);
   assert.equal(canWriteAssets(["ADMIN"]), true);
+});
+
+
+test("maintenance conflicts give specific guidance without changing other conflicts", () => {
+  const conflict = Object.assign(new Error("Asset already has an active maintenance record"), { status: 409 });
+  const result = assetError(conflict, true);
+  assert.match(result.message, /đã có lịch bảo trì/);
+  assert.equal(result.maintenanceConflict, true);
+  assert.equal(result.reloadRequired, false);
+  assert.equal(assetError(Object.assign(new Error("Other conflict"), { status: 409 }), true).maintenanceConflict, undefined);
+});
+
+test("maintenance validation only targets recognized fields from bad requests", () => {
+  assert.equal(maintenanceValidationField({ status: 400, details: { message: ["scheduledAt must be a valid ISO 8601 date string"] } }), "scheduledAt");
+  assert.equal(maintenanceValidationField({ status: 400, details: { message: ["description must be shorter than or equal to 4000 characters"] } }), "description");
+  assert.equal(maintenanceValidationField({ status: 400, details: { message: ["other must be valid"] } }), null);
+  assert.equal(maintenanceValidationField({ status: 409, details: { message: ["scheduledAt must be valid"] } }), null);
 });

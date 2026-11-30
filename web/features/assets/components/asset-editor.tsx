@@ -72,8 +72,8 @@ export function AssetEditor({
           </label>
 
           <div className="space-y-1.5 text-xs font-semibold text-foreground">
-            <span>Vật tư / Thiết bị *</span>
             <AssetLookup
+              compactLabel="Vật tư / Thiết bị *"
               farmId={farmId}
               kind="item"
               activeOnly
@@ -83,8 +83,8 @@ export function AssetEditor({
           </div>
 
           <div className="space-y-1.5 text-xs font-semibold text-foreground">
-            <span>Kho nhận *</span>
             <AssetLookup
+              compactLabel="Kho nhận *"
               farmId={farmId}
               kind="warehouse"
               activeOnly
@@ -97,8 +97,8 @@ export function AssetEditor({
           </div>
 
           <div className="space-y-1.5 text-xs font-semibold text-foreground">
-            <span>Vị trí nhận *</span>
             <AssetLookup
+              compactLabel="Vị trí nhận *"
               key={warehouse?.id ?? "none"}
               farmId={farmId}
               kind="location"

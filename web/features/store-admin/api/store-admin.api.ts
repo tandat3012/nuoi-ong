@@ -76,6 +76,18 @@ export function updateStoreProductStatus(
   });
 }
 
+export function updateStoreVariantPrice(
+  request: AuthenticatedRequest,
+  farmId: string,
+  productId: string,
+  variantId: string,
+  price: string,
+) {
+  return request<{ data: StoreVariant }>(`${product(productId)}/variants/${encodeURIComponent(variantId)}/price`, {
+    method: "PATCH", params: { farmId }, data: { price },
+  });
+}
+
 export function saveStoreVariant(
   request: AuthenticatedRequest,
   farmId: string,

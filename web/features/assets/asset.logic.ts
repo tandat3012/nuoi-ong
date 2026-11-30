@@ -1,3 +1,4 @@
+import { validationErrorMessage } from "../../shared/api/validation-error.ts";
 import type { AssetFilters, AssetStatus } from "./types/asset";
 import { WAREHOUSE_MANAGE_ROLES, hasAnyRole } from "../auth/farm-roles.ts";
 
@@ -63,7 +64,9 @@ export function formatAssetDate(value: string | null) {
 export function assetError(
   error: unknown,
   write = false,
-): { message: string; reloadRequired: boolean } {
+): { message: string; reloadRequired: boolean; maintenanceConflict?: boolean } {
+  const validation = validationErrorMessage(error);
+  if (validation) return { message: validation, reloadRequired: false };
   const status =
     error && typeof error === "object" && "status" in error ? error.status : 0;
   if (status === 400 && error instanceof Error) {
@@ -96,6 +99,12 @@ export function assetError(
       message: "Tài sản không có trong trang trại đang chọn.",
       reloadRequired: write,
     };
+  if (write && status === 409 && error instanceof Error && error.message === "Asset already has an active maintenance record")
+    return {
+      message: "Tài sản đã có lịch bảo trì đang xử lý, có thể đã quá hạn. Hãy xem và xử lý lịch hiện tại trước khi lập lịch mới.",
+      reloadRequired: false,
+      maintenanceConflict: true,
+    };
   if (write && status === 409)
     return {
       message:
@@ -117,4 +126,18 @@ export function assetError(
     message: "Không thể tải dữ liệu. Vui lòng thử lại.",
     reloadRequired: false,
   };
+}
+
+/** Only focus known maintenance fields from server validation messages. */
+export function maintenanceValidationField(error: unknown): string | null {
+  if (!error || typeof error !== "object" || !("status" in error) || error.status !== 400) return null;
+  const details = "details" in error ? error.details : undefined;
+  const raw = details && typeof details === "object" && "message" in details ? details.message : error instanceof Error ? error.message : null;
+  const messages = Array.isArray(raw) ? raw : typeof raw === "string" ? [raw] : [];
+  for (const message of messages) {
+    if (typeof message !== "string") continue;
+    const field = /^(scheduledAt|maintenanceType|description) (?:must|should)\b/.exec(message)?.[1];
+    if (field) return field;
+  }
+  return null;
 }

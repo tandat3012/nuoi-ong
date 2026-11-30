@@ -1,3 +1,4 @@
+import { validationErrorMessage } from "../../shared/api/validation-error.ts";
 import type {
   DeliveryAction,
   PaymentMethod,
@@ -19,6 +20,7 @@ export function cashToCollect(order: Payment & { total: string }) {
 }
 
 export const deliveryActionLabels: Record<DeliveryAction, string> = {
+  DELIVERY_ASSIGN: "Phân công giao hàng",
   DELIVERY_CLAIM: "Nhận giao",
   DELIVERY_RETURN: "Trả đơn",
   DELIVERY_COMPLETE: "Giao xong",
@@ -31,10 +33,12 @@ export const deliveryActionLabels: Record<DeliveryAction, string> = {
 };
 
 export function deliveryErrorMessage(error: unknown) {
+  const validation = validationErrorMessage(error);
+  if (validation) return validation;
   const failure = error as { status?: number; message?: string } | null;
   const message = failure?.message ?? "";
   if (message.includes("Only the shipper"))
-    return "Chỉ người đang giao đơn này hoặc quản lý cửa hàng được thao tác.";
+    return "Chỉ nhân viên được phân công giao đơn này mới được thao tác.";
   if (message.includes("Only CONFIRMED orders"))
     return "Đơn đã có người nhận giao hoặc không còn chờ giao. Hãy tải lại danh sách.";
   if (message.includes("tài sản định danh")) return message;

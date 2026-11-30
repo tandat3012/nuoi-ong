@@ -30,7 +30,8 @@ import {
   type NumberingOptions,
   type StockDocumentViewer,
 } from "./stock-document.logic";
-import { NumberingOptionsFields } from "./numbering-options-fields";
+import { NumberingDetails, NumberingOptionsFields } from "./numbering-options-fields";
+import { RECEIPT_STATUS_LABELS } from "@/features/receipts/types/receipt";
 import {
   documentLinesPayload,
   validateDocumentLines,
@@ -63,6 +64,8 @@ type Header = StockDocumentState &
     countCode?: string | null;
     warehouseId?: string;
     fromWarehouseId?: string;
+    countDate?: string;
+    rejectionReason?: string | null;
   };
 type Detail = { header: Header; lines: Line[] };
 type CatalogItem = {
@@ -85,6 +88,7 @@ export function StockDocumentLines({
   farmId,
   id,
   viewer,
+  warehouses = [],
   items,
   revision,
   lock,
@@ -96,6 +100,7 @@ export function StockDocumentLines({
   farmId: string;
   id: string;
   viewer: StockDocumentViewer;
+  warehouses?: { id: string; name: string }[];
   /** Active non-ASSET catalog items offered when adding a line. */
   items: CatalogItem[];
   revision: number;
@@ -289,7 +294,7 @@ export function StockDocumentLines({
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-3">
         <div className="flex items-center gap-2">
           <h2 className="text-sm font-semibold text-foreground">
-            Dòng hàng phiếu
+            {counts ? "Chi tiết phiếu kiểm kê" : "Dòng hàng phiếu"}
           </h2>
           {detail && (
             <span className="rounded-md border border-border bg-muted/60 px-2 py-0.5 font-mono text-xs font-bold text-foreground">
@@ -348,6 +353,17 @@ export function StockDocumentLines({
               {formError}
             </p>
           )}
+          {counts && detail && (
+            <dl className="grid gap-3 rounded-lg border p-4 text-sm sm:grid-cols-2 lg:grid-cols-3">
+              <div><dt className="text-muted-foreground">Kho kiểm kê</dt><dd>{warehouses.find((warehouse) => warehouse.id === detail.header.warehouseId)?.name ?? "Không xác định"}</dd></div>
+              <div><dt className="text-muted-foreground">Ngày kiểm kê</dt><dd>{detail.header.countDate ? date(detail.header.countDate) : "—"}</dd></div>
+              <div><dt className="text-muted-foreground">Trạng thái</dt><dd>{detail.header.status === "COUNTING" ? "Đang kiểm" : RECEIPT_STATUS_LABELS[detail.header.status as keyof typeof RECEIPT_STATUS_LABELS] ?? detail.header.status}</dd></div>
+              <div><dt className="text-muted-foreground">Ghi chú</dt><dd className="break-words">{detail.header.note || "—"}</dd></div>
+              {detail.header.rejectionReason && <div><dt className="text-muted-foreground">Lý do từ chối</dt><dd className="break-words">{detail.header.rejectionReason}</dd></div>}
+              <NumberingDetails document={detail.header} />
+            </dl>
+          )}
+          {counts && !lines.length && <p role="status" className="text-sm text-muted-foreground">Phiếu chưa có dòng kiểm kê.</p>}
           <div className="overflow-x-auto rounded-lg border border-border bg-card">
             <table className="w-full text-left text-sm">
               <thead className="border-b border-border bg-muted/40 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
@@ -394,7 +410,7 @@ export function StockDocumentLines({
                       </td>
                       {counts && !draft && (
                         <td className="px-3 py-2">
-                          {formatInventoryQuantity(line.systemQuantity ?? "0")} {unit}
+                          {line.systemQuantity == null ? "—" : formatInventoryQuantity(line.systemQuantity)} {unit}
                         </td>
                       )}
                       {counts && draft && (
@@ -422,7 +438,7 @@ export function StockDocumentLines({
                       </td>
                       {counts && (
                         <td className="px-3 py-2">
-                          {draft ? "—" : line.difference && formatInventoryMovement(line.difference)}
+                          {draft || line.difference == null ? "—" : formatInventoryMovement(line.difference)}
                         </td>
                       )}
                       {received && (
