@@ -124,6 +124,7 @@ export const HISTORY_FIELD_LABELS: Record<string, string> = {
   currentLocationId: "Vị trí hiện tại",
   supplierId: "Nhà cung cấp",
   createdByMemberId: "Người tạo",
+  recipientMemberId: "Người nhận",
   confirmedByMemberId: "Người xác nhận",
   assignedToMemberId: "Người giữ tài sản",
   receiptCode: "Mã phiếu nhập",
