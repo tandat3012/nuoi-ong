@@ -9,7 +9,6 @@ export const STORE_MANAGE_ROLES = [...FARM_ADMIN_ROLES, "STORE_MANAGER"];
 /** Take confirmed orders out for delivery, return them or mark them delivered. */
 export const STORE_DELIVERY_ROLES = [
   ...STORE_MANAGE_ROLES,
-  "EMPLOYEE",
   "DELIVERY_STAFF",
 ];
 /** Warehouse, asset and maintenance modules: every farm role except a store-only manager. */

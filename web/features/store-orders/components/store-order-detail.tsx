@@ -6,6 +6,7 @@ import { useAuthenticatedRequest } from "@/features/auth";
 import { ApiError } from "@/shared/api/client";
 import { Button } from "@/shared/components/ui/button";
 import { ErrorAlert } from "@/shared/components/ui/error-alert";
+import { Select } from "@/shared/components/ui/select";
 import { Textarea } from "@/shared/components/ui/textarea";
 import {
   getStoreOrder,
@@ -14,9 +15,7 @@ import {
 } from "../store-orders.api";
 import { Input } from "@/shared/components/ui/input";
 import {
-  canCompleteOrder,
   canConfirmOrder,
-  canShipOrder,
   pendingReplenishments,
   canStaffCancelDetail,
   canMarkPaid,
@@ -41,10 +40,7 @@ import {
 import { documentCodeLabel } from "@/features/stock-documents";
 import { BeeLoader } from "@/shared/components/ui/bee-loader";
 import { useConfirm } from "@/shared/components/ui/confirm-dialog";
-import {
-  ReturnDeliveryDialog,
-  deliveryActionLabels,
-} from "@/features/deliveries";
+import { deliveryActionLabels } from "@/features/deliveries";
 
 export function StoreOrderDetail({
   farmId,
@@ -72,7 +68,9 @@ export function StoreOrderDetail({
   const [refundAmount, setRefundAmount] = useState("");
   const [refundReference, setRefundReference] = useState("");
   const [isSaving, setIsSaving] = useState(false);
-  const [returning, setReturning] = useState(false);
+  const [deliveryStaff, setDeliveryStaff] = useState<{ id: string; name: string | null; email: string }[]>([]);
+  const [staffError, setStaffError] = useState<string | null>(null);
+  const [shipperId, setShipperId] = useState("");
   const current =
     result?.farmId === farmId && result.id === id && result.attempt === attempt
       ? result
@@ -97,6 +95,31 @@ export function StoreOrderDetail({
       cancelled = true;
     };
   }, [request, farmId, id, attempt]);
+
+  useEffect(() => {
+    if (!canWrite) return;
+    let cancelled = false;
+    void request<{ data: { id: string; name: string | null; email: string }[] }>("/store-orders/delivery-staff", { params: { farmId } })
+      .then(({ data }) => { if (!cancelled) setDeliveryStaff(data); })
+      .catch(() => { if (!cancelled) setStaffError("Không tải được nhân viên giao hàng."); });
+    return () => { cancelled = true; };
+  }, [request, farmId, canWrite]);
+
+  async function assignDelivery(memberId: string | null) {
+    if (isSaving || !canWrite) return;
+    if (detail?.order.status === "SHIPPING" && !memberId && !(await ask({ title: "Hủy phân công giao hàng", description: "Đơn đang giao sẽ trở lại trạng thái chờ giao. Xác nhận hủy phân công?" }))) return;
+    setIsSaving(true);
+    setActionError(null);
+    try {
+      const { data } = await request<{ data: OrderDetail }>(`/store-orders/${encodeURIComponent(id)}/assign-delivery`, { method: "POST", params: { farmId }, data: { memberId } });
+      setResult({ farmId, id, attempt, detail: data });
+    } catch (error) {
+      setActionError(orderErrorMessage(error));
+      setAttempt((value) => value + 1);
+    } finally {
+      setIsSaving(false);
+    }
+  }
 
   function applyDetail(result: OrderDetail) {
     setResult({ farmId, id, attempt, detail: result });
@@ -178,14 +201,6 @@ export function StoreOrderDetail({
   return (
     <div className="space-y-6">
       {confirmDialog}
-      {returning && detail && (
-        <ReturnDeliveryDialog
-          farmId={farmId}
-          order={detail.order}
-          onReturned={() => setAttempt((value) => value + 1)}
-          onClose={() => setReturning(false)}
-        />
-      )}
       <Link href="/store-orders" className="text-sm text-primary underline">
         ← Danh sách đơn hàng
       </Link>
@@ -383,35 +398,6 @@ export function StoreOrderDetail({
                       {detail.order.status === "PREPARING"
                         ? "Xác nhận lại"
                         : "Xác nhận đơn"}
-                    </Button>
-                  )}
-                  {detail.order.status === "CONFIRMED" && (
-                    <Button
-                      disabled={!canWrite || isSaving || !canShipOrder(detail)}
-                      isLoading={isSaving}
-                      onClick={() => void runAction("ship")}
-                    >
-                      Nhận giao
-                    </Button>
-                  )}
-                  {detail.order.status === "SHIPPING" && (
-                    <Button
-                      disabled={
-                        !canWrite || isSaving || !canCompleteOrder(detail)
-                      }
-                      isLoading={isSaving}
-                      onClick={() => void runAction("complete")}
-                    >
-                      Đã giao xong
-                    </Button>
-                  )}
-                  {detail.order.status === "SHIPPING" && (
-                    <Button
-                      variant="outline"
-                      disabled={!canWrite || isSaving}
-                      onClick={() => setReturning(true)}
-                    >
-                      Không giao được
                     </Button>
                   )}
                   {canRemitCod(detail.order) && (
@@ -631,6 +617,22 @@ export function StoreOrderDetail({
                         ? "Không ghi nhận"
                         : "Chưa có")}
                   </p>
+                  {["CONFIRMED", "SHIPPING"].includes(detail.order.status) && canWrite && (
+                    <div className="space-y-2">
+                      <label className="block space-y-1">
+                        <span>Phân công nhân viên giao hàng</span>
+                        <Select value={shipperId} onChange={(event) => setShipperId(event.target.value)} disabled={isSaving || Boolean(staffError)}>
+                          <option value="">Chọn nhân viên</option>
+                          {deliveryStaff.map((staff) => <option key={staff.id} value={staff.id}>{staff.name || staff.email}</option>)}
+                        </Select>
+                      </label>
+                      {staffError && <p role="alert" className="text-destructive">{staffError}</p>}
+                      <div className="flex flex-wrap gap-2">
+                        <Button disabled={!shipperId || isSaving} onClick={() => void assignDelivery(shipperId)}>Phân công</Button>
+                        {detail.order.shipperMemberId && <Button variant="outline" disabled={isSaving} onClick={() => void assignDelivery(null)}>Hủy phân công</Button>}
+                      </div>
+                    </div>
+                  )}
                   {detail.deliveryLog.length > 0 && (
                     <ol className="space-y-1 text-muted-foreground">
                       {detail.deliveryLog.map((entry, index) => (
@@ -659,10 +661,6 @@ export function StoreOrderDetail({
 function actionConfirmation(action: StoreOrderAction, detail: OrderDetail) {
   if (action === "confirm")
     return `Xác nhận đơn ${detail.order.code}? Hệ thống giữ hàng ở kho bán; nếu kho bán thiếu, đơn không được xác nhận.`;
-  if (action === "ship")
-    return `Nhận giao đơn ${detail.order.code}? Bạn sẽ được ghi nhận là người giao.`;
-  if (action === "complete")
-    return `Đơn ${detail.order.code} đã giao xong? COD sẽ được ghi nhận đã thu tiền.`;
   if (action === "refund")
     return `Ghi hoàn tiền thủ công cho đơn ${detail.order.code}? Hệ thống không chuyển tiền, chỉ lưu số tiền và chứng cứ.`;
   if (action === "cod-remit")
