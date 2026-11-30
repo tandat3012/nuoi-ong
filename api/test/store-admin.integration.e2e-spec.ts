@@ -8,6 +8,7 @@ import { DatabaseService } from '../src/db/database.service';
 import * as schema from '../src/db/schema';
 import { CommerceService } from '../src/modules/commerce/commerce.service';
 import { StoreAdminService } from '../src/modules/store-admin/store-admin.service';
+import { StoreAdminController } from '../src/modules/store-admin/store-admin.controller';
 
 type Db = NodePgDatabase<typeof schema>;
 
@@ -569,12 +570,19 @@ describe('Store admin (migrated PostgreSQL)', () => {
         { itemId: ids.item, name: 'Chai', price: '1000' },
         actor,
       );
-      await admin.updateVariant(
+      await new StoreAdminController(admin).updateVariantPrice(
+        ids.farm,
+        { clerkUserId },
         product.id,
         variant.id,
         { price: '1200' },
-        actor,
       );
+      expect(
+        (await admin.getProduct(ids.farm, product.id)).variants[0].price,
+      ).toBe('1200');
+      expect(
+        (await admin.getProduct(ids.otherFarm, product.id)).variants[0].price,
+      ).toBe('1200');
       await admin.updateProductStatus(ids.farm, product.id, 'PUBLISHED', actor);
       await admin.removeVariantItem(ids.farm, product.id, variant.id, actor);
       await admin.setVariantItem(
