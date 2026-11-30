@@ -38,7 +38,7 @@ const name = (maxLength: number): CatalogField => ({ name: 'name', label: 'Tên'
 const RESOURCES: readonly CatalogResource[] = [
   {
     key: 'suppliers', label: 'Nhà cung cấp', path: '/suppliers', shared: false,
-    fields: [code(50), name(255), { name: 'phone', label: 'Điện thoại', maxLength: 50 }, { name: 'email', label: 'Email', type: 'email', maxLength: 255 }, { name: 'address', label: 'Địa chỉ', maxLength: 4000 }, { name: 'note', label: 'Ghi chú', maxLength: 4000 }],
+    fields: [code(50), name(255), { name: 'phone', label: 'Điện thoại', maxLength: 10 }, { name: 'email', label: 'Email', type: 'email', maxLength: 255 }, { name: 'address', label: 'Địa chỉ', maxLength: 4000 }, { name: 'note', label: 'Ghi chú', maxLength: 4000 }],
     columns: [{ name: 'code', label: 'Mã' }, { name: 'name', label: 'Tên' }, { name: 'phone', label: 'Điện thoại' }, { name: 'email', label: 'Email' }],
   },
   {
@@ -195,7 +195,7 @@ function CatalogTable({ farmId, resource, canWrite }: { farmId: string; resource
                   {formOptions(field, record).map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
                 </Select>
               ) : (
-                <Input name={field.name} type={field.type ?? 'text'} required={field.required} maxLength={field.maxLength} min={field.type === 'number' ? 1 : undefined} defaultValue={record ? catalogFieldValue(record, field.name) : field.defaultValue} />
+                <Input name={field.name} type={field.name === 'phone' ? 'tel' : field.type ?? 'text'} inputMode={field.name === 'phone' ? 'numeric' : undefined} pattern={field.name === 'phone' ? '0[35789][0-9]{8}' : undefined} title={field.name === 'phone' ? 'Điện thoại phải gồm 10 chữ số, bắt đầu bằng 03, 05, 07, 08 hoặc 09.' : undefined} required={field.required} maxLength={field.maxLength} min={field.type === 'number' ? 1 : undefined} defaultValue={record ? catalogFieldValue(record, field.name) : field.defaultValue} />
               )}
             </label>
           ))}
