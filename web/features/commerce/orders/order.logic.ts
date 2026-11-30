@@ -263,7 +263,7 @@ const FIELD_ERRORS: [field: string, message: string][] = [
   ["recipientName", "Tên người nhận cần từ 1 đến 255 ký tự."],
   [
     "phone",
-    "Số điện thoại cần 8–30 ký tự, chỉ gồm chữ số, khoảng trắng và các ký tự + - ( ).",
+    "Số điện thoại phải gồm 10 chữ số, bắt đầu bằng 03, 05, 07, 08 hoặc 09.",
   ],
   ["address", "Địa chỉ giao hàng cần từ 5 đến 2.000 ký tự."],
   ["note", "Ghi chú không được quá 2.000 ký tự."],

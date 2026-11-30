@@ -148,10 +148,8 @@ function validateFields(
   if (fields.recipientName.trim().length > 255)
     return "Tên người nhận không được quá 255 ký tự.";
   if (!phone) return "Vui lòng nhập số điện thoại.";
-  if (!/^\+?[\d ()-]+$/.test(phone))
-    return "Số điện thoại chỉ gồm chữ số, khoảng trắng và các ký tự + - ( ).";
-  if (phone.length < 8 || phone.length > 30)
-    return "Số điện thoại cần từ 8 đến 30 ký tự.";
+  if (!/^0[35789][0-9]{8}$/.test(phone))
+    return "Số điện thoại phải gồm 10 chữ số, bắt đầu bằng 03, 05, 07, 08 hoặc 09.";
   if (!region) return "Vui lòng chọn miền giao hàng.";
   if (!address) return "Vui lòng nhập địa chỉ giao hàng.";
   if (address.length < 5)
@@ -639,7 +637,8 @@ export function CheckoutPage() {
                 <Input
                   required
                   type="tel"
-                  maxLength={30}
+                  maxLength={10}
+                  inputMode="numeric"
                   autoComplete="tel"
                   value={fields.phone}
                   onChange={(event) =>

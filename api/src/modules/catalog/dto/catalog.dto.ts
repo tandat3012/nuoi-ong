@@ -61,7 +61,9 @@ export class CreateSupplierDto {
   @Transform(trimText)
   @IsOptional()
   @IsString()
-  @MaxLength(50)
+  @Matches(/^0[35789][0-9]{8}$/, {
+    message: 'phone phải gồm 10 chữ số, bắt đầu bằng 03, 05, 07, 08 hoặc 09.',
+  })
   phone?: string | null;
   @Transform(trimText)
   @IsOptional()
