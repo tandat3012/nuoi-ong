@@ -121,7 +121,8 @@ describe('Storefront seed', () => {
     const first = await pool.query(idsSql);
     await seedStorefront(pool);
     expect((await pool.query(idsSql)).rows).toEqual(first.rows);
-    expect(first.rows).toHaveLength(23);
+    // Four categories, six products, six variants and one image per product.
+    expect(first.rows).toHaveLength(22);
     expect(
       (
         await pool.query(
