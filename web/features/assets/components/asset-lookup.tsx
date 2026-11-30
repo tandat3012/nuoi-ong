@@ -22,6 +22,7 @@ export function AssetLookup({
   activeOnly = false,
   destination = false,
   disabled = false,
+  compactLabel,
   onSelect,
 }: {
   farmId: string;
@@ -32,6 +33,7 @@ export function AssetLookup({
   /** Warehouses: offer every warehouse of the farm as a transfer destination. */
   destination?: boolean;
   disabled?: boolean;
+  compactLabel?: string;
   onSelect: (choice: AssetChoice | null) => void;
 }) {
   const request = useAuthenticatedRequest();
@@ -99,18 +101,15 @@ export function AssetLookup({
     result?.scope === scope && result.query === query ? result : null;
   return (
     <div className="min-w-0">
-      <span className="mb-2 block text-sm font-medium">
-        {label}
-        {activeOnly && (kind === "warehouse" || kind === "location")
-          ? " nhận"
-          : ""}
+      <span className={compactLabel ? "mb-1.5 block text-xs font-semibold" : "mb-2 block text-sm font-medium"}>
+        {compactLabel ?? `${label}${activeOnly && (kind === "warehouse" || kind === "location") ? " nhận" : ""}`}
       </span>
       <div className="flex min-w-0 gap-1">
         <Button
           ref={trigger}
           type="button"
           variant="outline"
-          className="h-10 min-w-0 flex-1 justify-between gap-2 font-normal"
+          className={`${compactLabel ? "h-9 text-xs" : "h-10"} min-w-0 flex-1 justify-between gap-2 font-normal`}
           disabled={disabled}
           aria-label={`Chọn ${label.toLowerCase()}${activeOnly && (kind === "warehouse" || kind === "location") ? " nhận" : ""}`}
           aria-haspopup="dialog"
@@ -133,7 +132,7 @@ export function AssetLookup({
             type="button"
             variant="ghost"
             size="icon"
-            className="size-10 shrink-0"
+            className={`${compactLabel ? "size-9" : "size-10"} shrink-0`}
             disabled={disabled}
             aria-label={`Bỏ chọn ${label.toLowerCase()}`}
             onClick={() => onSelect(null)}

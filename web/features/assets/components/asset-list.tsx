@@ -295,8 +295,8 @@ export function AssetList({
             className={`${moreFiltersOpen ? "contents" : "hidden"} sm:contents`}
           >
             <div className="space-y-1.5 text-xs font-semibold text-foreground">
-              <span>Vật tư / Thiết bị</span>
               <AssetLookup
+                compactLabel="Vật tư / Thiết bị"
                 farmId={farmId}
                 kind="item"
                 selected={choices.item}
@@ -308,8 +308,8 @@ export function AssetList({
             </div>
 
             <div className="space-y-1.5 text-xs font-semibold text-foreground">
-              <span>Kho lưu trữ</span>
               <AssetLookup
+                compactLabel="Kho lưu trữ"
                 farmId={farmId}
                 kind="warehouse"
                 selected={choices.warehouse}
@@ -321,8 +321,8 @@ export function AssetList({
             </div>
 
             <div className="space-y-1.5 text-xs font-semibold text-foreground">
-              <span>Vị trí trong kho</span>
               <AssetLookup
+                compactLabel="Vị trí trong kho"
                 key={choices.warehouse?.id ?? "all"}
                 farmId={farmId}
                 kind="location"
