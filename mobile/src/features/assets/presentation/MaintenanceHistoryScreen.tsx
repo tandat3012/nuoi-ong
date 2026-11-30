@@ -1,14 +1,17 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import { AppAlert as Alert } from '@/src/shared/ui/AppAlert';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppShell, Card, Icon, PageHeader, Pill } from '@/src/shared/ui/MobileShell';
+import { BeeLoader } from '@/src/shared/ui/BeeLoader';
 import { colors, dimensions, radius, spacing, typography } from '@/src/core/theme/tokens';
 import NotificationBell from '@/src/features/notifications/presentation/NotificationBell';
 import { useAuthContext } from '@/src/features/auth/context/AuthContext';
 import { listMaintenanceRecordsPage, type MaintenanceRecord } from '@/src/features/inventory/api';
 import { isAbortError, MobileApiError } from '@/src/shared/api/client';
+import { documentStatusLabel } from '@/src/shared/document-status';
 
 const PAGE_SIZE = 20;
 
@@ -54,7 +57,7 @@ const MaintenanceRecordCard = memo(function MaintenanceRecordCard({
   );
 });
 
-export default function MaintenanceHistoryScreen() {
+export default function MaintenanceHistoryScreen({ context = 'scan' }: { context?: 'scan' | 'inventory' }) {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const params = useLocalSearchParams<{ assetId?: string; recordId?: string; assetCode?: string; itemName?: string }>();
@@ -195,8 +198,7 @@ export default function MaintenanceHistoryScreen() {
       ) : null}
       {loading ? (
         <Card style={styles.stateCard}>
-          <ActivityIndicator size="small" color={colors.primary} />
-          <Text style={styles.stateText}>Đang tải hồ sơ bảo dưỡng của tài sản…</Text>
+          <BeeLoader label="Đang tải hồ sơ bảo dưỡng của tài sản…" size="sm" />
         </Card>
       ) : null}
       {error ? (
@@ -236,14 +238,20 @@ export default function MaintenanceHistoryScreen() {
           </Text>
         </Pressable>
       ) : null}
-      <Pressable onPress={() => router.replace('/scan' as never)} style={({ pressed }) => [styles.rescan, pressed && styles.pressed]}>
-        <Icon name="qr-code-scanner" color={colors.statusSuccessStrong} /><Text style={styles.rescanText}>Quét QR tiếp theo</Text>
-      </Pressable>
+      {context === 'scan' ? (
+        <Pressable onPress={() => router.replace('/scan' as never)} style={({ pressed }) => [styles.rescan, pressed && styles.pressed]}>
+          <Icon name="qr-code-scanner" color={colors.statusSuccessStrong} /><Text style={styles.rescanText}>Quét QR tiếp theo</Text>
+        </Pressable>
+      ) : (
+        <Pressable onPress={() => router.back()} style={({ pressed }) => [styles.rescan, pressed && styles.pressed]}>
+          <Icon name="arrow-back" color={colors.statusSuccessStrong} /><Text style={styles.rescanText}>Quay lại chi tiết vật phẩm</Text>
+        </Pressable>
+      )}
     </View>
   );
 
   return (
-    <AppShell active="scan" scroll={false}>
+    <AppShell active={context === 'inventory' ? 'inventory' : 'scan'} scroll={false}>
       <PageHeader title="Lịch sử bảo dưỡng" subtitle={`${params.assetCode ?? 'Tài sản'} • ${params.itemName ?? 'Lịch sử bảo dưỡng'}`} onBack={() => router.back()} action={<NotificationBell />} />
       <FlatList
         data={loading || error ? [] : records}
@@ -280,7 +288,7 @@ function maintenanceTypeLabel(value: string) {
 }
 
 function statusLabel(value: string) {
-  return value === 'SCHEDULED' ? 'Đã lên lịch' : value === 'IN_PROGRESS' ? 'Đang bảo trì' : value === 'RECEIVED' ? 'Đã nhận về · chờ nghiệm thu' : value === 'COMPLETED' ? 'Đã nghiệm thu đạt' : value === 'FAILED' ? 'Bảo trì không đạt' : value === 'CANCELLED' ? 'Đã hủy' : value;
+  return documentStatusLabel(value, 'MAINTENANCE_RECORD');
 }
 
 function statusTone(value: string): 'amber' | 'success' | 'neutral' | 'danger' {

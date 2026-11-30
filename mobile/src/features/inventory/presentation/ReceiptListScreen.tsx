@@ -1,22 +1,24 @@
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
-import { Animated, FlatList, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Animated, FlatList, Keyboard, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppShell, Card, HoneycombDecor, Icon, PageHeader, Pill, SectionTitle } from '@/src/shared/ui/MobileShell';
+import { BeeLoader } from '@/src/shared/ui/BeeLoader';
 import { colors, dimensions, radius, spacing, typography } from '@/src/core/theme/tokens';
 import NotificationBell from '@/src/features/notifications/presentation/NotificationBell';
 import { useAuthContext } from '@/src/features/auth/context/AuthContext';
 import { apiRequest, clearApiCache, isAbortError, MobileApiError } from '@/src/shared/api/client';
-import { documentCodeLabel, formatDate, listWarehouses, statusLabel, type Page, type Paginated, type StockCount, type StockIssue, type StockReceipt } from '@/src/features/inventory/api';
+import { documentCodeLabel, formatDate, listWarehouses, type Page, type Paginated, type StockCount, type StockIssue, type StockReceipt } from '@/src/features/inventory/api';
 import { firstRouteParam, normalizeReceiptListFilter, type ReceiptListFilter } from '@/src/features/inventory/receipt-list.logic';
 import StockDateRangeFilter from '@/src/features/inventory/presentation/StockDateRangeFilter';
 import { formatApiDateTime } from '@/src/shared/format-date-time';
 import type { StockDateRange } from '@/src/features/inventory/stock-date-range';
+import { documentStatusLabel } from '@/src/shared/document-status';
 
 type Filter = ReceiptListFilter;
-type DocumentCard = { id: string; code: string; title: string; type: Filter; status: string; date?: string | null; createdAt?: string | null; warehouseId?: string; destinationWarehouse?: string; reason?: string | null; assetId?: string; assetCode?: string; description?: string };
-type StockTransfer = { id: string; transferCode: string | null; status: string; fromWarehouseId: string; toWarehouseId: string; transferDate?: string | null; createdAt?: string; note?: string | null; rejectionReason?: string | null };
+type DocumentCard = { id: string; code: string; title: string; type: Filter; status: string; resolution?: string | null; date?: string | null; createdAt?: string | null; warehouseId?: string; destinationWarehouse?: string; reason?: string | null; assetId?: string; assetCode?: string; description?: string };
+type StockTransfer = { id: string; transferCode: string | null; status: string; resolution?: string | null; fromWarehouseId: string; toWarehouseId: string; transferDate?: string | null; createdAt?: string; note?: string | null; rejectionReason?: string | null };
 type MaintenanceRequestRow = { id: string; assetId: string; assetCode: string; itemName: string; description: string; status: string; createdAt: string; rejectionReason: string | null; maintenanceRecordStatus?: string | null; maintenanceReturnStatus?: string | null; maintenanceFinalDecision?: string | null };
 type StockReceiptRow = StockReceipt & { warehouseCode?: string | null; warehouseName?: string | null };
 type StockIssueRow = StockIssue & { warehouseCode?: string | null; warehouseName?: string | null };
@@ -37,24 +39,8 @@ function tone(status: string): 'success' | 'amber' | 'danger' | 'cream' {
   return 'cream';
 }
 
-function cardStatusLabel(status: string, type: Filter) {
-  if (type === 'MAINTENANCE') {
-    const maintenanceLabels: Record<string, string> = {
-      PENDING_APPROVAL: 'CHỜ TIẾP NHẬN', CONFIRMED: 'ĐÃ TIẾP NHẬN', REJECTED: 'TỪ CHỐI',
-      SCHEDULED: 'ĐÃ LÊN LỊCH', IN_PROGRESS: 'ĐANG BẢO TRÌ', RECEIVED: 'CHỜ NGHIỆM THU',
-      COMPLETED: 'CHỜ NHẬP LẠI', FAILED: 'BẢO TRÌ KHÔNG ĐẠT', CANCELLED: 'LỊCH ĐÃ HỦY',
-      RETURN_PENDING_APPROVAL: 'CHỜ DUYỆT NHẬP LẠI', RETURN_REJECTED: 'CẦN GỬI LẠI PHIẾU',
-      AWAITING_FINAL_DECISION: 'CHỜ QUYẾT ĐỊNH CUỐI', RETURN_CONFIRMED_FAILED: 'ĐÃ NHẬP · KHÔNG ĐẠT',
-      REUSE: 'HOÀN TẤT · ĐƯỢC DÙNG LẠI', HOLD: 'ĐÃ NHẬP · TẠM GIỮ',
-    };
-    return maintenanceLabels[status] ?? status;
-  }
-  if (type === 'TRANSFER') {
-    if (status === 'IN_TRANSIT') return 'ĐANG CHUYỂN';
-    if (status === 'DISCREPANCY') return 'NHẬN THIẾU · CHỜ XỬ LÝ';
-    if (status === 'CONFIRMED') return 'ĐÃ NHẬN';
-  }
-  return statusLabel(status);
+function cardStatusLabel(status: string, type: Filter, resolution?: string | null) {
+  return documentStatusLabel(status, type === 'TRANSFER' ? 'STOCK_TRANSFER' : type === 'MAINTENANCE' ? 'MAINTENANCE_REQUEST' : undefined, resolution);
 }
 
 const DocumentCardRow = memo(function DocumentCardRow({
@@ -89,7 +75,7 @@ const DocumentCardRow = memo(function DocumentCardRow({
                 </Text>
               ) : null}
             </View>
-            <Pill tone={tone(document.status)}><Text style={styles.pillText}>{cardStatusLabel(document.status, document.type)}</Text></Pill>
+            <Pill tone={tone(document.status)}><Text style={styles.pillText}>{cardStatusLabel(document.status, document.type, document.resolution)}</Text></Pill>
           </View>
           {document.type === 'MAINTENANCE' ? (
             <View style={styles.maintenanceMetaRow}>
@@ -128,6 +114,8 @@ export default function ReceiptListScreen() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [reloadNonce, setReloadNonce] = useState(0);
+  const listRef = useRef<FlatList<DocumentCard>>(null);
+  const searchLayoutY = useRef(0);
   const syncRotation = useRef(new Animated.Value(0)).current;
   const firstFocus = useRef(true);
   const filterScroll = useRef<ScrollView | null>(null);
@@ -140,6 +128,14 @@ export default function ReceiptListScreen() {
     () => (filter === 'RECEIPT' || filter === 'ISSUE' ? dateRanges[filter] : {}),
     [dateRanges, filter],
   );
+
+  useEffect(() => {
+    const subscription = Keyboard.addListener('keyboardDidShow', () => {
+      // Keep the focused search field above the keyboard on compact screens.
+      listRef.current?.scrollToOffset({ offset: Math.max(0, searchLayoutY.current - spacing.spaceMd), animated: true });
+    });
+    return () => subscription.remove();
+  }, []);
 
   useEffect(() => {
     if (!tabParam && !maintenanceAssetParam) return;
@@ -301,6 +297,7 @@ export default function ReceiptListScreen() {
               title: row.note || 'Điều chuyển vật tư giữa các kho',
               type: 'TRANSFER',
               status: row.status,
+              resolution: row.resolution,
               date: row.transferDate ?? row.createdAt,
               createdAt: row.createdAt,
               warehouseId: warehouseLabels.get(row.fromWarehouseId) ?? row.fromWarehouseId,
@@ -451,16 +448,18 @@ export default function ReceiptListScreen() {
           </View>
         </Card>
       </Pressable>
-      <View style={styles.search}>
+      <View style={styles.search} onLayout={(event) => { searchLayoutY.current = event.nativeEvent.layout.y; }}>
         <Icon name="search" color={colors.onSurfaceVariant} />
         <TextInput
           value={search}
           onChangeText={(value) => { setSearch(value); setPage(1); }}
-          placeholder="Tìm theo mã phiếu hoặc nội dung..."
+          placeholder="Tìm mã phiếu hoặc nội dung"
           placeholderTextColor={colors.onSurfaceVariant}
           style={styles.searchInput}
+          multiline={false}
+          numberOfLines={1}
+          returnKeyType="search"
         />
-        <Icon name="tune" color={colors.onSurfaceVariant} />
       </View>
       <ScrollView ref={filterScroll} horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filters}>
         {filterTabs.map((tab) => (
@@ -532,6 +531,7 @@ export default function ReceiptListScreen() {
         )}
       />
       <FlatList
+        ref={listRef}
         data={loading || error ? [] : documents}
         keyExtractor={(item) => `${item.type}-${item.id}`}
         renderItem={renderDocument}
@@ -543,6 +543,7 @@ export default function ReceiptListScreen() {
         }}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
         removeClippedSubviews={false}
         initialNumToRender={10}
         maxToRenderPerBatch={10}
@@ -550,7 +551,7 @@ export default function ReceiptListScreen() {
         ListHeaderComponent={listHeaderElement}
         ListEmptyComponent={
           loading ? (
-            <Text style={styles.emptyText}>Đang tải danh sách phiếu...</Text>
+            <BeeLoader label="Đang tải danh sách phiếu..." size="sm" />
           ) : (
             <Text style={styles.emptyText}>
               {error ?? (debouncedSearch || activeDateRange.dateFrom || activeDateRange.dateTo ? 'Không có kết quả phù hợp với bộ lọc.' : 'Chưa có dữ liệu.')}
@@ -587,7 +588,7 @@ const styles = StyleSheet.create({
   maintenanceMetaText: { ...typography.bodySm, color: colors.onSurfaceVariant, minWidth: 0 },
   maintenanceDate: { flexShrink: 0 },
   maintenanceAssetCode: { flex: 1, textAlign: 'right' },
-  search: { height: 46, paddingHorizontal: spacing.spaceMd, borderRadius: radius.default, backgroundColor: colors.parchment, borderWidth: 1, borderColor: colors.outlineVariant, flexDirection: 'row', alignItems: 'center', gap: spacing.spaceSm }, searchInput: { flex: 1, minWidth: 0, color: colors.onSurface, ...typography.bodyMd },
+  search: { minHeight: 54, paddingHorizontal: spacing.spaceMd, paddingVertical: spacing.spaceXs, borderRadius: radius.default, backgroundColor: colors.parchment, borderWidth: 1, borderColor: colors.outlineVariant, flexDirection: 'row', alignItems: 'center', gap: spacing.spaceSm }, searchInput: { flex: 1, minWidth: 0, minHeight: 40, paddingVertical: 0, textAlignVertical: 'center', includeFontPadding: false, color: colors.onSurface, ...typography.bodyMd },
   filters: { flexDirection: 'row', alignItems: 'center', gap: spacing.spaceSm, paddingHorizontal: spacing.spaceXs, paddingVertical: spacing.spaceSm }, filterButton: { minHeight: 38, borderRadius: radius.full, borderWidth: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.spaceXs, paddingHorizontal: spacing.spaceMd }, filterButtonActive: { minHeight: 44, backgroundColor: colors.honeyChip, borderColor: colors.secondary }, filterButtonIdle: { backgroundColor: colors.surfaceContainerLow, borderColor: colors.outlineVariant }, activeText: { ...typography.labelMd, color: colors.deepAmber }, filterText: { ...typography.labelSm, color: colors.onSurfaceVariant },
   receipt: { marginBottom: spacing.spaceSm, position: 'relative', overflow: 'hidden' }, receiptContent: { position: 'relative', zIndex: 1, gap: spacing.spaceMd, width: '100%' }, draft: { borderStyle: 'dashed' }, receiptTop: { position: 'relative', zIndex: 1, flexDirection: 'row', alignItems: 'flex-start', gap: spacing.spaceSm, flexWrap: 'wrap' }, typeIcon: { width: 36, height: 36, borderRadius: radius.full, backgroundColor: colors.primaryFixed, alignItems: 'center', justifyContent: 'center' }, receiptCopy: { flex: 1, minWidth: 0 }, codeRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.spaceSm, minWidth: 0, flexWrap: 'wrap' }, receiptCode: { ...typography.labelSm, color: colors.primary }, receiptTitle: { ...typography.headlineSm, color: colors.deepAmber, marginTop: spacing.spaceSm, flexShrink: 1 }, maintenanceDescription: { ...typography.bodySm, color: colors.onSurfaceVariant, marginTop: spacing.spaceXs, flexShrink: 1 }, receiptMeta: { ...typography.bodySm, color: colors.onSurfaceVariant, marginTop: spacing.spaceSm, flexShrink: 1 }, pillText: { ...typography.labelSm, color: colors.onSurfaceVariant, textAlign: 'center' }, typeText: { ...typography.bodySm, color: colors.onSurfaceVariant, minWidth: 0, flexShrink: 1 }, reviewInfo: { position: 'relative', zIndex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.spaceXs, paddingTop: spacing.spaceXs }, reviewInfoText: { ...typography.bodySm, color: colors.onSurfaceVariant, flex: 1, minWidth: 0 }, rejection: { position: 'relative', zIndex: 1, ...typography.bodySm, color: colors.error, padding: spacing.spaceSm, borderRadius: radius.default, backgroundColor: colors.errorContainer }, receiptBottom: { position: 'relative', zIndex: 1, borderTopWidth: 1, borderTopColor: colors.outlineVariant, paddingTop: spacing.spaceSm, flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: spacing.spaceSm }, action: { ...typography.labelLg, color: colors.secondary, flexShrink: 1, textAlign: 'right' }, emptyText: { ...typography.bodyMd, color: colors.onSurfaceVariant, textAlign: 'center', paddingVertical: spacing.spaceLg },
   monthly: { gap: spacing.spaceMd, backgroundColor: colors.parchmentWarm }, monthlyTitle: { ...typography.headlineSm, color: colors.deepAmber }, monthlyGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.spaceSm }, metric: { flex: 1, minWidth: 86, padding: spacing.spaceSm, borderRadius: radius.default, backgroundColor: colors.parchment, alignItems: 'center' }, metricLabel: { ...typography.bodySm, color: colors.onSurfaceVariant, textAlign: 'center' }, metricValue: { ...typography.headlineSm, color: colors.deepAmber, marginTop: 4 }, metricUnit: { ...typography.labelSm, color: colors.onSurfaceVariant },

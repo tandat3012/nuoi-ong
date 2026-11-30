@@ -30,7 +30,7 @@ export function parseStockDateRange(fromText: string, toText: string): { range?:
   try {
     const dateFrom = parse(fromText, 'Từ ngày');
     const dateTo = parse(toText, 'Đến ngày');
-    if (dateFrom && dateTo && dateFrom > dateTo) return { error: 'Từ ngày không được sau đến ngày.' };
+    if (dateFrom && dateTo && dateFrom >= dateTo) return { error: 'Từ ngày phải trước Đến ngày.' };
     return { range: { dateFrom, dateTo } };
   } catch (cause) {
     return { error: cause instanceof Error ? cause.message : 'Ngày không hợp lệ.' };

@@ -10,6 +10,7 @@ import { formatQuantity } from '@/src/shared/format-quantity';
 import type { StockDateRange } from '@/src/features/inventory/stock-date-range';
 import { MobileApiError } from '@/src/shared/api/client';
 import { AppShell, Card, Icon, PageHeader, Pill, SectionTitle } from '@/src/shared/ui/MobileShell';
+import { BeeLoader } from '@/src/shared/ui/BeeLoader';
 
 const PAGE_SIZE = 20;
 const TYPES = [
@@ -90,7 +91,7 @@ export default function InventoryLedgerScreen() {
     </ScrollView>
     <StockDateRangeFilter value={dates} onApply={(range) => { setDates(range); setPage(1); }} />
     <SectionTitle title="Giao dịch tồn kho" count={`${pageInfo?.totalItems ?? 0} dòng`} />
-    {loading ? <Text style={styles.message}>Đang tải lịch sử biến động...</Text> : error ? <Text style={styles.error}>{error}</Text> : rows.length === 0 ? <Text style={styles.message}>{filtered ? 'Không có kết quả phù hợp với bộ lọc.' : 'Chưa có lịch sử biến động.'}</Text> : rows.map((row) => {
+    {loading ? <BeeLoader label="Đang tải lịch sử biến động..." size="sm" /> : error ? <Text style={styles.error}>{error}</Text> : rows.length === 0 ? <Text style={styles.message}>{filtered ? 'Không có kết quả phù hợp với bộ lọc.' : 'Chưa có lịch sử biến động.'}</Text> : rows.map((row) => {
       const quantity = Number(row.quantityChange);
       const increasing = Number.isFinite(quantity) && quantity > 0;
       const time = new Date(row.createdAt);

@@ -1,0 +1,72 @@
+{
+  "at": "2026-11-28T06:23:09.269Z",
+  "assertions": "PASS",
+  "qa": {
+    "database": "nuoi_ong_qa_mobile",
+    "receipts": [
+      {
+        "id": "09e6b66f-2957-4376-b486-7ca80ef8910c",
+        "status": "PENDING_APPROVAL",
+        "note": "QA-MOB006-20261128-EDITED"
+      }
+    ],
+    "transfers": [
+      {
+        "id": "c2348af5-9a1f-4904-a42b-be4cee9d1eec",
+        "status": "CONFIRMED",
+        "resolution": "RETURN_TO_SOURCE"
+      }
+    ],
+    "balances": [
+      {
+        "code": "WH-FIELD",
+        "quantity": "186.000"
+      },
+      {
+        "code": "WH-MAIN",
+        "quantity": "8.000"
+      }
+    ],
+    "audit": [
+      {
+        "action": "CREATE",
+        "count": 1
+      },
+      {
+        "action": "SUBMIT",
+        "count": 1
+      },
+      {
+        "action": "UPDATE",
+        "count": 2
+      }
+    ],
+    "ledger": [
+      {
+        "transaction_type": "TRANSFER_OUT",
+        "quantity_change": "-10.000"
+      },
+      {
+        "transaction_type": "TRANSFER_IN",
+        "quantity_change": "8.000"
+      },
+      {
+        "transaction_type": "RETURN_IN",
+        "quantity_change": "2.000"
+      }
+    ]
+  },
+  "original": {
+    "database": "nuoi_ong_local",
+    "receipts": [],
+    "transfers": [],
+    "balances": [
+      {
+        "code": "WH-FIELD",
+        "quantity": "194.000"
+      }
+    ],
+    "audit": [],
+    "ledger": []
+  }
+}

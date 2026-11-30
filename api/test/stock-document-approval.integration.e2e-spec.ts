@@ -254,7 +254,11 @@ describe('Stock document approval rules', () => {
       for (const actor of Object.values(actors)) {
         await tx
           .insert(schema.roles)
-          .values({ code: actor.role, name: actor.role, scope: 'FARM' })
+          .values({
+            code: actor.role,
+            name: actor.role,
+            scope: actor.role === 'ADMIN' ? 'SYSTEM' : 'FARM',
+          })
           .onConflictDoNothing();
         const [role] = await tx
           .select({ id: schema.roles.id })
@@ -452,13 +456,19 @@ describe('Stock document approval rules', () => {
     });
 
     it('notifies approvers on submit and the creator on review, but never the actor', async () => {
+      const normalize = (rows: string[][]) =>
+        [...rows].sort((a, b) =>
+          JSON.stringify(a).localeCompare(JSON.stringify(b)),
+        );
+      const notificationType = (state: string) =>
+        `${entityTypes[document.type]}_${state}`;
       const notified = async (id: string) =>
         (
           await pool.query<{ user_id: string; type: string }>(
             'SELECT user_id, type FROM notifications WHERE entity_id=$1 ORDER BY created_at',
             [id],
           )
-        ).rows.map((row) => [row.user_id, row.type.split('_').pop()]);
+        ).rows.map((row) => [row.user_id, row.type]);
       const submitted = await document.create('creator');
       await document.submit(submitted, 'creator');
       await document.confirm(submitted, 'owner');
@@ -468,29 +478,32 @@ describe('Stock document approval rules', () => {
       const arrival =
         document.type === 'transfer'
           ? [
-              [actors.admin.id, 'TRANSIT'],
-              [actors.manager.id, 'TRANSIT'],
+              [actors.admin.id, notificationType('IN_TRANSIT')],
+              [actors.manager.id, notificationType('IN_TRANSIT')],
             ]
           : [];
       expect(rows).toHaveLength(4 + arrival.length);
-      expect(rows).toEqual(
-        expect.arrayContaining([
-          [actors.owner.id, 'APPROVAL'],
-          [actors.admin.id, 'APPROVAL'],
-          [actors.manager.id, 'APPROVAL'],
-          [actors.creator.id, 'CONFIRMED'],
+      // Compare every recipient and full type, including duplicates, without row order.
+      expect(normalize(rows)).toEqual(
+        normalize([
+          [actors.owner.id, notificationType('PENDING_APPROVAL')],
+          [actors.admin.id, notificationType('PENDING_APPROVAL')],
+          [actors.manager.id, notificationType('PENDING_APPROVAL')],
+          [actors.creator.id, notificationType('CONFIRMED')],
           ...arrival,
         ]),
       );
       const direct = await document.create('owner');
       await document.confirm(direct, 'owner');
       // A count is approved by the admin instead (P0-01), who tells the owner.
-      expect(await notified(direct)).toEqual(
-        document.type === 'transfer'
-          ? arrival
-          : document.type === 'count'
-            ? [[actors.owner.id, 'CONFIRMED']]
-            : [],
+      expect(normalize(await notified(direct))).toEqual(
+        normalize(
+          document.type === 'transfer'
+            ? arrival
+            : document.type === 'count'
+              ? [[actors.owner.id, notificationType('CONFIRMED')]]
+              : [],
+        ),
       );
     });
 
