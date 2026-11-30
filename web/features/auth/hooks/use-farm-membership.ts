@@ -9,6 +9,7 @@ import {
   MASTER_DATA_ROLES,
   STORE_DELIVERY_ROLES,
   STORE_MANAGE_ROLES,
+  STOCK_WRITE_ROLES,
   WAREHOUSE_MANAGE_ROLES,
   hasAnyRole,
 } from '../farm-roles';
@@ -32,9 +33,9 @@ export function useFarmMembership() {
     canAccessFarmArea: hasAnyRole(roles, FARM_AREA_ROLES),
     canAccessRestock: hasAnyRole(roles, RESTOCK_ROLES),
     canAccessMasterData: hasAnyRole(roles, MASTER_DATA_ROLES),
-    /** Own activity unless farm admin; same staff set as the dashboard metrics. */
+    /** The API applies role-specific history scope. */
     canViewHistory: hasAnyRole(roles, HISTORY_ROLES),
-    canViewMetrics: hasAnyRole(roles, HISTORY_ROLES),
+    canViewMetrics: hasAnyRole(roles, [...STOCK_WRITE_ROLES, 'STORE_MANAGER']),
     isStoreFarm,
   };
 }
