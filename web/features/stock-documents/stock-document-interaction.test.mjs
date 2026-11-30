@@ -138,6 +138,17 @@ const text = (node) =>
   Array.isArray(node) ? node.map(text).join("") : typeof node === "string" ? node : text(node?.props?.children ?? "");
 const button = (tree, label) => nodes(tree).find((node) => node.type === "Button" && text(node.props.children).trim() === label);
 
+test("counts: detail opens from the list and shows document and count quantities", () => {
+  const f = fixture("counts", ["ADMIN"], { countDate: "2026-11-30", note: "Đếm cuối tháng" });
+  f.screen.state[13] = null;
+  button(f.screen.tree(), "Chi tiết phiếu").props.onClick();
+  assert.equal(f.screen.state[13], "doc");
+  const view = text(f.panel.tree());
+  for (const value of ["Chi tiết phiếu kiểm kê", "Ngày kiểm kê", "30/11/2026", "Đếm cuối tháng", "Sổ sách", "Thực tế", "Chênh lệch", "10", "1", "-9"]) {
+    assert.ok(view.includes(value), value);
+  }
+});
+
 for (const kind of ["counts", "transfers"]) {
   test(`${kind}: editing and a slow save block confirm, cancel and submit, even through stale handlers`, async () => {
     const f = fixture(kind);

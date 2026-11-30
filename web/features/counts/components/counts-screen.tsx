@@ -452,6 +452,7 @@ function FarmCountsScreen() {
           farmId={selectedFarmId}
           id={openId}
           viewer={viewer}
+          warehouses={warehouses}
           items={items.filter((item) => item.trackingMode !== 'ASSET')}
           lock={lock}
           onChanged={reloadList}
@@ -613,7 +614,7 @@ function FarmCountsScreen() {
                       className="h-8 gap-1 text-xs font-medium"
                     >
                       <Eye className="size-3.5" aria-hidden="true" />
-                      <span>Xem dòng hàng</span>
+                      <span>Chi tiết phiếu</span>
                     </Button>
 
                     {actions.confirm && (
