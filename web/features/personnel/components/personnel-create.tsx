@@ -112,7 +112,11 @@ export function PersonnelCreate({
         onCreated(result.data);
       } else setPending(true);
     } catch (cause) {
-      if (alive.current) setError(personnelError(cause));
+      if (alive.current) {
+        const failure = personnelError(cause);
+        setError(failure);
+        if (!submission && failure.editable) setSubmission(null);
+      }
     } finally {
       if (alive.current) setBusy(false);
     }
@@ -171,23 +175,49 @@ export function PersonnelCreate({
                 <span>Họ và tên</span>
                 <Input
                   value={fullName}
+                  aria-invalid={!!error?.fieldErrors.fullName}
+                  aria-describedby={
+                    error?.fieldErrors.fullName
+                      ? "personnel-name-error"
+                      : undefined
+                  }
                   required
                   maxLength={255}
                   autoComplete="name"
                   onChange={(event) => setFullName(event.target.value)}
                 />
+                {error?.fieldErrors.fullName && (
+                  <p
+                    id="personnel-name-error"
+                    className="text-xs text-destructive"
+                  >
+                    {error.fieldErrors.fullName}
+                  </p>
+                )}
               </label>
             )}
             <label className="block space-y-1 text-sm font-medium">
               <span>Email đăng nhập</span>
               <Input
                 type="email"
+                aria-invalid={!!error?.fieldErrors.email}
+                aria-describedby={
+                  error?.fieldErrors.email ? "personnel-email-error" : undefined
+                }
                 value={email}
                 required
                 maxLength={255}
                 autoComplete="off"
                 onChange={(event) => setEmail(event.target.value)}
               />
+              {error?.fieldErrors.email && (
+                <p
+                  id="personnel-email-error"
+                  className="text-xs text-destructive"
+                >
+                  {error.fieldErrors.email}
+                </p>
+              )}
             </label>
             {mode === "existing" && (
               <p className="text-sm text-muted-foreground">
@@ -195,7 +225,11 @@ export function PersonnelCreate({
                 được giữ nguyên.
               </p>
             )}
-            <WorkProfileFields value={profile} onChange={setProfile} />
+            <WorkProfileFields
+              value={profile}
+              onChange={setProfile}
+              errors={error?.fieldErrors}
+            />
             <RoleFields
               value={roles}
               onChange={setRoles}
@@ -218,12 +252,25 @@ export function PersonnelCreate({
                   minLength={8}
                   maxLength={1024}
                   autoComplete="new-password"
-                  disabled={
-                    busy ||
-                    (!!submission && error?.code !== "INVALID_CREDENTIALS")
-                  }
+                  aria-invalid={!!error?.fieldErrors.initialPassword}
+                  aria-describedby="personnel-password-hint personnel-password-error"
+                  disabled={busy || !!submission}
                   onChange={(event) => setPassword(event.target.value)}
                 />
+                <p
+                  id="personnel-password-hint"
+                  className="text-xs font-normal text-muted-foreground"
+                >
+                  Từ 8 đến 1024 ký tự. Cấu hình hiện tại không bắt buộc chữ hoa,
+                  số hay ký tự đặc biệt. Nhân viên phải đổi mật khẩu ở lần đăng
+                  nhập đầu.
+                </p>
+                <p
+                  id="personnel-password-error"
+                  className="text-xs text-destructive"
+                >
+                  {error?.fieldErrors.initialPassword}
+                </p>
               </label>
               <Button
                 type="button"
@@ -254,7 +301,8 @@ export function PersonnelCreate({
             <p className="break-all text-xs text-muted-foreground">
               Mã yêu cầu: {submission.requestId}. Khi thử lại, hệ thống tiếp tục
               yêu cầu này; mật khẩu đã tạo sẽ không bị thay thế. Giữ mã này nếu
-              cần hỗ trợ.
+              cần hỗ trợ. Thông tin tạm khóa vì chưa xác nhận kết quả tạo tài
+              khoản, nhằm tránh tạo trùng. Bấm kiểm tra lại để tiếp tục.
             </p>
           )}
           {pending && (
@@ -274,7 +322,7 @@ export function PersonnelCreate({
               )}
             </div>
           )}
-          {error?.code === "ACCOUNT_ALREADY_EXISTS" && (
+          {error?.code === "ACCOUNT_ALREADY_EXISTS" && !submission && (
             <Button
               type="button"
               variant="outline"

@@ -71,7 +71,6 @@ function FarmMaterialsPage() {
     onStatusChange,
     onKindChange,
     onTrackingModeChange,
-    onCategoryChange,
     onResetFilters,
     onPageChange,
     onViewDetail,
@@ -241,14 +240,10 @@ function FarmMaterialsPage() {
           {/* Filter Toolbar */}
           <MaterialFilterToolbar
             filters={filters}
-            categories={categories}
-            referencesLoading={referencesLoading}
-            referencesError={referencesError}
             onSearchChange={onSearchChange}
             onStatusChange={onStatusChange}
             onKindChange={onKindChange}
             onTrackingModeChange={onTrackingModeChange}
-            onCategoryChange={onCategoryChange}
             onResetFilters={onResetFilters}
           />
 

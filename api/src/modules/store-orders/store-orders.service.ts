@@ -25,6 +25,8 @@ import {
   assets,
   auditLogs,
   farmMembers,
+  farmMemberRoles,
+  roles,
   inventoryBalances,
   inventoryLots,
   items,
@@ -354,7 +356,10 @@ export class StoreOrdersService implements StockTransferHook {
       .orderBy(asc(storeOrderReplenishments.createdAt), asc(stockTransfers.id));
     const [shipper] = detail.order.shipperMemberId
       ? await this.databaseService.db
-          .select({ memberId: farmMembers.id, fullName: users.fullName })
+          .select({
+            memberId: farmMembers.id,
+            fullName: sql<string>`coalesce(nullif(${users.fullName}, ''), ${users.email})`,
+          })
           .from(farmMembers)
           .innerJoin(users, eq(users.id, farmMembers.userId))
           .where(eq(farmMembers.id, detail.order.shipperMemberId))
@@ -837,10 +842,97 @@ export class StoreOrdersService implements StockTransferHook {
     return issue.id;
   }
 
+  async deliveryStaff(farmId: string, clerkUserId: string) {
+    await this.staffMember(farmId, clerkUserId);
+    return this.databaseService.db
+      .select({ id: farmMembers.id, name: users.fullName, email: users.email })
+      .from(farmMembers)
+      .innerJoin(users, eq(users.id, farmMembers.userId))
+      .innerJoin(
+        farmMemberRoles,
+        eq(farmMemberRoles.farmMemberId, farmMembers.id),
+      )
+      .innerJoin(roles, eq(roles.id, farmMemberRoles.roleId))
+      .where(
+        and(
+          eq(farmMembers.farmId, farmId),
+          eq(farmMembers.status, 'ACTIVE'),
+          eq(users.status, 'ACTIVE'),
+          eq(roles.code, 'DELIVERY_STAFF'),
+          sql`NOT EXISTS (SELECT 1 FROM farm_member_roles r JOIN roles assigned_role ON assigned_role.id = r.role_id WHERE r.farm_member_id = ${farmMembers.id} AND assigned_role.code IN ('ADMIN', 'FARM_OWNER', 'STORE_MANAGER'))`,
+        ),
+      )
+      .orderBy(asc(users.fullName), asc(farmMembers.id));
+  }
+
+  async assignDelivery(
+    farmId: string,
+    clerkUserId: string,
+    id: string,
+    memberId: string | null,
+  ) {
+    const actor = await this.staffMember(farmId, clerkUserId);
+    await this.databaseService.db.transaction(async (tx) => {
+      const order = await this.lockOrder(
+        tx,
+        id,
+        eq(storeOrders.farmId, farmId),
+      );
+      if (order.status !== 'CONFIRMED' && order.status !== 'SHIPPING')
+        throw new ConflictException(
+          'Only confirmed or shipping orders can be assigned',
+        );
+      if (memberId) {
+        const [member] = await tx
+          .select({ id: farmMembers.id })
+          .from(farmMembers)
+          .innerJoin(users, eq(users.id, farmMembers.userId))
+          .innerJoin(
+            farmMemberRoles,
+            eq(farmMemberRoles.farmMemberId, farmMembers.id),
+          )
+          .innerJoin(roles, eq(roles.id, farmMemberRoles.roleId))
+          .where(
+            and(
+              eq(farmMembers.id, memberId),
+              eq(farmMembers.farmId, farmId),
+              eq(farmMembers.status, 'ACTIVE'),
+              eq(users.status, 'ACTIVE'),
+              eq(roles.code, 'DELIVERY_STAFF'),
+              sql`NOT EXISTS (SELECT 1 FROM farm_member_roles r JOIN roles assigned_role ON assigned_role.id = r.role_id WHERE r.farm_member_id = ${farmMembers.id} AND assigned_role.code IN ('ADMIN', 'FARM_OWNER', 'STORE_MANAGER'))`,
+            ),
+          )
+          .limit(1);
+        if (!member)
+          throw new BadRequestException(
+            'Delivery staff is not active in this farm',
+          );
+      }
+      if (order.shipperMemberId === memberId) return;
+      await tx
+        .update(storeOrders)
+        .set({
+          shipperMemberId: memberId,
+          ...(!memberId && order.status === 'SHIPPING'
+            ? { status: 'CONFIRMED' as const, shippedAt: null }
+            : {}),
+          updatedAt: new Date().toISOString(),
+        })
+        .where(eq(storeOrders.id, id));
+      await this.auditOrder(tx, order, actor, 'DELIVERY_ASSIGN', {
+        previousShipperMemberId: order.shipperMemberId,
+        shipperMemberId: memberId,
+      });
+    });
+    return this.staffGet(farmId, id);
+  }
+
   /** The caller takes a confirmed order out for delivery and becomes its shipper. */
   async ship(farmId: string, clerkUserId: string, id: string) {
     const caller = await this.deliveryMember(farmId, clerkUserId);
     const { memberId } = caller;
+    if (!caller.isDeliveryStaff || caller.manages)
+      throw new ForbiddenException('Delivery staff role is required');
     await this.databaseService.db.transaction(async (tx) => {
       const order = await this.lockOrder(
         tx,
@@ -849,6 +941,7 @@ export class StoreOrdersService implements StockTransferHook {
       );
       if (order.status !== 'CONFIRMED' || !order.stockIssueId)
         throw new ConflictException('Only CONFIRMED orders can be shipped');
+      this.assertShipper(order, caller);
       if (
         order.paymentMethod === 'BANK_TRANSFER' &&
         order.paymentStatus !== 'PAID'
@@ -891,6 +984,8 @@ export class StoreOrdersService implements StockTransferHook {
   async complete(farmId: string, clerkUserId: string, id: string) {
     const caller = await this.deliveryMember(farmId, clerkUserId);
     const { memberId } = caller;
+    if (!caller.isDeliveryStaff || caller.manages)
+      throw new ForbiddenException('Delivery staff role is required');
     await this.databaseService.db.transaction(async (tx) => {
       const order = await this.lockOrder(
         tx,
@@ -940,6 +1035,8 @@ export class StoreOrdersService implements StockTransferHook {
     reason: string,
   ) {
     const caller = await this.deliveryMember(farmId, clerkUserId);
+    if (!caller.isDeliveryStaff || caller.manages)
+      throw new ForbiddenException('Delivery staff role is required');
     await this.databaseService.db.transaction(async (tx) => {
       const order = await this.lockOrder(
         tx,
@@ -981,6 +1078,8 @@ export class StoreOrdersService implements StockTransferHook {
     reason: string,
   ) {
     const caller = await this.deliveryMember(farmId, clerkUserId);
+    if (!caller.isDeliveryStaff || caller.manages)
+      throw new ForbiddenException('Delivery staff role is required');
     await this.databaseService.db.transaction(async (tx) => {
       const order = await this.lockOrder(
         tx,
@@ -1201,17 +1300,21 @@ export class StoreOrdersService implements StockTransferHook {
     clerkUserId: string,
     scope: 'available' | 'mine',
   ) {
-    const { memberId } = await this.deliveryMember(farmId, clerkUserId);
+    const { memberId, manages } = await this.deliveryMember(
+      farmId,
+      clerkUserId,
+    );
     return this.deliveryRows(
       and(
         eq(storeOrders.farmId, farmId),
         scope === 'mine'
           ? and(
               eq(storeOrders.status, 'SHIPPING'),
-              eq(storeOrders.shipperMemberId, memberId),
+              manages ? undefined : eq(storeOrders.shipperMemberId, memberId),
             )
           : and(
               eq(storeOrders.status, 'CONFIRMED'),
+              manages ? undefined : eq(storeOrders.shipperMemberId, memberId),
               eq(stockIssues.status, 'CONFIRMED'),
               // An unpaid bank transfer cannot go out (AC18).
               or(
@@ -2026,16 +2129,20 @@ export class StoreOrdersService implements StockTransferHook {
       await this.warehousesService.getActiveMembership(farmId, clerkUserId);
     if (!hasAnyRole(roleCodes, STORE_DELIVERY_ROLES))
       throw new ForbiddenException('Delivery permission is required');
-    return { memberId, manages: hasAnyRole(roleCodes, STORE_MANAGE_ROLES) };
+    return {
+      memberId,
+      manages: hasAnyRole(roleCodes, STORE_MANAGE_ROLES),
+      isDeliveryStaff: roleCodes.includes('DELIVERY_STAFF'),
+    };
   }
 
   private assertShipper(
     order: Order,
     caller: { memberId: string; manages: boolean },
   ) {
-    if (!caller.manages && order.shipperMemberId !== caller.memberId)
+    if (order.shipperMemberId !== caller.memberId)
       throw new ForbiddenException(
-        'Only the shipper of this order or a store manager can do this',
+        'Only the shipper assigned to this order can do this',
       );
   }
 
@@ -2044,6 +2151,7 @@ export class StoreOrdersService implements StockTransferHook {
     order: Order,
     memberId: string,
     action:
+      | 'DELIVERY_ASSIGN'
       | 'DELIVERY_CLAIM'
       | 'DELIVERY_RETURN'
       | 'DELIVERY_COMPLETE'

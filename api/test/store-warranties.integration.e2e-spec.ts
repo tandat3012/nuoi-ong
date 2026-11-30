@@ -53,8 +53,14 @@ describe('Store warranties NV06 (migrated PostgreSQL)', () => {
     const { order } = await service.create(ids.customer, input(3));
     const confirmed = await service.confirm(ids.farm, ids.staff, order.id);
     await issues.confirm(confirmed.stockIssue.id, ids.farm, ids.admin);
-    await service.ship(ids.farm, ids.staff, order.id);
-    await service.complete(ids.farm, ids.staff, order.id);
+    await service.assignDelivery(
+      ids.farm,
+      ids.staff,
+      order.id,
+      ids.shipperMember,
+    );
+    await service.ship(ids.farm, ids.shipper, order.id);
+    await service.complete(ids.farm, ids.shipper, order.id);
     const detail = await service.staffGet(ids.farm, order.id);
     return { order, line: detail.items[0] };
   }
@@ -332,8 +338,14 @@ describe('Store warranties NV06 (migrated PostgreSQL)', () => {
       const { order } = await service.create(ids.customer, input(1));
       const confirmed = await service.confirm(ids.farm, ids.staff, order.id);
       await issues.confirm(confirmed.stockIssue.id, ids.farm, ids.admin);
-      await service.ship(ids.farm, ids.staff, order.id);
-      await service.complete(ids.farm, ids.staff, order.id);
+      await service.assignDelivery(
+        ids.farm,
+        ids.staff,
+        order.id,
+        ids.shipperMember,
+      );
+      await service.ship(ids.farm, ids.shipper, order.id);
+      await service.complete(ids.farm, ids.shipper, order.id);
       const detail = await service.staffGet(ids.farm, order.id);
       const [line] = detail.items;
       // P1-09: an ASSET line is claimed by the delivered unit.
@@ -400,8 +412,14 @@ describe('Store warranties NV06 (migrated PostgreSQL)', () => {
       const { order } = await service.create(ids.customer, input(2));
       const confirmed = await service.confirm(ids.farm, ids.staff, order.id);
       await issues.confirm(confirmed.stockIssue.id, ids.farm, ids.admin);
-      await service.ship(ids.farm, ids.staff, order.id);
-      await service.complete(ids.farm, ids.staff, order.id);
+      await service.assignDelivery(
+        ids.farm,
+        ids.staff,
+        order.id,
+        ids.shipperMember,
+      );
+      await service.ship(ids.farm, ids.shipper, order.id);
+      await service.complete(ids.farm, ids.shipper, order.id);
       const detail = await service.staffGet(ids.farm, order.id);
       const sold = detail.deliveredAssets.map((asset) => asset.id);
       expect(sold).toHaveLength(2);
@@ -409,8 +427,8 @@ describe('Store warranties NV06 (migrated PostgreSQL)', () => {
       expect(customerDetail.items[0].deliveredAssets).toHaveLength(2);
       expect(customerDetail.items[0].deliveredAssets[0]).toEqual(
         expect.objectContaining({
-          assetCode: expect.any(String),
-          serialNumber: expect.stringMatching(/^SN-/),
+          assetCode: expect.any(String) as unknown,
+          serialNumber: expect.stringMatching(/^SN-/) as unknown,
         }),
       );
       const unsold = assetIds.find((id) => !sold.includes(id))!;

@@ -28,7 +28,6 @@ export function useMaterialFilters() {
     onKindChange: (kind?: MaterialFilterParams['kind']) => changeFilter({ kind }),
     onTrackingModeChange: (trackingMode?: MaterialFilterParams['trackingMode']) =>
       changeFilter({ trackingMode }),
-    onCategoryChange: (categoryId?: string) => changeFilter({ categoryId }),
     onResetFilters: () => {
       setFilters({ ...initialFilters });
     },

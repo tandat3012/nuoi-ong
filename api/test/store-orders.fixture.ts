@@ -28,6 +28,8 @@ export async function seedOrders(db: OrderTestDb) {
     customer: randomUUID(),
     otherCustomer: randomUUID(),
     staff: randomUUID(),
+    shipper: randomUUID(),
+    shipperMember: randomUUID(),
     admin: randomUUID(),
     member: randomUUID(),
     adminMember: randomUUID(),
@@ -53,24 +55,28 @@ export async function seedOrders(db: OrderTestDb) {
     type: 'WAREHOUSE',
   });
   await db.insert(schema.users).values(
-    [ids.customer, ids.otherCustomer, ids.staff, ids.admin].map((id) => ({
-      id,
-      authProvider: 'CLERK',
-      authProviderUserId: id,
-      email: `${id}@orders.test`,
-      fullName: 'Order customer',
-    })),
+    [ids.customer, ids.otherCustomer, ids.staff, ids.admin, ids.shipper].map(
+      (id) => ({
+        id,
+        authProvider: 'CLERK',
+        authProviderUserId: id,
+        email: `${id}@orders.test`,
+        fullName: 'Order customer',
+      }),
+    ),
   );
   await db.insert(schema.farmMembers).values([
     { id: ids.member, farmId: ids.farm, userId: ids.staff },
     { id: ids.adminMember, farmId: ids.farm, userId: ids.admin },
+    { id: ids.shipperMember, farmId: ids.farm, userId: ids.shipper },
   ]);
   const roles = await db
     .insert(schema.roles)
     .values([
       { code: 'EMPLOYEE', name: 'Employee', scope: 'FARM' },
       { code: 'STORE_MANAGER', name: 'Store manager', scope: 'FARM' },
-      { code: 'ADMIN', name: 'Admin', scope: 'FARM' },
+      { code: 'ADMIN', name: 'Admin', scope: 'SYSTEM' },
+      { code: 'DELIVERY_STAFF', name: 'Delivery staff', scope: 'FARM' },
     ])
     .onConflictDoNothing()
     .returning();
@@ -88,10 +94,15 @@ export async function seedOrders(db: OrderTestDb) {
     .select()
     .from(schema.roles)
     .where(eq(schema.roles.code, 'ADMIN'));
+  const [deliveryRole] = await db
+    .select()
+    .from(schema.roles)
+    .where(eq(schema.roles.code, 'DELIVERY_STAFF'));
   await db.insert(schema.farmMemberRoles).values([
     { farmMemberId: ids.member, roleId: storeManagerRole.id },
     { farmMemberId: ids.member, roleId: employeeRole.id },
     { farmMemberId: ids.adminMember, roleId: adminRole.id },
+    { farmMemberId: ids.shipperMember, roleId: deliveryRole.id },
   ]);
   // Staff works in the sales warehouse.
   await db
@@ -293,6 +304,7 @@ export async function cleanupOrders(
       inArray(schema.farmMemberRoles.farmMemberId, [
         ids.member,
         ids.adminMember,
+        ids.shipperMember,
       ]),
     );
   await db
@@ -306,6 +318,7 @@ export async function cleanupOrders(
         ids.otherCustomer,
         ids.staff,
         ids.admin,
+        ids.shipper,
       ]),
     );
   await db

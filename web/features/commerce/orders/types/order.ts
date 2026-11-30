@@ -205,6 +205,7 @@ export interface DeliveredAsset {
 }
 
 export type DeliveryAction =
+  | "DELIVERY_ASSIGN"
   | "DELIVERY_CLAIM"
   | "DELIVERY_RETURN"
   | "DELIVERY_COMPLETE"

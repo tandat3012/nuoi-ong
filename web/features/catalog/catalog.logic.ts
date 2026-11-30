@@ -1,3 +1,4 @@
+import { validationErrorMessage } from "../../shared/api/validation-error.ts";
 import type { CatalogField, CatalogItemRow, CatalogRecord, CatalogResource } from './types/catalog';
 import { WAREHOUSE_MANAGE_ROLES, hasAnyRole } from '../auth/farm-roles.ts';
 
@@ -34,6 +35,8 @@ export function flattenCatalogItem(row: CatalogItemRow): CatalogRecord {
 }
 
 export function catalogError(failure: unknown): string {
+  const validation = validationErrorMessage(failure);
+  if (validation) return validation;
   if (!failure || typeof failure !== 'object' || !('status' in failure))
     return 'Không thể xử lý yêu cầu. Vui lòng thử lại.';
   const details = 'details' in failure ? (failure.details as { message?: string | string[] } | undefined) : undefined;

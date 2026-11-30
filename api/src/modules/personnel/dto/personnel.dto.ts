@@ -10,6 +10,7 @@ import {
   IsString,
   IsUUID,
   Length,
+  Matches,
   MaxLength,
   ValidateIf,
 } from 'class-validator';
@@ -42,7 +43,9 @@ export class WorkProfileDto {
   @IsOptional()
   @Transform(nullableText)
   @IsString()
-  @MaxLength(50)
+  @Matches(/^0[35789][0-9]{8}$/, {
+    message: 'phone phải gồm 10 chữ số, bắt đầu bằng 03, 05, 07, 08 hoặc 09.',
+  })
   phone?: string | null;
 
   @IsOptional()

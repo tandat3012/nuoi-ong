@@ -198,6 +198,11 @@ describe('Personnel HTTP, provisioning and PostgreSQL consistency', () => {
         'INSERT INTO roles (code,name,scope) VALUES ($1,$1,$2) ON CONFLICT (code) DO NOTHING',
         [code, code === 'ADMIN' ? 'SYSTEM' : 'FARM'],
       );
+    // Do not hide contamination from another suite behind ON CONFLICT.
+    const adminRole = await pool.query<{ scope: string }>(
+      "SELECT scope FROM roles WHERE code = 'ADMIN'",
+    );
+    expect(adminRole.rows).toEqual([{ scope: 'SYSTEM' }]);
     const module = await Test.createTestingModule({
       controllers: [PersonnelController, AuthController, AssetsController],
       providers: [

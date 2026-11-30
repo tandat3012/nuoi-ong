@@ -58,7 +58,7 @@ function FarmHistoryScreen({ farmId, roles }: { farmId: string; roles: readonly 
       <PageHeader title="Lịch sử thay đổi" description="Theo dõi người thao tác và dữ liệu thay đổi trong trang trại."
         actions={<Button variant="outline" onClick={() => setRevision((value) => value + 1)}>Tải lại</Button>} />
       {!hasAnyRole(roles, WAREHOUSE_MANAGE_ROLES) && (
-        <p className="text-sm text-muted-foreground">Bạn chỉ xem được lịch sử của phiếu và yêu cầu do mình tạo.</p>
+        <p className="text-sm text-muted-foreground">{roles.includes("STORE_MANAGER") ? "Bạn xem được lịch sử giao hàng của nhân viên và các thao tác của mình." : roles.includes("DELIVERY_STAFF") ? "Nhật ký giao hàng của bạn chỉ hiển thị trong ngày hiện tại theo giờ Việt Nam." : "Bạn chỉ xem được các thao tác của mình."}</p>
       )}
       <form key={historyHref(query)} onSubmit={applyFilters} onChange={() => setFilterError(null)}
         className="grid gap-4 rounded-xl border bg-card p-5 md:grid-cols-2 lg:grid-cols-3">
