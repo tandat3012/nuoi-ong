@@ -113,6 +113,16 @@ test("ids become names from references and document lines read as one line each"
     for (const value of [before, after]) assert.doesNotMatch(value, /[0-9a-f]{8}-[0-9a-f]{4}-|[{}"]/i);
 });
 
+test("stock issue recipient history shows names and handles missing members", () => {
+  const before = "0174a038-ed2c-4608-9f07-d8cff711a227";
+  const after = "11111111-2222-4333-8444-555555555555";
+  const log = { action: "UPDATE", oldData: { recipientMemberId: before }, newData: { recipientMemberId: after } };
+  const format = { references: { [before]: "Nguyễn An", [after]: "Trần Bình" }, label: (_key, value) => value };
+  assert.equal(HISTORY_FIELD_LABELS.recipientMemberId, "Người nhận");
+  assert.deepEqual(historyChanges(log, format), [{ key: "recipientMemberId", before: "Nguyễn An", after: "Trần Bình" }]);
+  assert.deepEqual(historyChanges(log, { ...format, references: {} }), [{ key: "recipientMemberId", before: "Không xác định", after: "Không xác định" }]);
+});
+
 test("CREATE with null oldData shows every initial value including null, zero and false", () => {
   const newData = { status: "DRAFT", note: null, quantity: 0, active: false, extraField: "", items: [{ quantity: 1 }] };
   const expected = [
