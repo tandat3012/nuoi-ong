@@ -183,3 +183,10 @@ export class RefundStoreOrderDto {
   @Length(1, 1000)
   refundReference!: string;
 }
+
+export class AssignDeliveryDto {
+  @ApiPropertyOptional({ format: 'uuid', nullable: true })
+  @IsOptional()
+  @IsUUID()
+  memberId!: string | null;
+}

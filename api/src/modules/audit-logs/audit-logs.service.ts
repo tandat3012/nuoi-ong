@@ -3,7 +3,20 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { and, AnyColumn, count, desc, eq, sql, SQL } from 'drizzle-orm';
+import {
+  and,
+  AnyColumn,
+  count,
+  desc,
+  eq,
+  gte,
+  inArray,
+  lt,
+  not,
+  or,
+  sql,
+  SQL,
+} from 'drizzle-orm';
 import { unionAll } from 'drizzle-orm/pg-core';
 import type { PaginationParams } from '../../common/query-params';
 import { DatabaseService } from '../../db/database.service';
@@ -53,6 +66,24 @@ export interface AuditLogFilters extends PaginationParams {
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const UUID_GLOBAL =
   /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
+
+const DELIVERY_ACTIONS = [
+  'DELIVERY_ASSIGN',
+  'DELIVERY_CLAIM',
+  'DELIVERY_COMPLETE',
+  'DELIVERY_RETURN',
+  'RETURN_TO_WAREHOUSE',
+];
+
+export function vietnamDayBounds(now: Date) {
+  const offset = 7 * 60 * 60 * 1000;
+  const start =
+    Math.floor((now.getTime() + offset) / 86400000) * 86400000 - offset;
+  return {
+    start: new Date(start).toISOString(),
+    end: new Date(start + 86400000).toISOString(),
+  };
+}
 
 const auditLogFields = {
   id: auditLogs.id,
@@ -134,24 +165,50 @@ export class AuditLogsService {
     };
   }
 
-  /** Admins and owners read farm history; other staff read only actions they performed. */
+  /** Apply the same role scope to list and detail requests. */
 
   private async scope(
     farmId: string,
     clerkUserId: string,
   ): Promise<{
     conditions: SQL[];
-    visibility: 'FARM' | 'PERFORMED_BY_ME';
+    visibility: 'FARM' | 'PERFORMED_BY_ME' | 'DELIVERY_MANAGED';
   }> {
     const { userId, roleCodes } =
       await this.warehousesService.getActiveMembership(farmId, clerkUserId);
     const conditions = [eq(auditLogs.farmId, farmId)];
     if (hasAnyRole(roleCodes, FARM_ADMIN_ROLES))
       return { conditions, visibility: 'FARM' };
-    if (!hasAnyRole(roleCodes, [...STOCK_WRITE_ROLES, 'STORE_MANAGER']))
+    const isStoreManager = roleCodes.includes('STORE_MANAGER');
+    const isDeliveryStaff = roleCodes.includes('DELIVERY_STAFF');
+    const canReadOwn = hasAnyRole(roleCodes, STOCK_WRITE_ROLES);
+    if (!canReadOwn && !isStoreManager && !isDeliveryStaff)
       throw new ForbiddenException('Audit history permission is required');
-    conditions.push(eq(auditLogs.userId, userId));
-    return { conditions, visibility: 'PERFORMED_BY_ME' };
+
+    const own = eq(auditLogs.userId, userId);
+    const delivery = and(
+      eq(auditLogs.entityType, 'STORE_ORDER'),
+      inArray(auditLogs.action, DELIVERY_ACTIONS),
+    )!;
+    if (isStoreManager) {
+      conditions.push(or(own, delivery)!);
+    } else if (isDeliveryStaff) {
+      const { start, end } = vietnamDayBounds(new Date());
+      const today = and(
+        gte(auditLogs.createdAt, start),
+        lt(auditLogs.createdAt, end),
+      );
+      conditions.push(
+        own,
+        canReadOwn ? or(not(delivery), today)! : and(delivery, today)!,
+      );
+    } else {
+      conditions.push(own);
+    }
+    return {
+      conditions,
+      visibility: isStoreManager ? 'DELIVERY_MANAGED' : 'PERFORMED_BY_ME',
+    };
   }
 
   /**

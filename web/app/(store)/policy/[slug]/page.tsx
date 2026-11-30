@@ -273,9 +273,7 @@ export default async function PolicyDetailPage({
               Cần hỗ trợ thêm về đơn hàng hoặc bảo hành thiết bị?
             </p>
             <p className="text-muted-foreground">
-              Hotline hỗ trợ kỹ thuật & đơn hàng:{" "}
-              <strong className="text-foreground">{contact.hotline}</strong> (
-              {contact.workingHours})
+              {contact.hotline ? `Hotline hỗ trợ: ${contact.hotline}${contact.workingHours ? ` (${contact.workingHours})` : ""}` : "Thông tin liên hệ hỗ trợ đang được cập nhật."}
             </p>
           </div>
           <div className="flex flex-wrap gap-2.5">

@@ -1,10 +1,11 @@
 import { useRouter } from 'expo-router';
-import { Animated, Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Animated, Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useEffect, useRef, useState } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth, useSignIn } from '@clerk/clerk-expo';
 
 import { Icon, Pill, PrimaryButton } from '@/src/shared/ui/MobileShell';
+import { BeeLoader } from '@/src/shared/ui/BeeLoader';
 import { colors, radius, shadows, spacing, typography } from '@/src/core/theme/tokens';
 import { useAuthContext } from '@/src/features/auth/context/AuthContext';
 
@@ -40,6 +41,10 @@ export default function AuthScreen() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [resetCodeSent, setResetCodeSent] = useState(false);
+  const [resetCode, setResetCode] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmNewPassword, setConfirmNewPassword] = useState('');
   const [offline, setOffline] = useState(true);
   const [busy, setBusy] = useState(false);
   const [verificationCode, setVerificationCode] = useState('');
@@ -47,6 +52,8 @@ export default function AuthScreen() {
   const [toast, setToast] = useState('');
   const statusPulse = useRef(new Animated.Value(1)).current;
   const dashboardRedirectStarted = useRef(false);
+  const passwordInputRef = useRef<TextInput>(null);
+  const resetCodeInputRef = useRef<TextInput>(null);
 
   useEffect(() => {
     const animation = Animated.loop(Animated.sequence([
@@ -58,11 +65,11 @@ export default function AuthScreen() {
   }, [statusPulse]);
 
   useEffect(() => {
-    if (sessionLoaded && isSignedIn && data && hasMembership && !dashboardRedirectStarted.current) {
+    if (sessionLoaded && isSignedIn && !authLoading && data && hasMembership && !dashboardRedirectStarted.current) {
       dashboardRedirectStarted.current = true;
       router.replace('/dashboard' as never);
     }
-  }, [data, hasMembership, isSignedIn, router, sessionLoaded]);
+  }, [authLoading, data, hasMembership, isSignedIn, router, sessionLoaded]);
 
   function showMessage(message: string) {
     setToast(message);
@@ -120,6 +127,10 @@ export default function AuthScreen() {
     await setActive({ session: attempt.createdSessionId });
     setVerification(null);
     setVerificationCode('');
+    setResetCodeSent(false);
+    setResetCode('');
+    setNewPassword('');
+    setConfirmNewPassword('');
     showMessage('Đăng nhập thành công. Đang tải membership...');
     return true;
   }
@@ -157,6 +168,75 @@ export default function AuthScreen() {
     }
   }
 
+  async function sendPasswordResetCode() {
+    if (!email.trim()) {
+      showMessage('Nhập email tài khoản để nhận mã đặt lại mật khẩu.');
+      return;
+    }
+    if (!clerkLoaded || !signIn) {
+      showMessage('Clerk chưa sẵn sàng.');
+      return;
+    }
+    setBusy(true);
+    try {
+      await signIn.create({ strategy: 'reset_password_email_code', identifier: email.trim() });
+      setResetCodeSent(true);
+      setResetCode('');
+      setNewPassword('');
+      setConfirmNewPassword('');
+      showMessage('Nếu email có tài khoản, mã đặt lại sẽ được gửi đến hộp thư đó.');
+    } catch (cause) {
+      showMessage(cause instanceof Error ? cause.message : 'Không gửi được mã đặt lại. Kiểm tra cấu hình email của Clerk.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function submitPasswordReset() {
+    if (!signIn || !resetCodeSent) return;
+    if (!resetCode.trim()) {
+      showMessage('Nhập mã xác minh trong email.');
+      return;
+    }
+    if (newPassword.length < 6) {
+      showMessage('Mật khẩu mới cần có ít nhất 6 ký tự.');
+      return;
+    }
+    if (newPassword !== confirmNewPassword) {
+      showMessage('Mật khẩu xác nhận chưa khớp.');
+      return;
+    }
+    setBusy(true);
+    try {
+      const attempt = await signIn.attemptFirstFactor({
+        strategy: 'reset_password_email_code',
+        code: resetCode.trim(),
+        password: newPassword,
+      }) as unknown as ClerkAttempt;
+      if (await finishSession(attempt)) {
+        setResetCodeSent(false);
+        setResetCode('');
+        setNewPassword('');
+        setConfirmNewPassword('');
+      } else if (attempt.status === 'needs_second_factor') {
+        await prepareVerification('second', attempt);
+      } else {
+        showMessage(`Chưa đặt lại được mật khẩu (trạng thái: ${attempt.status ?? 'không xác định'}).`);
+      }
+    } catch (cause) {
+      showMessage(cause instanceof Error ? cause.message : 'Mã xác minh hoặc mật khẩu mới không hợp lệ.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function cancelPasswordReset() {
+    setResetCodeSent(false);
+    setResetCode('');
+    setNewPassword('');
+    setConfirmNewPassword('');
+  }
+
   async function handleVerification() {
     if (!signIn || !verification || !verificationCode.trim()) {
       showMessage('Nhập mã xác thực trước khi tiếp tục.');
@@ -183,15 +263,16 @@ export default function AuthScreen() {
     }
   }
 
-  if (sessionLoaded && isSignedIn && (!data || !hasMembership)) {
-    const missingMembership = data && !hasMembership;
+  if (sessionLoaded && isSignedIn) {
+    const missingMembership = Boolean(data && !hasMembership);
+    const redirectingToDashboard = Boolean(data && hasMembership && !authLoading);
     return (
-      <View style={styles.root}>
-        <View style={[styles.sessionGate, { paddingTop: insets.top + spacing.spaceLg, paddingBottom: insets.bottom + spacing.spaceLg }]}>
-          <View style={styles.sessionGateIcon}><Icon name={authLoading ? 'sync' : 'cloud-sync'} size={30} color={colors.primary} /></View>
-          <Text style={styles.sessionGateTitle}>{missingMembership ? 'Chưa được cấp membership' : authLoading ? 'Đang khôi phục phiên' : 'Chưa tải được dữ liệu tài khoản'}</Text>
-          <Text style={styles.sessionGateText}>{missingMembership ? 'Tài khoản đã đăng nhập nhưng chưa được cấp quyền vào trang trại.' : authLoading ? 'Đang đồng bộ membership và trang trại của bạn...' : authError?.message ?? 'Kiểm tra kết nối rồi thử tải lại.'}</Text>
-          {!authLoading && !missingMembership ? <PrimaryButton label="Thử tải lại" icon="sync" onPress={reload} /> : null}
+      <View style={styles.root} collapsable={false}>
+        <View collapsable={false} style={[styles.sessionGate, { paddingTop: insets.top + spacing.spaceLg, paddingBottom: insets.bottom + spacing.spaceLg }]}>
+          {authLoading || redirectingToDashboard ? <BeeLoader label={authLoading ? 'Đang đồng bộ tài khoản và trang trại...' : 'Đang mở trang trại...'} size="sm" delayMs={0} /> : <View style={styles.sessionGateIcon}><Icon name="cloud-sync" size={30} color={colors.primary} /></View>}
+          <Text style={styles.sessionGateTitle}>{redirectingToDashboard ? 'Đang mở trang trại' : missingMembership ? 'Chưa được cấp membership' : authLoading ? 'Đang khôi phục phiên' : 'Chưa tải được dữ liệu tài khoản'}</Text>
+          <Text style={styles.sessionGateText}>{redirectingToDashboard ? 'Đang chuyển đến màn hình làm việc...' : missingMembership ? 'Tài khoản đã đăng nhập nhưng chưa được cấp quyền vào trang trại.' : authLoading ? 'Đang đồng bộ membership và trang trại của bạn...' : authError?.message ?? 'Kiểm tra kết nối rồi thử tải lại.'}</Text>
+          {!authLoading && !missingMembership && !redirectingToDashboard ? <PrimaryButton label="Thử tải lại" icon="sync" onPress={reload} /> : null}
         </View>
       </View>
     );
@@ -205,7 +286,8 @@ export default function AuthScreen() {
         <View style={styles.decorBottomRight} />
       </View>
 
-      <ScrollView contentContainerStyle={[styles.scrollContent, { paddingTop: insets.top, paddingBottom: insets.bottom + spacing.spaceLg }]} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+      <KeyboardAvoidingView style={styles.keyboardAvoiding} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+      <ScrollView contentContainerStyle={[styles.scrollContent, { paddingTop: insets.top, paddingBottom: insets.bottom + spacing.spaceLg }]} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" showsVerticalScrollIndicator={false}>
         <View style={styles.statusBar}>
           <View style={styles.statusCopy}>
             <Animated.View style={[styles.statusDot, { opacity: statusPulse }]} />
@@ -233,30 +315,40 @@ export default function AuthScreen() {
                 <Text style={styles.label}>TÀI KHOẢN / EMAIL</Text>
                 <View style={styles.inputWrap}>
                   <Icon name="person" color={colors.outline} />
-                  <TextInput value={email} onChangeText={setEmail} autoCapitalize="none" placeholder="nhanvien@apiary.vn" placeholderTextColor={colors.outline} style={styles.input} />
+                  <TextInput value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" returnKeyType="next" blurOnSubmit={false} onSubmitEditing={() => (resetCodeSent ? resetCodeInputRef : passwordInputRef).current?.focus()} placeholder="nhanvien@gmail.com" placeholderTextColor={colors.outline} style={styles.input} />
                 </View>
               </View>
 
-              <View>
+              {!resetCodeSent ? <View>
                 <View style={styles.passwordLabel}>
-                  <Text style={styles.label} numberOfLines={1}>MẬT KHẨU / MÃ PIN HIỆN TRƯỜNG</Text>
-                  <Pressable onPress={() => showMessage('Liên hệ quản trị viên để cấp lại mã PIN.')} android_ripple={{ color: colors.primaryFixed }} style={({ pressed }) => [styles.forgotButton, pressed && styles.pressed]}>
-                    <Text style={styles.forgot}>Quên mã PIN?</Text>
+                  <Text style={styles.label} numberOfLines={1}>MẬT KHẨU</Text>
+                  <Pressable onPress={sendPasswordResetCode} disabled={busy} android_ripple={{ color: colors.primaryFixed }} style={({ pressed }) => [styles.forgotButton, pressed && styles.pressed]}>
+                    <Text style={styles.forgot}>Quên Mật khẩu?</Text>
                   </Pressable>
                 </View>
                 <View style={styles.inputWrap}>
                   <Icon name="lock" color={colors.outline} />
-                  <TextInput value={password} onChangeText={setPassword} secureTextEntry={!showPassword} placeholder="Nhập mật khẩu hoặc 6 số PIN" placeholderTextColor={colors.outline} style={styles.input} />
+                  <TextInput ref={passwordInputRef} value={password} onChangeText={setPassword} secureTextEntry={!showPassword} multiline={false} numberOfLines={1} textAlignVertical="center" returnKeyType="go" onSubmitEditing={handleLogin} placeholder="Nhập mật khẩu" placeholderTextColor={colors.outline} style={styles.input} />
                   <Pressable onPress={() => setShowPassword((value) => !value)} android_ripple={{ color: colors.primaryFixed }} style={({ pressed }) => [styles.iconAction, pressed && styles.pressed]} accessibilityLabel="Ẩn hiện mật khẩu">
                     <Icon name={showPassword ? 'visibility-off' : 'visibility'} color={colors.outline} />
                   </Pressable>
                 </View>
-              </View>
+              </View> : <View style={styles.resetForm}>
+                <View>
+                  <Text style={styles.label}>MÃ XÁC MINH EMAIL</Text>
+                  <View style={styles.inputWrap}><Icon name="mark-email-read" color={colors.outline} /><TextInput ref={resetCodeInputRef} value={resetCode} onChangeText={setResetCode} autoCapitalize="none" keyboardType="number-pad" placeholder="Nhập mã đã gửi đến email" placeholderTextColor={colors.outline} style={styles.input} /></View>
+                </View>
+                <View>
+                  <Text style={styles.label}>MẬT KHẨU MỚI</Text>
+                  <View style={styles.inputWrap}><Icon name="lock-reset" color={colors.outline} /><TextInput value={newPassword} onChangeText={setNewPassword} secureTextEntry multiline={false} placeholder="Tạo mật khẩu mới" placeholderTextColor={colors.outline} style={styles.input} /></View>
+                </View>
+                <View>
+                  <Text style={styles.label}>XÁC NHẬN MẬT KHẨU MỚI</Text>
+                  <View style={styles.inputWrap}><Icon name="lock" color={colors.outline} /><TextInput value={confirmNewPassword} onChangeText={setConfirmNewPassword} secureTextEntry multiline={false} placeholder="Nhập lại mật khẩu mới" placeholderTextColor={colors.outline} style={styles.input} /></View>
+                </View>
+                <Text style={styles.resetHint}>Mật khẩu mới phải đáp ứng chính sách bảo mật của Clerk.</Text>
+              </View>}
 
-              <Pressable onPress={() => setOffline((value) => !value)} android_ripple={{ color: colors.primaryFixed }} style={({ pressed }) => [styles.offline, pressed && styles.pressed]}>
-                <Icon name={offline ? 'check-box' : 'check-box-outline-blank'} color={colors.primaryContainer} />
-                <Text style={styles.offlineText}>Duy trì đăng nhập ngoại tuyến (Offline cache)</Text>
-              </Pressable>
               {verification ? <View style={styles.verificationBox}>
                 <Text style={styles.verificationTitle}>Xác thực bổ sung</Text>
                 <Text style={styles.verificationHint}>{verification.strategy === 'email_code' ? 'Nhập mã xác thực đã gửi đến email.' : verification.strategy === 'phone_code' ? 'Nhập mã xác thực đã gửi qua SMS.' : 'Nhập mã từ ứng dụng xác thực.'}</Text>
@@ -265,20 +357,16 @@ export default function AuthScreen() {
                 <Pressable onPress={() => { setVerification(null); setVerificationCode(''); }} android_ripple={{ color: colors.primaryFixed }} style={({ pressed }) => [styles.cancelVerification, pressed && styles.pressed]}>
                   <Text style={styles.cancelVerificationText}>Quay lại đăng nhập</Text>
                 </Pressable>
+              </View> : resetCodeSent ? <View style={styles.resetActions}>
+                <PrimaryButton label={busy ? 'Đang đặt lại...' : 'Đặt lại mật khẩu'} icon={busy ? 'sync' : 'lock-reset'} onPress={submitPasswordReset} loading={busy} />
+                <Pressable onPress={cancelPasswordReset} disabled={busy} android_ripple={{ color: colors.primaryFixed }} style={({ pressed }) => [styles.cancelVerification, pressed && styles.pressed]}><Text style={styles.cancelVerificationText}>Quay lại đăng nhập</Text></Pressable>
               </View> : <PrimaryButton label={busy ? 'Đang xác thực Clerk...' : 'Đăng nhập vào Hệ thống'} icon={busy ? 'sync' : 'login'} onPress={handleLogin} loading={busy} />}
             </View>
 
             <View style={styles.divider}>
               <View style={styles.line} />
-              <Text style={styles.or}>hoặc xác thực nhanh tại hiện trường</Text>
               <View style={styles.line} />
             </View>
-
-            <View style={styles.quickRow}>
-              <Quick icon="fingerprint" title="Sinh trắc học / Vân tay" sub="Thao tác đeo găng" onPress={() => { showMessage('Đang quét sinh trắc học TouchID/FaceID...'); setTimeout(() => showMessage('Xác thực vân tay thành công! Đang đồng bộ...'), 1200); }} />
-              <Quick icon="qr-code-scanner" title="Quét thẻ QR Clerk" sub="Xác thực 1-chạm" onPress={() => showMessage('Đang khởi động camera quét mã QR thẻ Clerk...')} />
-            </View>
-
           </View>
 
           <View style={styles.outdoor}>
@@ -294,6 +382,7 @@ export default function AuthScreen() {
       </ScrollView>
 
       {toast ? <View style={[styles.toast, { bottom: insets.bottom + spacing.spaceLg }]}><Icon name="check-circle" size={17} color={colors.secondaryContainer} /><Text style={styles.toastText}>{toast}</Text></View> : null}
+      </KeyboardAvoidingView>
     </View>
   );
 }
@@ -308,6 +397,7 @@ function Quick({ icon, title, sub, onPress }: { icon: Parameters<typeof Icon>[0]
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.canvasCreamAlt },
+  keyboardAvoiding: { flex: 1 },
   backgroundDecor: { ...StyleSheet.absoluteFill, overflow: 'hidden', opacity: 0.4 },
   decorTopRight: { position: 'absolute', width: 240, height: 240, borderRadius: radius.full, backgroundColor: colors.secondaryFixed, top: -80, right: -80, opacity: 0.4 },
   decorMiddleLeft: { position: 'absolute', width: 210, height: 210, borderRadius: radius.full, backgroundColor: colors.primaryFixed, top: '45%', left: -90, opacity: 0.3 },
@@ -329,6 +419,9 @@ const styles = StyleSheet.create({
   logoOverlay: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(144, 63, 0, 0.1)', alignItems: 'center', justifyContent: 'center' },
   title: { ...typography.headlineXlMobile, color: colors.primary, textAlign: 'center', flexShrink: 1 },
   form: { gap: spacing.spaceMd },
+  resetForm: { gap: spacing.spaceSm },
+  resetActions: { gap: spacing.spaceXs },
+  resetHint: { ...typography.bodySm, color: colors.onSurfaceVariant },
   verificationBox: { gap: spacing.spaceSm, padding: spacing.spaceMd, borderRadius: radius.default, backgroundColor: colors.parchmentWarm, borderWidth: 1, borderColor: colors.borderAmberGlow },
   verificationTitle: { ...typography.labelMd, color: colors.primary, fontWeight: '700' },
   verificationHint: { ...typography.bodySm, color: colors.onSurfaceVariant, flexShrink: 1 },

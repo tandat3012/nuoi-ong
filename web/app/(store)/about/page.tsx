@@ -20,7 +20,7 @@ import { STOREFRONT_CONFIG } from '@/features/commerce/storefront/config/storefr
 export const metadata: Metadata = {
   title: 'Về Mộc Ong — Câu chuyện từ trang trại đến hệ sinh thái nuôi ong Việt',
   description:
-    'Câu chuyện Mộc Ong: chuẩn hóa vật tư, thiết bị định danh và mật ong truy xuất theo lô FEFO, đồng hành cùng người nuôi ong trên cả 3 miền.',
+    'Câu chuyện Mộc Ong: đồng hành cùng người nuôi ong với vật tư, thiết bị và mật ong được lựa chọn cẩn thận.',
 };
 
 const KEY_STATS = [
@@ -30,12 +30,12 @@ const KEY_STATS = [
     detail: 'Điều phối trực tiếp Bắc · Trung · Nam với tồn kho thời gian thực',
   },
   {
-    value: 'Chuẩn FEFO',
+    value: 'Rõ hạn dùng',
     label: 'Kiểm soát lô mật & vật tư',
-    detail: '100% lô xuất kho còn hạn sử dụng và đồng nhất chất lượng',
+    detail: 'Theo dõi hạn sử dụng và ưu tiên xuất sản phẩm có hạn gần hơn',
   },
   {
-    value: 'Định danh Serial',
+    value: 'Dễ tra cứu',
     label: 'Quản lý máy móc & thùng ong',
     detail: 'Mỗi thiết bị bàn giao đều có mã tài sản & bảo hành điện tử',
   },
@@ -54,8 +54,8 @@ const CORE_PILLARS = [
     description:
       'Từ phấn hoa, bột đậu tương, chân tầng sáp đến chế phẩm sinh học — mọi lô vật tư tiêu hao đều được kiểm định hạn dùng và điều kiện bảo quản trước khi xuất kho.',
     highlights: [
-      'Quản lý tồn kho theo Lô (LOT) và hạn sử dụng rõ ràng',
-      'Quy tắc xuất kho FEFO ưu tiên lô chuẩn hạn, không giao hàng cận/quá hạn',
+      'Theo dõi từng lô hàng và hạn sử dụng rõ ràng',
+      'Ưu tiên xuất những sản phẩm có hạn sử dụng gần hơn',
       'Đơn vị tính và quy cách đóng gói minh bạch cho từng quy mô trại',
     ],
   },
@@ -66,7 +66,7 @@ const CORE_PILLARS = [
     description:
       'Máy quay mật inox, thùng nuôi ong gỗ tự nhiên và dụng cụ khai thác được chế tác chuẩn kích thước kỹ thuật, giúp người nuôi ong thao tác nhẹ nhàng và bảo vệ cầu ong.',
     highlights: [
-      'Gắn Mã tài sản & Số Serial riêng cho từng máy móc, thiết bị xuất bán',
+      'Ghi nhận mã và số sê-ri riêng của thiết bị khi bàn giao',
       'Tự động kích hoạt bảo hành điện tử ngay khi giao hàng thành công',
       'Tra cứu lịch sử bảo hành, sửa chữa và đổi mới trực tuyến dễ dàng',
     ],
@@ -89,9 +89,9 @@ const QUALITY_WORKFLOW = [
   {
     step: '01',
     icon: PackageCheck,
-    title: 'Kiểm định & Nhập kho theo chuẩn ERP/WMS',
+    title: 'Kiểm tra và nhập kho',
     description:
-      'Vật tư được phân loại theo Lô (LOT) kèm ngày hết hạn; thiết bị được cấp Mã tài sản (ASSET) và tem QR/Serial định danh từng cá thể ngay tại kho trại.',
+      'Vật tư được theo dõi theo lô và hạn sử dụng; thiết bị được ghi nhận bằng mã riêng để thuận tiện tra cứu.',
   },
   {
     step: '02',
@@ -103,9 +103,9 @@ const QUALITY_WORKFLOW = [
   {
     step: '03',
     icon: QrCode,
-    title: 'Đóng gói chuẩn xác & Bàn giao mã Serial',
+    title: 'Đóng gói và bàn giao',
     description:
-      'Phiếu xuất kho ghi nhận chính xác lô hàng hoặc mã Serial thiết bị bàn giao cho khách. Bạn có thể xem và in phiếu bàn giao ngay trên trang Chi tiết đơn hàng.',
+      'Thông tin lô hàng hoặc mã thiết bị được ghi nhận khi bàn giao. Bạn có thể xem và in phiếu bàn giao trong phần chi tiết đơn hàng.',
   },
   {
     step: '04',
@@ -164,8 +164,8 @@ export default function AboutPage() {
         <div className="lg:col-span-6">
           <div className="relative aspect-[15/10] overflow-hidden rounded-2xl border border-border/80 shadow-sm">
             <Image
-              src="/assets/bee-farm-hero.jpg"
-              alt="Người nuôi ong kiểm tra cầu ong tại trang trại Mộc Ong trong ánh bình minh"
+              src="/assets/about-beekeeping.png"
+              alt="Những thùng ong trong vườn hoa buổi sớm"
               fill
               priority
               sizes="(max-width: 1024px) 100vw, 560px"
@@ -223,7 +223,7 @@ export default function AboutPage() {
 
           <div className="lg:col-span-7 space-y-4 text-sm sm:text-base leading-relaxed text-foreground/85">
             <p>
-              Chính vì thấu hiểu nỗi vất vả đó từ thực tế trang trại, <strong>Mộc Ong</strong> không chỉ dừng lại ở một cửa hàng bán lẻ thông thường. Chúng tôi kết hợp kinh nghiệm nuôi ong truyền thống với hệ thống quản trị kho vận hiện đại (ERP &amp; WMS) để kiểm soát chặt chẽ từng sản phẩm trước khi giao đến nhà nông.
+              <strong>Mộc Ong</strong> mong muốn đồng hành cùng người nuôi ong bằng cách lựa chọn sản phẩm cẩn thận, theo dõi nguồn hàng và hỗ trợ khi cần.
             </p>
             <p>
               Từ khâu chọn gỗ đóng thùng, kiểm tra mối hàn lồng quay inox cho đến việc theo dõi hạn sử dụng của từng lô phấn hoa và thuốc thú y — tất cả đều được số hóa minh bạch. Khi đặt hàng tại Mộc Ong, bạn biết rõ sản phẩm được xuất từ khu vực kho nào, thuộc lô sản xuất nào hoặc mang mã định danh tài sản nào.
@@ -294,7 +294,7 @@ export default function AboutPage() {
             Minh bạch từ kho trại đến tận tay khách hàng
           </h2>
           <p className="text-sm sm:text-base text-muted-foreground">
-            Mỗi đơn hàng tại Mộc Ong đều đi qua quy trình đối soát 4 bước giữa Cửa hàng trực tuyến và Hệ thống Quản lý Kho (WMS).
+            Từ lúc chọn hàng đến khi nhận sản phẩm, thông tin đơn hàng được theo dõi qua bốn bước.
           </p>
         </div>
 
@@ -341,10 +341,10 @@ export default function AboutPage() {
                 <Truck className="size-4 text-primary" aria-hidden="true" />
                 Giao hàng 3 miền Bắc · Trung · Nam
               </span>
-              <span className="inline-flex items-center gap-1.5">
+              {contact.hotline && <span className="inline-flex items-center gap-1.5">
                 <ShieldCheck className="size-4 text-primary" aria-hidden="true" />
                 Hotline kỹ thuật: <strong>{contact.hotline}</strong>
-              </span>
+              </span>}
             </div>
           </div>
 

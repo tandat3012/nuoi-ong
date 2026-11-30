@@ -43,7 +43,7 @@ export function throwClerkError(error: unknown, editable = false): never {
     : [];
   if (failure?.status === 429)
     throw new HttpException(
-      { code: 'RATE_LIMITED', message: 'Too many attempts. Try again later.' },
+      { code: 'RATE_LIMITED', message: 'Bạn đã thử quá nhiều lần. Vui lòng thử lại sau.' },
       429,
     );
   if (
@@ -60,7 +60,7 @@ export function throwClerkError(error: unknown, editable = false): never {
       editable,
       field: 'email',
       message:
-        'An account already uses this email. Add the existing account instead.',
+        'Email này đã có tài khoản. Hãy sử dụng tài khoản hiện có.',
     });
   if (failure?.status === 400 || failure?.status === 422) {
     const reason = codes.find((code) => credentialReasons.has(code));
@@ -82,11 +82,11 @@ export function throwClerkError(error: unknown, editable = false): never {
       field,
       editable,
       message:
-        'Check the email and password. The password must meet the sign-in security requirements.',
+        'Hãy kiểm tra email và mật khẩu. Mật khẩu cần đáp ứng yêu cầu bảo mật khi đăng nhập.',
     });
   }
   throw new ServiceUnavailableException({
     code: 'IDENTITY_UNAVAILABLE',
-    message: 'The identity service is unavailable. Retry the same request.',
+    message: 'Dịch vụ xác thực hiện chưa khả dụng. Vui lòng thử lại cùng yêu cầu này.',
   });
 }

@@ -3,7 +3,6 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as SecureStore from 'expo-secure-store';
 import {
   ActivityIndicator,
-  Alert,
   FlatList,
   Image,
   Modal,
@@ -14,6 +13,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { AppAlert as Alert } from '@/src/shared/ui/AppAlert';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { colors, radius, spacing, typography } from '@/src/core/theme/tokens';
@@ -22,6 +22,7 @@ import {
   balanceMatchesTrackingMode,
   filterPositiveBalancesForScope,
   getAssetById,
+  getItemById,
   listAssetsPage,
   listBalancesPage,
   listWarehouses,
@@ -34,6 +35,8 @@ import {
   type MultiSelectFetchParams,
   type MultiSelectLine,
 } from '@/src/features/inventory/presentation/ItemMultiSelectModal';
+import InventoryQrScannerModal from '@/src/features/inventory/presentation/InventoryQrScannerModal';
+import type { InventoryQrScan } from '@/src/features/inventory/inventory-qr';
 import { navigateToReceiptList } from '@/src/features/inventory/receipt-list.logic';
 import NotificationBell from '@/src/features/notifications/presentation/NotificationBell';
 import { apiRequest, clearApiCache, isAbortError, MobileApiError } from '@/src/shared/api/client';
@@ -42,6 +45,7 @@ import { formatQuantity } from '@/src/shared/format-quantity';
 import { validateQuantityInput } from '@/src/shared/quantity-input';
 import { AppShell, Card, Icon, PageHeader, Pill, PrimaryButton, SectionTitle } from '@/src/shared/ui/MobileShell';
 import { OperationResultDialog } from '@/src/shared/ui/OperationResultDialog';
+import { UnsavedDraftDialog } from '@/src/shared/ui/UnsavedDraftDialog';
 
 export type InventoryActionMode = 'maintenance' | 'transfer';
 
@@ -51,6 +55,7 @@ type TransferOption = {
   label: string;
   code: string;
   name: string;
+  unit: string;
   trackingMode: 'QUANTITY' | 'LOT';
   quantity: number;
   lotId?: string;
@@ -114,6 +119,7 @@ function mapBalanceToTransferOption(row: InventoryBalance): TransferOption | nul
       quantity,
       name: row.itemName,
       code: row.itemCode,
+      unit: row.item?.unit?.symbol ?? row.item?.unit?.name ?? 'đơn vị',
       imageUrl: row.itemImageUrl ?? row.item?.imageUrl,
       label: `${row.itemName} • ${row.itemCode} • ${lotTag} • Tồn ${formatQuantity(quantity)}`,
     };
@@ -125,6 +131,7 @@ function mapBalanceToTransferOption(row: InventoryBalance): TransferOption | nul
     quantity,
     name: row.itemName,
     code: row.itemCode,
+    unit: row.item?.unit?.symbol ?? row.item?.unit?.name ?? 'đơn vị',
     imageUrl: row.itemImageUrl ?? row.item?.imageUrl,
     label: `${row.itemName} • ${row.itemCode} • Tồn ${formatQuantity(quantity)}`,
   };
@@ -184,12 +191,16 @@ export default function InventoryActionScreen({ mode, editId }: { mode: Inventor
   const [selectedAssetOptions, setSelectedAssetOptions] = useState<AssetOption[]>([]);
   const [selectedTransferLines, setSelectedTransferLines] = useState<MultiSelectLine[]>([]);
   const [transferItemsOpen, setTransferItemsOpen] = useState(false);
+  const [qrScannerOpen, setQrScannerOpen] = useState(false);
+  const [qrProcessing, setQrProcessing] = useState(false);
   const [selectedTransferOption, setSelectedTransferOption] = useState<TransferOption | null>(null);
   const [transferLoading, setTransferLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [savingDraft, setSavingDraft] = useState(false);
   const [transferDraftSaved, setTransferDraftSaved] = useState(false);
   const [maintenanceDraftSaved, setMaintenanceDraftSaved] = useState(false);
+  const [exitPromptOpen, setExitPromptOpen] = useState(false);
+  const [exitSaveError, setExitSaveError] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const submittingRef = useRef(false);
   const transferDraftIdRef = useRef<string | null>(null);
@@ -213,6 +224,96 @@ export default function InventoryActionScreen({ mode, editId }: { mode: Inventor
     maintenanceType: 'Sửa chữa đột xuất',
     note: '',
   });
+
+  const addScannedTransferLine = useCallback((line: MultiSelectLine) => {
+    setSelectedTransferLines((current) => {
+      const index = current.findIndex((selected) => selected.id === line.id);
+      if (index < 0) return [...current, line];
+      const next = [...current];
+      const existing = next[index];
+      const currentQuantity = Number(existing.quantity) || 0;
+      const available = line.availableQuantity ?? existing.availableQuantity;
+      const quantity = available === undefined ? currentQuantity + 1 : Math.min(available, currentQuantity + 1);
+      next[index] = { ...existing, quantity: String(quantity), availableQuantity: available };
+      return next;
+    });
+    setForm((current) => ({ ...current, tracking: line.trackingMode === 'LOT' ? 'THEO LÔ' : 'SỐ LƯỢNG' }));
+  }, []);
+
+  const handleTransferQrScan = useCallback(async (scan: InventoryQrScan) => {
+    if (mode !== 'transfer' || isEditMode) return;
+    if (scan.kind === 'empty' || scan.kind === 'expo') {
+      Alert.alert(scan.kind === 'empty' ? 'Thiếu mã QR' : 'Sai loại mã QR', scan.kind === 'empty'
+        ? 'Hãy quét QR vật tư hoặc lô hàng.'
+        : 'Đây là mã kết nối Expo, không phải mã kho.');
+      return;
+    }
+    if (!currentFarmId || !form.sourceWarehouse) {
+      Alert.alert('Chưa chọn kho nguồn', 'Hãy chọn kho nguồn trước khi quét vật tư điều chuyển.');
+      return;
+    }
+    setQrProcessing(true);
+    try {
+      const token = await getAccessToken();
+      if (!token) throw new MobileApiError('Phiên đăng nhập đã hết hạn.', 401);
+      const addBalance = async (row: InventoryBalance) => {
+        const [scoped] = filterPositiveBalancesForScope([row], currentFarmId, form.sourceWarehouse);
+        if (!scoped || !balanceMatchesTrackingMode(scoped.balance, scoped.trackingMode)) {
+          throw new Error('Mã QR không thuộc số dư khả dụng của kho nguồn đang chọn.');
+        }
+        const option = mapBalanceToTransferOption(scoped);
+        if (!option) throw new Error('Tài sản định danh cần chuyển qua chức năng yêu cầu chuyển tài sản riêng.');
+        addScannedTransferLine({
+          id: option.trackingMode === 'LOT' ? `LOT:${option.lotId}` : `QTY:${option.itemId}`,
+          itemId: option.itemId, name: option.name, code: option.code, unit: option.unit,
+          trackingMode: option.trackingMode, lotId: option.lotId, lotCode: option.lotCode,
+          imageUrl: option.imageUrl, availableQuantity: option.quantity, quantity: '1',
+        });
+      };
+
+      if (scan.kind === 'item') {
+        const item = await getItemById(token, currentFarmId, scan.value);
+        if (item.farmId !== currentFarmId || item.status !== 'ACTIVE') throw new Error('Vật tư không thuộc trang trại hiện tại hoặc đã ngừng hoạt động.');
+        if (item.trackingMode === 'ASSET') throw new Error('Tài sản định danh cần chuyển qua chức năng yêu cầu chuyển tài sản riêng.');
+        const response = await listBalancesPage(token, currentFarmId, {
+          warehouseId: form.sourceWarehouse, itemIds: [item.id], trackingMode: item.trackingMode,
+          positiveOnly: true, page: 1, pageSize: 100, skipCache: true,
+        });
+        const rows = filterPositiveBalancesForScope(response.data, currentFarmId, form.sourceWarehouse)
+          .filter((row) => row.trackingMode === item.trackingMode && balanceMatchesTrackingMode(row.balance, row.trackingMode));
+        if (rows.length !== 1) {
+          Alert.alert(rows.length ? 'Chọn đúng số dư/lô' : 'Không có tồn khả dụng', rows.length
+            ? 'Vật tư có nhiều số dư hoặc lô. Hãy quét QR của tồn kho/lô cụ thể để xác định chính xác.'
+            : 'Vật tư này không có tồn khả dụng tại kho nguồn đang chọn.');
+          return;
+        }
+        await addBalance(rows[0]);
+      } else {
+        try {
+          const response = await apiRequest<{ data: { balance: InventoryBalance['balance']; itemCode: string; itemName: string; itemType: string; trackingMode: string; itemImageUrl?: string | null; lotCode?: string | null; lot?: InventoryBalance['lot']; item?: InventoryBalance['item'] } }>(
+            `/inventory/${encodeURIComponent(scan.value)}/qr`, { token, params: { farmId: currentFarmId } },
+          );
+          const payload = response.data;
+          await addBalance({
+            balance: payload.balance, itemCode: payload.itemCode, itemName: payload.itemName,
+            itemType: payload.itemType, trackingMode: payload.trackingMode,
+            itemImageUrl: payload.itemImageUrl, lotCode: payload.lotCode, lot: payload.lot, item: payload.item,
+          });
+        } catch (balanceError) {
+          if (scan.kind === 'inventory') throw balanceError;
+          const asset = await apiRequest<{ data: { asset: { assetCode: string }; itemName: string } }>(
+            `/assets/by-code/${encodeURIComponent(scan.value)}`, { token, params: { farmId: currentFarmId } },
+          );
+          throw new Error(`${asset.data.itemName} (${asset.data.asset.assetCode}) là tài sản định danh; dùng yêu cầu chuyển tài sản riêng.`);
+        }
+      }
+      setQrScannerOpen(false);
+    } catch (cause) {
+      Alert.alert('Không thể thêm từ QR', cause instanceof Error ? cause.message : 'Không thể tra cứu mã QR.');
+    } finally {
+      setQrProcessing(false);
+    }
+  }, [addScannedTransferLine, currentFarmId, form.sourceWarehouse, getAccessToken, isEditMode, mode]);
 
   useEffect(() => {
     if (mode !== 'maintenance' || !currentFarmId || !currentMemberId || params.assetId) return;
@@ -332,34 +433,18 @@ export default function InventoryActionScreen({ mode, editId }: { mode: Inventor
 
     event.preventDefault();
     pendingExitAction.current = event.data.action;
-    Alert.alert(
-      mode === 'transfer' ? 'Lưu phiếu điều chuyển?' : 'Lưu nháp báo bảo trì?',
-      mode === 'transfer'
-        ? 'Bạn đã chọn vật phẩm. Có thể lưu phiếu nháp để tiếp tục theo dõi, thoát và bỏ thay đổi, hoặc ở lại chỉnh sửa.'
-        : 'Thông tin chưa gửi sẽ được lưu nháp trên thiết bị này. Bạn có thể lưu rồi thoát, bỏ thay đổi hoặc ở lại chỉnh sửa.',
-      [
-        {
-          text: 'Ở lại',
-          style: 'cancel',
-          onPress: () => { pendingExitAction.current = null; },
-        },
-        {
-          text: 'Thoát không lưu',
-          style: 'destructive',
-          onPress: () => leaveWithoutSaving(),
-        },
-        {
-          text: 'Lưu nháp & thoát',
-          onPress: () => {
-            if (mode === 'transfer') void saveTransferDraftRef.current(true);
-            else void saveMaintenanceDraftRef.current(true);
-          },
-        },
-      ],
-    );
+    setExitSaveError(null);
+    setExitPromptOpen(true);
   }), [mode, navigation]);
 
+  function stayOnScreen() {
+    pendingExitAction.current = null;
+    setExitSaveError(null);
+    setExitPromptOpen(false);
+  }
+
   function leaveWithoutSaving() {
+    setExitPromptOpen(false);
     allowExit.current = true;
     const action = pendingExitAction.current;
     pendingExitAction.current = null;
@@ -368,6 +453,7 @@ export default function InventoryActionScreen({ mode, editId }: { mode: Inventor
   }
 
   function leaveAfterSaving() {
+    setExitPromptOpen(false);
     allowExit.current = true;
     const action = pendingExitAction.current;
     pendingExitAction.current = null;
@@ -804,8 +890,9 @@ export default function InventoryActionScreen({ mode, editId }: { mode: Inventor
   async function saveMaintenanceDraft(leaveAfterSave = false) {
     if (mode !== 'maintenance' || submittingRef.current) return;
     if (!currentFarmId || !currentMemberId) {
-      Alert.alert('Chưa sẵn sàng', 'Chưa xác định được tài khoản và trang trại hiện tại.');
-      pendingExitAction.current = null;
+      const message = 'Chưa xác định được tài khoản và trang trại hiện tại.';
+      if (leaveAfterSave) setExitSaveError(message);
+      else Alert.alert('Chưa sẵn sàng', message);
       return;
     }
 
@@ -814,17 +901,12 @@ export default function InventoryActionScreen({ mode, editId }: { mode: Inventor
     setSavingDraft(true);
     try {
       await persistMaintenanceDraft();
-      const confirmation = leaveAfterSave
-        ? [{ text: 'Đóng', onPress: () => leaveAfterSaving() }]
-        : [{ text: 'Đóng' }];
-      Alert.alert(
-        'Đã lưu nháp',
-        'Bản nháp được lưu trên thiết bị này. Yêu cầu chưa được tạo và chưa gửi cho quản lý.',
-        confirmation,
-      );
+      if (leaveAfterSave) leaveAfterSaving();
+      else Alert.alert('Đã lưu nháp', 'Bản nháp được lưu trên thiết bị này. Yêu cầu chưa được tạo và chưa gửi cho quản lý.');
     } catch (cause: unknown) {
-      pendingExitAction.current = null;
-      Alert.alert('Không thể lưu nháp', cause instanceof Error ? cause.message : 'Vui lòng thử lại.');
+      const message = cause instanceof Error ? cause.message : 'Vui lòng thử lại.';
+      if (leaveAfterSave) setExitSaveError(message);
+      else Alert.alert('Không thể lưu nháp', message);
     } finally {
       submittingRef.current = false;
       setSubmitting(false);
@@ -837,8 +919,9 @@ export default function InventoryActionScreen({ mode, editId }: { mode: Inventor
   async function saveTransferDraft(leaveAfterSave = false) {
     if (mode !== 'transfer' || submittingRef.current) return;
     if (!currentFarmId) {
-      Alert.alert('Chưa chọn trang trại', 'Vui lòng chọn trang trại trước khi lưu nháp.');
-      pendingExitAction.current = null;
+      const message = 'Vui lòng chọn trang trại trước khi lưu nháp.';
+      if (leaveAfterSave) setExitSaveError(message);
+      else Alert.alert('Chưa chọn trang trại', message);
       return;
     }
 
@@ -849,17 +932,12 @@ export default function InventoryActionScreen({ mode, editId }: { mode: Inventor
       const token = await getAccessToken();
       if (!token) throw new MobileApiError('Phiên đăng nhập đã hết hạn.', 401);
       await persistTransferDraft(token);
-      const confirmation = leaveAfterSave
-        ? [{ text: 'Đóng', onPress: () => leaveAfterSaving() }]
-        : [{ text: 'Đóng' }];
-      Alert.alert(
-        'Đã lưu nháp',
-        'Phiếu điều chuyển đã được lưu. Phiếu chưa gửi duyệt và chưa làm thay đổi tồn kho.',
-        confirmation,
-      );
+      if (leaveAfterSave) leaveAfterSaving();
+      else Alert.alert('Đã lưu nháp', 'Phiếu điều chuyển đã được lưu. Phiếu chưa gửi duyệt và chưa làm thay đổi tồn kho.');
     } catch (cause: unknown) {
-      pendingExitAction.current = null;
-      Alert.alert('Không thể lưu nháp', cause instanceof Error ? cause.message : 'Vui lòng thử lại.');
+      const message = cause instanceof Error ? cause.message : 'Vui lòng thử lại.';
+      if (leaveAfterSave) setExitSaveError(message);
+      else Alert.alert('Không thể lưu nháp', message);
     } finally {
       submittingRef.current = false;
       setSubmitting(false);
@@ -1083,13 +1161,27 @@ export default function InventoryActionScreen({ mode, editId }: { mode: Inventor
               }
               onPress={() => openPicker('destinationWarehouse')}
             />
-            <PickerField
-              label={`Mặt hàng / lô (${selectedTransferLines.length} đã chọn)`}
-              value={selectedTransferLines.length
-                ? selectedTransferLines.map((line) => `${line.name} × ${line.quantity}`).join('  ·  ')
-                : 'Chọn một hoặc nhiều mặt hàng có tồn'}
-              onPress={() => setTransferItemsOpen(true)}
-            />
+            <View style={styles.transferItemPickerRow}>
+              <View style={styles.transferItemPicker}>
+                <PickerField
+                  label={`Mặt hàng / lô (${selectedTransferLines.length} đã chọn)`}
+                  value={selectedTransferLines.length
+                    ? selectedTransferLines.map((line) => `${line.name} × ${line.quantity}`).join('  ·  ')
+                    : 'Chọn một hoặc nhiều mặt hàng có tồn'}
+                  onPress={() => setTransferItemsOpen(true)}
+                />
+              </View>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Quét QR vật tư điều chuyển"
+                disabled={isEditMode}
+                onPress={() => setQrScannerOpen(true)}
+                android_ripple={{ color: colors.primaryFixed }}
+                style={({ pressed }) => [styles.qrScanButton, isEditMode && styles.disabledAction, pressed && styles.pressed]}
+              >
+                <Icon name="qr-code-scanner" size={24} color={colors.primary} />
+              </Pressable>
+            </View>
             <Field
               label="Lý do điều chuyển"
               value={form.note}
@@ -1360,6 +1452,20 @@ export default function InventoryActionScreen({ mode, editId }: { mode: Inventor
           </View>
         </Modal>
       </AppShell>
+      <UnsavedDraftDialog
+        visible={exitPromptOpen}
+        description={mode === 'transfer'
+          ? 'Phiếu chưa gửi duyệt. Bạn có thể lưu nháp trên máy chủ để tiếp tục sau, thoát và bỏ thay đổi hiện tại, hoặc ở lại chỉnh sửa.'
+          : 'Yêu cầu chưa gửi quản lý. Bản nháp sẽ được lưu trên thiết bị này để tiếp tục sau; bạn cũng có thể thoát và bỏ thay đổi hiện tại.'}
+        error={exitSaveError}
+        saving={savingDraft}
+        onStay={stayOnScreen}
+        onDiscard={leaveWithoutSaving}
+        onSave={() => {
+          if (mode === 'transfer') void saveTransferDraftRef.current(true);
+          else void saveMaintenanceDraftRef.current(true);
+        }}
+      />
       <OperationResultDialog
         visible={Boolean(successResult)}
         title={successResult?.title ?? ''}
@@ -1434,6 +1540,13 @@ export default function InventoryActionScreen({ mode, editId }: { mode: Inventor
           }}
         />
       ) : null}
+      {mode === 'transfer' ? <InventoryQrScannerModal
+        visible={qrScannerOpen}
+        title="Quét QR vật tư điều chuyển"
+        processing={qrProcessing}
+        onClose={() => setQrScannerOpen(false)}
+        onScan={handleTransferQrScan}
+      /> : null}
     </>
   );
 }
@@ -1510,6 +1623,9 @@ const styles = StyleSheet.create({
   fieldError: { ...typography.bodySm, color: colors.error },
   multiline: { minHeight: 86, paddingTop: spacing.spaceMd, textAlignVertical: 'top' },
   twoColumns: { flexDirection: 'row', gap: spacing.spaceSm },
+  transferItemPickerRow: { flexDirection: 'row', alignItems: 'flex-end', gap: spacing.spaceSm },
+  transferItemPicker: { flex: 1, minWidth: 0 },
+  qrScanButton: { width: 48, height: 48, marginBottom: 1, borderRadius: radius.default, borderWidth: 1, borderColor: colors.outlineVariant, backgroundColor: colors.surfaceContainerLow, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   column: { flex: 1, minWidth: 0 },
   pickerField: { minHeight: 46, paddingHorizontal: spacing.spaceMd, paddingVertical: spacing.spaceSm, borderRadius: radius.default, backgroundColor: colors.surfaceContainerLow, borderWidth: 1, borderColor: colors.outlineVariant, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.spaceSm },
   pickerValue: { flex: 1, minWidth: 0, ...typography.bodyMd, color: colors.onSurface, flexShrink: 1 },

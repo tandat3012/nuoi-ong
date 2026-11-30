@@ -2,7 +2,6 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { ArrowRight, Clock, Mail, MapPin, Phone, ShieldCheck } from 'lucide-react';
 import { STOREFRONT_CONFIG } from '@/features/commerce/storefront/config/storefront-config';
-import { ContactPreviewForm } from '@/features/commerce/storefront/components/contact-preview-form';
 
 export const metadata: Metadata = {
   title: 'Liên hệ & tư vấn nuôi ong',
@@ -22,24 +21,27 @@ export default function ContactPage() {
         <section className="flex flex-col justify-between space-y-6 rounded-2xl border border-border bg-card p-6 shadow-2xs">
           <div className="space-y-5">
             <h2 className="font-serif text-2xl font-bold">Kết nối với nhà ong</h2>
-            <p className="flex items-start gap-3">
+            {contact.hotline && <p className="flex items-start gap-3">
               <Phone className="mt-1 size-5 shrink-0 text-primary" aria-hidden="true" />
               <span>
                 Hotline tư vấn & bảo hành: <strong className="text-foreground">{contact.hotline}</strong>
               </span>
-            </p>
-            <p className="flex items-start gap-3">
+            </p>}
+            {contact.email && <p className="flex items-start gap-3">
               <Mail className="mt-1 size-5 shrink-0 text-primary" aria-hidden="true" />
               <span>{contact.email}</span>
-            </p>
-            <p className="flex items-start gap-3">
+            </p>}
+            {contact.address && <p className="flex items-start gap-3">
               <MapPin className="mt-1 size-5 shrink-0 text-primary" aria-hidden="true" />
               <span>{contact.address}</span>
-            </p>
-            <p className="flex items-start gap-3">
+            </p>}
+            {contact.workingHours && <p className="flex items-start gap-3">
               <Clock className="mt-1 size-5 shrink-0 text-primary" aria-hidden="true" />
               <span>{contact.workingHours}</span>
-            </p>
+            </p>}
+            {!contact.hotline && !contact.email && !contact.address && (
+              <p className="text-muted-foreground">Thông tin liên hệ đang được cập nhật.</p>
+            )}
           </div>
 
           <div className="rounded-xl border border-border/80 bg-muted/30 p-4 space-y-2 text-sm">
@@ -48,7 +50,7 @@ export default function ContactPage() {
               <span>Tra cứu đơn hàng & Tiến độ bảo hành</span>
             </div>
             <p className="text-xs text-muted-foreground leading-relaxed">
-              Nếu bạn cần kiểm tra lộ trình vận chuyển hoặc thời hạn bảo hành theo mã Serial thiết bị, hãy sử dụng trang tra cứu trực tuyến.
+              Nếu bạn cần kiểm tra tình trạng đơn hàng hoặc thời hạn bảo hành theo mã thiết bị, hãy sử dụng trang tra cứu trực tuyến.
             </p>
             <Link
               href="/track-order"
@@ -59,7 +61,17 @@ export default function ContactPage() {
             </Link>
           </div>
         </section>
-        <ContactPreviewForm />
+        <section className="rounded-2xl border border-border bg-card p-6 shadow-2xs">
+          <h2 className="font-serif text-2xl font-bold">Tư vấn cùng Mộc Ong</h2>
+          <p className="mt-3 text-muted-foreground">
+            {contact.hotline || contact.email
+              ? 'Bạn có thể liên hệ với Mộc Ong qua thông tin bên cạnh, hoặc tham khảo các bài viết về chăm sóc đàn ong và lựa chọn thiết bị.'
+              : 'Kênh tiếp nhận yêu cầu tư vấn đang được cập nhật. Trong lúc chờ, bạn có thể tham khảo các bài viết về chăm sóc đàn ong và lựa chọn thiết bị.'}
+          </p>
+          <Link href="/blog" className="mt-5 inline-flex items-center gap-1.5 text-sm font-semibold text-primary hover:underline">
+            Xem kinh nghiệm nuôi ong <ArrowRight className="size-4" aria-hidden="true" />
+          </Link>
+        </section>
       </div>
     </main>
   );

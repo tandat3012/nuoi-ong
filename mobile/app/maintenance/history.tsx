@@ -1,1 +1,5 @@
-export { default } from '@/src/features/assets/presentation/MaintenanceHistoryScreen';
+import MaintenanceHistoryScreen from '@/src/features/assets/presentation/MaintenanceHistoryScreen';
+
+export default function ScanMaintenanceHistoryScreen() {
+  return <MaintenanceHistoryScreen context="scan" />;
+}

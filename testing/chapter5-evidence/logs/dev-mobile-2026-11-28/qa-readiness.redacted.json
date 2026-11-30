@@ -1,0 +1,40 @@
+{
+  "time": "2026-11-28T06:20:01.677Z",
+  "database": "nuoi_ong_qa_mobile",
+  "api": "http://127.0.0.1:5051/api/v1",
+  "actors": [
+    {
+      "role": "FARM_OWNER",
+      "name": "Nguyễn Quốc Duy",
+      "activeSessionAvailable": true,
+      "authMeStatus": 200,
+      "farmMemberships": [
+        {
+          "farm": "FARM-DEMO",
+          "roles": [
+            "FARM_OWNER"
+          ]
+        }
+      ]
+    },
+    {
+      "role": "EMPLOYEE",
+      "name": "Quốc Khánh",
+      "activeSessionAvailable": true,
+      "authMeStatus": 200,
+      "farmMemberships": [
+        {
+          "farm": "FARM-DEMO",
+          "roles": [
+            "EMPLOYEE"
+          ]
+        }
+      ]
+    },
+    {
+      "role": "WAREHOUSE_MANAGER",
+      "name": "quản lý kho",
+      "activeSessionAvailable": false
+    }
+  ]
+}

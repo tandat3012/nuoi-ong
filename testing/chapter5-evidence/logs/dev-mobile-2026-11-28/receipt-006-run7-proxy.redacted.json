@@ -1,0 +1,64 @@
+{
+  "fixtureId": "72ba3bcd-f7d1-4ea7-987c-eff4d800cca3",
+  "target": "127.0.0.1:5051",
+  "proxy": "127.0.0.1:5052",
+  "blockingPatch": false,
+  "events": [
+    {
+      "at": "2026-11-28T06:28:50.236Z",
+      "kind": "START"
+    },
+    {
+      "at": "2026-11-28T06:29:44.125Z",
+      "method": "PATCH",
+      "path": "/api/v1/stock-receipts/72ba3bcd-f7d1-4ea7-987c-eff4d800cca3",
+      "action": "INJECT_503"
+    },
+    {
+      "at": "2026-11-28T06:30:01.993Z",
+      "method": "PATCH",
+      "path": "/api/v1/stock-receipts/72ba3bcd-f7d1-4ea7-987c-eff4d800cca3",
+      "action": "INJECT_503"
+    },
+    {
+      "at": "2026-11-28T06:30:31.092Z",
+      "kind": "ALLOW_PATCH"
+    },
+    {
+      "at": "2026-11-28T06:30:33.303Z",
+      "method": "PATCH",
+      "path": "/api/v1/stock-receipts/72ba3bcd-f7d1-4ea7-987c-eff4d800cca3",
+      "action": "FORWARD"
+    },
+    {
+      "at": "2026-11-28T06:30:33.354Z",
+      "method": "PATCH",
+      "path": "/api/v1/stock-receipts/72ba3bcd-f7d1-4ea7-987c-eff4d800cca3",
+      "upstreamStatus": 200
+    },
+    {
+      "at": "2026-11-28T06:31:32.586Z",
+      "method": "PATCH",
+      "path": "/api/v1/stock-receipts/72ba3bcd-f7d1-4ea7-987c-eff4d800cca3",
+      "action": "FORWARD"
+    },
+    {
+      "at": "2026-11-28T06:31:33.893Z",
+      "method": "PATCH",
+      "path": "/api/v1/stock-receipts/72ba3bcd-f7d1-4ea7-987c-eff4d800cca3",
+      "upstreamStatus": 200
+    },
+    {
+      "at": "2026-11-28T06:31:33.944Z",
+      "method": "POST",
+      "path": "/api/v1/stock-receipts/72ba3bcd-f7d1-4ea7-987c-eff4d800cca3/submit",
+      "action": "FORWARD"
+    },
+    {
+      "at": "2026-11-28T06:31:34.038Z",
+      "method": "POST",
+      "path": "/api/v1/stock-receipts/72ba3bcd-f7d1-4ea7-987c-eff4d800cca3/submit",
+      "upstreamStatus": 201
+    }
+  ]
+}

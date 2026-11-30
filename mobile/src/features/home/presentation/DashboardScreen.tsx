@@ -1,10 +1,13 @@
 import { useRouter } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Alert, Animated, Image, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Animated, Image, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { AppAlert as Alert } from '@/src/shared/ui/AppAlert';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useEffect, useRef, useState } from 'react';
 
 import { AppShell, Card, Icon, PageHeader, Pill, SectionTitle } from '@/src/shared/ui/MobileShell';
+import { BeeLoader } from '@/src/shared/ui/BeeLoader';
+import { documentStatusLabel } from '@/src/shared/document-status';
 import { colors, dimensions, radius, spacing, typography } from '@/src/core/theme/tokens';
 import NotificationBell from '@/src/features/notifications/presentation/NotificationBell';
 import { formatApiDateTime as formatDateTime } from '@/src/shared/format-date-time';
@@ -12,7 +15,7 @@ import { useAuthContext } from '@/src/features/auth/context/AuthContext';
 import { canUseMobileOperations } from '@/src/features/auth/mobile-access';
 import { apiRequest, clearApiCache, isAbortError, MobileApiError } from '@/src/shared/api/client';
 import { documentCodeLabel, listInventorySummaryPage, listWarehouses, statusLabel, type Paginated, type StockIssue, type StockReceipt } from '@/src/features/inventory/api';
-import { actionLabel, entityLabel, getStatus, recordLabel, statusLabel as auditStatusLabel, statusTone } from '@/src/features/activity/model';
+import { actionLabel, entityLabel, getStatus, recordLabel, snapshotField, statusLabel as auditStatusLabel, statusTone } from '@/src/features/activity/model';
 import { listAuditLogs, type AuditLog } from '@/src/features/activity/api';
 import { recentDocumentRoute } from '../dashboard.logic';
 
@@ -43,6 +46,8 @@ export default function DashboardScreen() {
   const [auditActivities, setAuditActivities] = useState<Array<{ id: string; code: string; status: string; title: string; detail: string; quantity: string; createdAt: string; tone: 'amber' | 'success' | 'danger' }>>([]);
   const [auditError, setAuditError] = useState<string | null>(null);
   const [summaryError, setSummaryError] = useState<string | null>(null);
+  const [summaryLoading, setSummaryLoading] = useState(true);
+  const [auditLoading, setAuditLoading] = useState(true);
   const [reloadNonce, setReloadNonce] = useState(0);
   const syncRotation = useRef(new Animated.Value(0)).current;
 
@@ -88,9 +93,10 @@ export default function DashboardScreen() {
   }
 
   useEffect(() => {
-    if (!currentFarmId || !canOperate) { setSummary({ warehouseCount: 0, itemCount: 0, balanceCount: 0, totalQuantity: 0, pendingCount: 0, activities: [] }); setSummaryError(null); return; }
+    if (!currentFarmId || !canOperate) { setSummary({ warehouseCount: 0, itemCount: 0, balanceCount: 0, totalQuantity: 0, pendingCount: 0, activities: [] }); setSummaryError(null); setSummaryLoading(false); return; }
     let cancelled = false;
     const controller = new AbortController();
+    setSummaryLoading(true);
     void getAccessToken().then((token) => {
       if (!token) throw new MobileApiError('Phiên đăng nhập đã hết hạn.', 401);
       return Promise.all([
@@ -98,7 +104,7 @@ export default function DashboardScreen() {
         listInventorySummaryPage(token, currentFarmId, { page: 1, pageSize: 1 }, controller.signal),
         apiRequest<Paginated<StockReceipt>>('/stock-receipts', { token, params: { farmId: currentFarmId, page: 1, pageSize: 5 }, signal: controller.signal }),
         apiRequest<Paginated<StockIssue>>('/stock-issues', { token, params: { farmId: currentFarmId, page: 1, pageSize: 5 }, signal: controller.signal }),
-        apiRequest<Paginated<{ id: string; transferCode: string | null; status: string; fromWarehouseId: string; toWarehouseId: string; note?: string | null; createdAt?: string }>>('/stock-transfers', { token, params: { farmId: currentFarmId, page: 1, pageSize: 5 }, signal: controller.signal }),
+        apiRequest<Paginated<{ id: string; transferCode: string | null; status: string; resolution?: string | null; fromWarehouseId: string; toWarehouseId: string; note?: string | null; createdAt?: string }>>('/stock-transfers', { token, params: { farmId: currentFarmId, page: 1, pageSize: 5 }, signal: controller.signal }),
         listWarehouses(token, currentFarmId, true),
       ]);
     }).then(([warehouses, stockSummary, receipts, issues, transfers, allWarehouses]) => {
@@ -148,7 +154,7 @@ export default function DashboardScreen() {
             accessibilityLabel: `Mở chi tiết phiếu điều chuyển ${code}`,
             code,
             rawStatus: row.status,
-            status: row.status === 'IN_TRANSIT' ? 'ĐANG CHUYỂN' : row.status === 'CONFIRMED' ? 'ĐÃ NHẬN' : statusLabel(row.status),
+            status: documentStatusLabel(row.status, 'STOCK_TRANSFER', row.resolution),
             title: row.note || 'Điều chuyển vật tư giữa các kho',
             detail: `${warehouseLabels.get(row.fromWarehouseId) ?? row.fromWarehouseId} → ${warehouseLabels.get(row.toWarehouseId) ?? row.toWarehouseId}`,
             quantity: '',
@@ -159,15 +165,18 @@ export default function DashboardScreen() {
       ].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
       setSummary({ warehouseCount: warehouses.data.length, itemCount: stockedItemCount, balanceCount: stockedItemCount, totalQuantity, pendingCount: docs.filter((row) => row.rawStatus === 'DRAFT' || row.rawStatus === 'PENDING_APPROVAL' || row.rawStatus === 'IN_TRANSIT').length, activities: docs.slice(0, 3) });
       setSummaryError(null);
+      setSummaryLoading(false);
     }).catch((cause: unknown) => {
       if (cancelled || isAbortError(cause)) return;
       setSummaryError(cause instanceof Error ? cause.message : 'Không thể tải tổng quan.');
+      setSummaryLoading(false);
     });
     return () => { cancelled = true; controller.abort(); };
   }, [canOperate, currentFarmId, getAccessToken, reloadNonce]);
   useEffect(() => {
-    if (!currentFarmId || !canOperate) { setAuditActivities([]); setAuditError(null); return; }
+    if (!currentFarmId || !canOperate) { setAuditActivities([]); setAuditError(null); setAuditLoading(false); return; }
     let cancelled = false;
+    setAuditLoading(true);
     void getAccessToken().then((token) => {
       if (!token) throw new MobileApiError('Phiên đăng nhập đã hết hạn.', 401);
       return listAuditLogs(token, currentFarmId, 5);
@@ -175,8 +184,9 @@ export default function DashboardScreen() {
       if (cancelled) return;
       setAuditActivities(response.data.map((log) => toAuditActivity(log, response.references)));
       setAuditError(null);
+      setAuditLoading(false);
     }).catch((cause: unknown) => {
-      if (!cancelled) setAuditError(cause instanceof Error ? cause.message : 'Không thể tải lịch sử thao tác.');
+      if (!cancelled) { setAuditError(cause instanceof Error ? cause.message : 'Không thể tải lịch sử thao tác.'); setAuditLoading(false); }
     });
     return () => { cancelled = true; };
   }, [canOperate, currentFarmId, getAccessToken, reloadNonce]);
@@ -227,9 +237,9 @@ export default function DashboardScreen() {
     <View style={styles.actionGrid}><Action icon="inventory-2" title="Tra cứu tồn kho" sub={`${summary.warehouseCount} kho đang hoạt động`} onPress={() => router.push('/inventory' as never)} /><Action icon="input" title="Tạo phiếu nhập" sub={"Lập phiếu để gửi duyệt"} onPress={() => router.push('/receipts/new' as never)} /><Action icon="output" title="Tạo phiếu xuất" sub="Lập phiếu xuất kho" onPress={() => router.push('/receipts/new?type=issue' as never)} /><Action icon="checklist" title="Kiểm kê thực tế" sub="Xem hoặc tạo phiếu kiểm kê" onPress={() => router.push('/receipts?tab=COUNT' as never)} /><Action icon="build" title="Báo sự cố" sub="Xem hoặc tạo yêu cầu" onPress={() => router.push('/receipts?tab=MAINTENANCE' as never)} /><Action icon="warehouse" title="Tra cứu kho" sub={"Xem mặt hàng đang lưu kho"} onPress={() => router.push('/inventory' as never)} /></View>
     <Pressable onPress={() => router.push('/receipts?tab=MAINTENANCE' as never)} android_ripple={{ color: colors.primaryFixed }} style={({ pressed }) => [styles.maintenance, pressed && styles.pressed]}><View style={styles.maintenanceIcon}><Icon name="build" color={colors.error} /></View><View style={styles.maintenanceCopy}><Text style={styles.maintenanceTitle} numberOfLines={3}>Bảo trì thiết bị hiện trường</Text><Text style={styles.maintenanceMeta} numberOfLines={2}>Xem yêu cầu bảo trì</Text></View><Icon name="chevron-right" color={colors.outline} /></Pressable>
     <SectionTitle title="Phiếu gần đây" action={<Pressable onPress={() => router.push('/receipts' as never)}><Text style={styles.link}>Xem tất cả →</Text></Pressable>} />
-    {summary.activities.length === 0 ? <Text style={styles.emptyText}>{summaryError ?? 'Chưa có phiếu gần đây.'}</Text> : summary.activities.map((activity) => <Pressable key={activity.key} accessibilityRole="button" accessibilityLabel={activity.accessibilityLabel} disabled={!activity.route} onPress={() => { if (activity.route) router.push(activity.route as never); }} style={({ pressed }) => pressed && styles.pressed}><Activity code={activity.code} status={activity.status} title={activity.title} detail={activity.detail} quantity={activity.quantity} createdAt={activity.createdAt} tone={activity.tone} /></Pressable>)}
+    {summaryLoading ? <BeeLoader label="Đang tải phiếu gần đây..." size="sm" /> : summary.activities.length === 0 ? <Text style={styles.emptyText}>{summaryError ?? 'Chưa có phiếu gần đây.'}</Text> : summary.activities.map((activity) => <Pressable key={activity.key} accessibilityRole="button" accessibilityLabel={activity.accessibilityLabel} disabled={!activity.route} onPress={() => { if (activity.route) router.push(activity.route as never); }} style={({ pressed }) => pressed && styles.pressed}><Activity code={activity.code} status={activity.status} title={activity.title} detail={activity.detail} quantity={activity.quantity} createdAt={activity.createdAt} tone={activity.tone} /></Pressable>)}
     <SectionTitle title="Lịch sử thao tác" action={<Pressable onPress={() => router.push('/activity' as never)}><Text style={styles.link}>Xem tất cả →</Text></Pressable>} />
-    {auditActivities.length === 0 ? <Text style={styles.emptyText}>{auditError ?? 'Chưa có thao tác được ghi nhận.'}</Text> : auditActivities.map((activity) => <Pressable key={activity.id} accessibilityRole="button" accessibilityLabel="Xem chi tiết thao tác" onPress={() => router.push(`/activity/${encodeURIComponent(activity.id)}` as never)} style={({ pressed }) => pressed && styles.pressed}><Activity {...activity} /></Pressable>)}
+    {auditLoading ? <BeeLoader label="Đang tải lịch sử thao tác..." size="sm" /> : auditActivities.length === 0 ? <Text style={styles.emptyText}>{auditError ?? 'Chưa có thao tác được ghi nhận.'}</Text> : auditActivities.map((activity) => <Pressable key={activity.id} accessibilityRole="button" accessibilityLabel="Xem chi tiết thao tác" onPress={() => router.push(`/activity/${encodeURIComponent(activity.id)}` as never)} style={({ pressed }) => pressed && styles.pressed}><Activity {...activity} /></Pressable>)}
     <Card style={styles.warehouse}><Image source={{ uri: warehouseImage }} style={styles.warehouseImage} /><View style={styles.warehouseCopy}><Text style={styles.warehouseName} numberOfLines={2}>{summary.warehouseCount ? `Có ${summary.warehouseCount} kho trong trang trại` : 'Chưa có kho trong trang trại'}</Text><Text style={styles.warehouseMeta} numberOfLines={2}>{summary.balanceCount} mặt hàng có tồn kho</Text></View><View style={styles.warehouseStatus}><Pill tone={summaryError ? 'danger' : 'success'}><Text style={styles.online}>{summaryError ? 'CẦN TẢI LẠI' : 'ĐÃ CẬP NHẬT'}</Text></Pill></View></Card>
     </> : <Card><Text>Ứng dụng di động dành cho nhân viên hiện trường. Vui lòng dùng bản web để quản lý trang trại, kho và tài sản.</Text></Card>}
     <Modal visible={farmSheetOpen} transparent animationType="slide" onRequestClose={() => setFarmSheetOpen(false)}><View style={styles.sheetBackdrop}><View style={[styles.sheet, { paddingBottom: Math.max(insets.bottom, spacing.spaceXl) }]}><View style={styles.sheetHead}><Text style={styles.sheetTitle}>Chọn trại đang làm việc</Text><Pressable onPress={() => setFarmSheetOpen(false)} android_ripple={{ color: colors.primaryFixed }} style={({ pressed }) => [styles.iconOnly, pressed && styles.pressed]}><Icon name="close" color={colors.onSurfaceVariant} /></Pressable></View>{(data?.memberships ?? []).map(({ farm: candidate }) => <Pressable key={candidate.id} onPress={() => setPendingFarmId(candidate.id)} android_ripple={{ color: colors.primaryFixed }} style={({ pressed }) => [styles.farmOption, pendingFarmId === candidate.id && styles.farmOptionActive, pressed && styles.pressed]}><Icon name={pendingFarmId === candidate.id ? 'radio-button-checked' : 'radio-button-unchecked'} color={pendingFarmId === candidate.id ? colors.primary : colors.outline} /><View style={styles.farmOptionCopy}><Text style={styles.farmOptionName}>{candidate.name}</Text><Text style={styles.farmOptionCode}>{candidate.code}</Text></View></Pressable>)}<PrimaryAction label="Xác nhận chuyển trại" onPress={() => void confirmFarmSelection()} /></View></View></Modal>
@@ -264,7 +274,7 @@ function Action({ icon, title, sub, onPress }: { icon: Parameters<typeof Icon>[0
 
 function toAuditActivity(log: AuditLog, references?: Record<string, string>) {
   const rawStatus = getStatus(log.newData) ?? getStatus(log.oldData);
-  const status = auditStatusLabel(rawStatus);
+  const status = auditStatusLabel(rawStatus, log.entityType, snapshotField(log.newData, 'resolution'));
   const mappedTone = statusTone(rawStatus);
   const tone = mappedTone === 'cream' ? 'amber' as const : mappedTone;
   return {

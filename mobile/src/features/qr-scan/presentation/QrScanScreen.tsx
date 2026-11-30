@@ -1,11 +1,13 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { CameraView, useCameraPermissions, type BarcodeScanningResult } from 'expo-camera';
 import { useEffect, useRef, useState } from 'react';
-import { Alert, Animated, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Animated, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { AppAlert as Alert } from '@/src/shared/ui/AppAlert';
 
 import { AppShell, Card, Icon, PageHeader, Pill } from '@/src/shared/ui/MobileShell';
 import { colors, dimensions, radius, spacing, typography } from '@/src/core/theme/tokens';
 import { useAuthContext } from '@/src/features/auth/context/AuthContext';
+import { parseInventoryQr } from '@/src/features/inventory/inventory-qr';
 
 const scannerDots = Array.from({ length: 48 }, (_, index) => index);
 
@@ -38,31 +40,30 @@ export default function QrScanScreen() {
 
   function openAsset(valueOverride?: string) {
     const rawValue = (valueOverride ?? token).trim();
-    if (isExpoQr(rawValue)) {
+    const scan = parseInventoryQr(rawValue);
+    if (scan.kind === 'expo') {
       Alert.alert(
         'Sai loại mã QR',
         'Đây là mã QR của Expo Go. Hãy mở tab Quét QR trong ứng dụng rồi quét mã tồn kho hoặc tài sản.',
       );
       return;
     }
-    const value = extractQrToken(rawValue);
     if (!currentFarmId) {
       Alert.alert('Chưa chọn trang trại', 'Vui lòng chọn trang trại trước khi quét QR.');
       return;
     }
-    if (value.startsWith('inventory:')) {
-      router.push(`/scan/inventory/${encodeURIComponent(value.slice('inventory:'.length))}` as never);
-    } else if (value.startsWith('item:')) {
-      router.push(`/scan/item/${encodeURIComponent(value.slice('item:'.length))}${warehouseId ? `?warehouseId=${encodeURIComponent(warehouseId)}` : ''}` as never);
-    } else if (value) {
-      router.push(`/scan/${encodeURIComponent(value)}` as never);
-    }
-    else Alert.alert('Thiếu mã QR', 'Hãy quét hoặc nhập qrToken trước khi tra cứu.');
+    if (scan.kind === 'inventory') {
+      router.push(`/scan/inventory/${encodeURIComponent(scan.value)}` as never);
+    } else if (scan.kind === 'item') {
+      router.push(`/scan/item/${encodeURIComponent(scan.value)}${warehouseId ? `?warehouseId=${encodeURIComponent(warehouseId)}` : ''}` as never);
+    } else if (scan.kind === 'token') {
+      router.push(`/scan/${encodeURIComponent(scan.value)}` as never);
+    } else Alert.alert('Thiếu mã QR', 'Hãy quét hoặc nhập qrToken trước khi tra cứu.');
   }
 
   function handleBarcodeScanned(result: BarcodeScanningResult) {
     const rawValue = result.data.trim();
-    if (isExpoQr(rawValue)) {
+    if (parseInventoryQr(rawValue).kind === 'expo') {
       setBarcodeScanned(false);
       Alert.alert(
         'Sai loại mã QR',
@@ -70,11 +71,11 @@ export default function QrScanScreen() {
       );
       return;
     }
-    const scannedToken = extractQrToken(rawValue);
-    if (!scannedToken || barcodeScanned) return;
+    const scanned = parseInventoryQr(rawValue);
+    if (scanned.kind === 'empty' || barcodeScanned) return;
     setBarcodeScanned(true);
-    setToken(scannedToken);
-    openAsset(scannedToken);
+    setToken(rawValue);
+    openAsset(rawValue);
   }
 
   function resetScanner() {
@@ -116,27 +117,6 @@ export default function QrScanScreen() {
       <Text style={styles.footer} numberOfLines={2}>Mã được tra cứu trong trang trại đang chọn{`\n`}Kiểm tra thông tin trước khi thao tác</Text>
     </> : <Card style={styles.phaseTwo}><View style={styles.phaseTwoHead}><View style={styles.phaseTwoCopy}><Text style={styles.phaseTwoEyebrow}>BƯỚC TIẾP THEO</Text><Text style={styles.phaseTwoTitle} numberOfLines={2}>Mã đã sẵn sàng để tra cứu</Text></View><Pill tone="cream"><Text style={styles.assetLabel}>CHỜ TRA CỨU</Text></Pill></View><View style={styles.assetPreview}><View style={styles.assetPreviewIcon}><Icon name="qr-code-2" size={42} color={colors.primary} /></View><View style={styles.assetPreviewCopy}><Text style={styles.assetName} numberOfLines={2}>Xem thông tin của mã này</Text><Text style={styles.assetCode} numberOfLines={3}>{token || 'Chưa có qrToken'}</Text></View></View><View style={styles.phaseTwoActions}><Pressable onPress={startNewScan} android_ripple={{ color: colors.primaryFixed }} style={({ pressed }) => [styles.secondaryAction, pressed && styles.pressed]}><Icon name="arrow-back" color={colors.deepAmber} /><Text style={styles.secondaryText}>Quét lại</Text></Pressable><Pressable onPress={() => openAsset()} android_ripple={{ color: colors.primary }} style={({ pressed }) => [styles.lookup, pressed && styles.pressed]}><Icon name="open-in-new" color={colors.onPrimary} /><Text style={styles.lookupText}>Xem kết quả</Text></Pressable></View></Card>}
   </AppShell>;
-}
-
-function extractQrToken(value: string) {
-  const trimmed = value.trim();
-  const inventoryRouteMatch = trimmed.match(/\/scan\/inventory\/([^/?#]+)/i);
-  if (inventoryRouteMatch?.[1]) return `inventory:${decodeURIComponent(inventoryRouteMatch[1])}`;
-  const itemRouteMatch = trimmed.match(/\/scan\/item\/([^/?#]+)/i);
-  if (itemRouteMatch?.[1]) return `item:${decodeURIComponent(itemRouteMatch[1])}`;
-  const routeMatch = trimmed.match(/\/scan\/([^/?#]+)/i);
-  if (routeMatch?.[1]) {
-    try {
-      return decodeURIComponent(routeMatch[1]);
-    } catch {
-      return routeMatch[1];
-    }
-  }
-  return trimmed;
-}
-
-function isExpoQr(value: string) {
-  return /^exp:\/\//i.test(value.trim());
 }
 
 const styles = StyleSheet.create({

@@ -5,6 +5,7 @@ import { useEffect, useRef } from 'react';
 import { Animated } from 'react-native';
 import type { ComponentProps, ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import type { StyleProp, ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { colors, dimensions, gradients, radius, shadows, spacing, typography } from '@/src/core/theme/tokens';
@@ -69,12 +70,12 @@ export function HoneycombDecor({ tone = 'amber', muted = false, size = 38 }: { t
   </View>;
 }
 
-export function Pill({ children, tone = 'cream' }: { children: ReactNode; tone?: 'cream' | 'amber' | 'success' | 'neutral' | 'danger' }) {
+export function Pill({ children, tone = 'cream', style }: { children: ReactNode; tone?: 'cream' | 'amber' | 'success' | 'neutral' | 'danger'; style?: StyleProp<ViewStyle> }) {
   const toneStyle = tone === 'amber' ? styles.pillAmber : tone === 'success' ? styles.pillSuccess : tone === 'danger' ? styles.pillDanger : tone === 'neutral' ? styles.pillNeutral : styles.pillCream;
-  return <View style={[styles.pill, toneStyle]}>{children}</View>;
+  return <View style={[styles.pill, toneStyle, style]}>{children}</View>;
 }
 
-export function PageHeader({ title, subtitle, onBack, action }: { title: string; subtitle?: string; onBack?: () => void; action?: ReactNode }) {
+export function PageHeader({ title, subtitle, onBack, action, titleNumberOfLines = 2 }: { title: string; subtitle?: string; onBack?: () => void; action?: ReactNode; titleNumberOfLines?: number }) {
   const livePulse = useRef(new Animated.Value(1)).current;
   useEffect(() => {
     if (!subtitle?.startsWith('● ')) return;
@@ -91,7 +92,7 @@ export function PageHeader({ title, subtitle, onBack, action }: { title: string;
       {onBack ? <Pressable onPress={onBack} android_ripple={{ color: colors.primaryFixed }} style={({ pressed }) => [styles.circleButton, pressed && styles.pressed]} accessibilityLabel="Quay lại"><Icon name="arrow-back" color={colors.primary} /></Pressable> : null}
       <View style={styles.brandMark}><Icon name="hive" size={21} color={colors.primary} filled /></View>
       <View style={styles.headerCopy}>
-        <Text numberOfLines={2} style={styles.headerTitle}>{title}</Text>
+        <Text numberOfLines={titleNumberOfLines} ellipsizeMode="tail" style={styles.headerTitle}>{title}</Text>
         {subtitle ? subtitle.startsWith('● ') ? <View style={styles.headerSubtitleRow}><Animated.View style={[styles.headerLiveDot, { opacity: livePulse }]} /><Text numberOfLines={2} style={styles.headerSubtitle}>{liveSubtitle}</Text></View> : <Text numberOfLines={2} style={styles.headerSubtitle}>{subtitle}</Text> : null}
       </View>
       {action ?? <View style={styles.headerSpacer} />}
@@ -115,17 +116,20 @@ export function Card({ children, style }: { children: ReactNode; style?: object 
 export function PrimaryButton({ label, icon = 'check', onPress, compact = false, loading = false }: { label: string; icon?: IconName; onPress?: () => void; compact?: boolean; loading?: boolean }) {
   const rotation = useRef(new Animated.Value(0)).current;
   useEffect(() => {
+    rotation.stopAnimation();
+    rotation.setValue(0);
     if (!loading) {
-      rotation.stopAnimation();
-      rotation.setValue(0);
       return;
     }
     const animation = Animated.loop(Animated.timing(rotation, { toValue: 1, duration: 900, useNativeDriver: true }));
     animation.start();
-    return () => animation.stop();
+    return () => {
+      animation.stop();
+      rotation.stopAnimation(() => rotation.setValue(0));
+    };
   }, [loading, rotation]);
   const iconTransform = { transform: [{ rotate: rotation.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] }) }] };
-  return <Pressable onPress={onPress} android_ripple={{ color: colors.primary }} style={({ pressed }) => [styles.primaryButton, compact && styles.primaryButtonCompact, pressed && styles.pressed]}><LinearGradient colors={gradients.honeyCta} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.primaryGradient}><Animated.View style={loading ? iconTransform : undefined}><Icon name={icon} color={colors.onPrimary} filled /></Animated.View><Text numberOfLines={2} style={styles.primaryButtonText}>{label}</Text></LinearGradient></Pressable>;
+  return <Pressable onPress={onPress} android_ripple={{ color: colors.primary }} style={({ pressed }) => [styles.primaryButton, compact && styles.primaryButtonCompact, pressed && styles.pressed]}><LinearGradient colors={gradients.honeyCta} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.primaryGradient}><Animated.View collapsable={false} style={loading ? iconTransform : undefined}><Icon name={icon} color={colors.onPrimary} filled /></Animated.View><Text numberOfLines={2} style={styles.primaryButtonText}>{label}</Text></LinearGradient></Pressable>;
 }
 
 export function AppShell({ active, children, scroll = true, showScrollIndicator = false, scanWarehouseId }: { active: NavKey; children: ReactNode; scroll?: boolean; showScrollIndicator?: boolean; scanWarehouseId?: string }) {

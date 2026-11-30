@@ -1,0 +1,78 @@
+{
+  "at": "2026-11-28T06:35:09.926Z",
+  "assertions": "PASS",
+  "qa": {
+    "database": "nuoi_ong_qa_mobile",
+    "receipts": [
+      {
+        "id": "72ba3bcd-f7d1-4ea7-987c-eff4d800cca3",
+        "status": "PENDING_APPROVAL",
+        "note": "QA-MOB006-RUN7-20261128-INITIAL",
+        "updated_at": "2026-11-28T06:31:33.958Z"
+      }
+    ],
+    "lines": [
+      {
+        "code": "SURV-001",
+        "quantity": "1.000",
+        "location_id": "a3c1dee2-4bac-4504-8320-7b965436a6a4",
+        "asset_code": "QA-MOB006-RUN7-20261128-AST-01"
+      },
+      {
+        "code": "SURV-078",
+        "quantity": "6.000",
+        "location_id": null,
+        "asset_code": null
+      }
+    ],
+    "audit": [
+      {
+        "action": "CREATE",
+        "count": 1
+      },
+      {
+        "action": "SUBMIT",
+        "count": 1
+      },
+      {
+        "action": "UPDATE",
+        "count": 2
+      }
+    ],
+    "receiptLedger": [
+      {
+        "count": 0
+      }
+    ],
+    "transfers": [
+      {
+        "id": "c2348af5-9a1f-4904-a42b-be4cee9d1eec",
+        "status": "CONFIRMED",
+        "resolution": "RETURN_TO_SOURCE"
+      }
+    ],
+    "transferLedger": [
+      {
+        "transaction_type": "TRANSFER_OUT",
+        "quantity_change": "-10.000"
+      },
+      {
+        "transaction_type": "TRANSFER_IN",
+        "quantity_change": "8.000"
+      },
+      {
+        "transaction_type": "RETURN_IN",
+        "quantity_change": "2.000"
+      }
+    ]
+  },
+  "original": {
+    "database": "nuoi_ong_local",
+    "receipts": [],
+    "lines": [],
+    "audit": [],
+    "receiptLedger": [],
+    "transfers": [],
+    "transferLedger": []
+  }
+}

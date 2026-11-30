@@ -7,6 +7,7 @@ import { colors, dimensions, radius, spacing, typography } from '@/src/core/them
 import { useAuthContext } from '@/src/features/auth/context/AuthContext';
 import { listInventorySummaryPage, listWarehouses, type InventorySummaryRow, type Warehouse } from '@/src/features/inventory/api';
 import { AppShell, Card, Icon, PageHeader, SectionTitle } from '@/src/shared/ui/MobileShell';
+import { BeeLoader } from '@/src/shared/ui/BeeLoader';
 import { clearApiCache, isAbortError, MobileApiError } from '@/src/shared/api/client';
 import NotificationBell from '@/src/features/notifications/presentation/NotificationBell';
 import { formatQuantity } from '@/src/shared/format-quantity';
@@ -286,7 +287,7 @@ export default function LowStockScreen() {
         ListHeaderComponent={listHeaderElement}
         ListEmptyComponent={
           loading ? (
-            <Text style={styles.stateText}>Đang tải tồn kho và định mức...</Text>
+            <BeeLoader label="Đang tải tồn kho và định mức..." size="sm" />
           ) : error ? (
             <Card style={styles.errorCard}>
               <Text style={styles.errorText}>{error}</Text>

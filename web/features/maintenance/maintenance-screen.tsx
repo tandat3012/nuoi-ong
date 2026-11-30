@@ -33,11 +33,13 @@ function MaintenanceList({
   roles,
   memberId,
   recordId,
+  assetId,
 }: {
   farmId: string;
   roles: readonly string[];
   memberId?: string;
   recordId?: string;
+  assetId?: string;
 }) {
   const request = useAuthenticatedRequest();
   const router = useRouter();
@@ -47,9 +49,10 @@ function MaintenanceList({
     page: number;
     status: string;
     recordId?: string;
+    assetId?: string;
     dateFrom?: string;
     dateTo?: string;
-  }>({ page: 1, status: "", recordId });
+  }>({ page: 1, status: "", recordId, assetId });
   const [result, setResult] = useState<{
     query: typeof query;
     response?: PaginatedResponse<MaintenanceRecord>;
@@ -61,6 +64,7 @@ function MaintenanceList({
       params: {
         farmId,
         recordId: query.recordId,
+        assetId: query.assetId,
         page: query.page,
         pageSize: 20,
         status: query.status || undefined,
@@ -153,8 +157,10 @@ function MaintenanceList({
             </span>
           )}
           {query.recordId && <Badge variant="info">Đang xem một hồ sơ</Badge>}
+          {query.assetId && <Badge variant="info">Đang xem lịch của tài sản</Badge>}
           {(query.status ||
             query.recordId ||
+            query.assetId ||
             query.dateFrom ||
             query.dateTo) && (
             <Button
@@ -195,17 +201,17 @@ function MaintenanceList({
                 <EmptyState
                   icon={Wrench}
                   title={
-                    query.status || query.recordId
+                    query.status || query.recordId || query.assetId
                       ? "Không tìm thấy hồ sơ phù hợp"
                       : "Chưa có lịch bảo trì"
                   }
                   description={
-                    query.status || query.recordId
+                    query.status || query.recordId || query.assetId
                       ? "Thử chọn trạng thái khác hoặc xem tất cả hồ sơ của trang trại."
                       : "Mở tài sản và chọn Lên lịch bảo trì để bắt đầu theo dõi."
                   }
                   action={
-                    query.status || query.recordId ? (
+                    query.status || query.recordId || query.assetId ? (
                       <Button
                         variant="outline"
                         onClick={() => {
@@ -268,6 +274,7 @@ function MaintenanceList({
 function MaintenanceContent() {
   const search = useSearchParams();
   const recordId = search.get("id") ?? undefined;
+  const assetId = search.get("assetId") ?? undefined;
   const notificationRevision = useNotificationRefresh();
   const { selectedFarmId, isLoading, error, data } = useAuthContext();
   if (isLoading) return <BeeLoader label="Đang tải trang trại…" />;
@@ -279,9 +286,10 @@ function MaintenanceContent() {
     return <p role="status">Vui lòng chọn trang trại để xem bảo trì.</p>;
   return (
     <MaintenanceList
-      key={`${selectedFarmId}:${recordId ?? ""}:${notificationRevision}`}
+      key={`${selectedFarmId}:${recordId ?? ""}:${assetId ?? ""}:${notificationRevision}`}
       farmId={selectedFarmId}
       recordId={recordId}
+      assetId={assetId}
       roles={
         data?.memberships.find((m) => m.farm.id === selectedFarmId)?.roles ?? []
       }

@@ -286,7 +286,11 @@ describe('Document push outbox and bounded device catch-up', () => {
       for (const code of ['ADMIN', 'FARM_OWNER', 'EMPLOYEE', 'GUEST']) {
         const inserted = await tx
           .insert(schema.roles)
-          .values({ code, name: code, scope: 'FARM' })
+          .values({
+            code,
+            name: code,
+            scope: code === 'ADMIN' ? 'SYSTEM' : 'FARM',
+          })
           .onConflictDoNothing()
           .returning({ id: schema.roles.id });
         createdRoleIds.push(...inserted.map((row) => row.id));

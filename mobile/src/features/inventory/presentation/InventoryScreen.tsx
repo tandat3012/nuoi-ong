@@ -1,10 +1,12 @@
 import { useRouter } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Alert, Animated, FlatList, Image, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Animated, FlatList, Image, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { AppAlert as Alert } from '@/src/shared/ui/AppAlert';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppShell, Card, HoneycombDecor, Icon, PageHeader, Pill, SectionTitle } from '@/src/shared/ui/MobileShell';
+import { BeeLoader } from '@/src/shared/ui/BeeLoader';
 import { colors, dimensions, radius, spacing, typography } from '@/src/core/theme/tokens';
 import { useAuthContext } from '@/src/features/auth/context/AuthContext';
 import { clearApiCache, isAbortError, MobileApiError } from '@/src/shared/api/client';
@@ -108,6 +110,7 @@ export default function InventoryScreen() {
   const [currentPage, setCurrentPage] = useState(1);
   const [warehousePickerOpen, setWarehousePickerOpen] = useState(false);
   const syncRotation = useRef(new Animated.Value(0)).current;
+  const inventoryListRef = useRef<FlatList<InventoryCard>>(null);
   const [warehouses, setWarehouses] = useState<Warehouse[]>([]);
   const [warehousesLoading, setWarehousesLoading] = useState(false);
   const [warehouseError, setWarehouseError] = useState<string | null>(null);
@@ -376,7 +379,16 @@ export default function InventoryScreen() {
       </Pressable>
       <View style={styles.search}>
         <Icon name="search" color={colors.onSurfaceVariant} />
-        <TextInput value={search} onChangeText={(value) => { setSearch(value); setCurrentPage(1); }} placeholder="Tìm kiếm vật tư, mã thiết bị, số lô..." placeholderTextColor={colors.onSurfaceVariant} style={styles.searchInput} />
+        <TextInput
+          value={search}
+          onChangeText={(value) => { setSearch(value); setCurrentPage(1); }}
+          onFocus={() => setTimeout(() => inventoryListRef.current?.scrollToOffset({ offset: 180, animated: true }), 140)}
+          placeholder="Tìm vật tư, thiết bị hoặc mã lô..."
+          placeholderTextColor={colors.onSurfaceVariant}
+          style={styles.searchInput}
+          numberOfLines={1}
+          returnKeyType="search"
+        />
         <Pressable onPress={() => router.push(`/scan${selectedWarehouse?.id ? `?warehouseId=${encodeURIComponent(selectedWarehouse.id)}` : ''}` as never)} android_ripple={{ color: colors.primaryFixed }} style={({ pressed }) => [styles.barcodeButton, pressed && styles.pressed]} accessibilityLabel="Quét mã vạch">
           <Icon name="barcode-reader" color={colors.primary} />
         </Pressable>
@@ -390,7 +402,6 @@ export default function InventoryScreen() {
       </ScrollView>
       <View style={styles.inventoryStrip}>
         <View style={styles.inventoryStripCopy}><Icon name="inventory-2" size={16} color={colors.honey} /><Text style={styles.inventoryStripText}>Hiển thị: <Text style={styles.inventoryStripStrong}>{totalFilteredItems}</Text> danh mục vật tư</Text></View>
-        <Pressable onPress={() => { setFilter('ALL'); setCurrentPage(1); }} android_ripple={{ color: colors.primaryFixed }} style={({ pressed }) => [styles.sortButton, pressed && styles.pressed]}><Icon name="filter-list" size={16} color={colors.primary} /><Text style={styles.sortText}>Sắp xếp</Text></Pressable>
       </View>
       {!warehousesLoading && selectedWarehouse && lowStockCount > 0 ? (
         <Pressable onPress={() => router.push(`/low-stock?warehouseId=${encodeURIComponent(selectedWarehouse.id)}` as never)} accessibilityRole="button" accessibilityLabel={`Xem ${lowStockCount} vật tư dưới định mức`} android_ripple={{ color: colors.errorContainer }} style={({ pressed }) => [pressed && styles.pressed]}>
@@ -482,9 +493,14 @@ export default function InventoryScreen() {
 
   return (
     <AppShell active="inventory" scroll={false} scanWarehouseId={selectedWarehouse?.id}>
+      <KeyboardAvoidingView
+        style={styles.keyboardContent}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        keyboardVerticalOffset={insets.top}
+      >
       <PageHeader
         title={currentFarmName}
-        subtitle="● Giám sát hạn dùng & chuẩn bị mùa vụ mật"
+        subtitle="● Theo dõi tồn kho & hạn dùng"
         action={(
           <View style={styles.headerActions}>
             <NotificationBell />
@@ -495,6 +511,7 @@ export default function InventoryScreen() {
         )}
       />
       <FlatList
+        ref={inventoryListRef}
         data={activeError || loading ? [] : visibleItems}
         keyExtractor={(item) => item.id}
         renderItem={renderInventoryItem}
@@ -506,6 +523,8 @@ export default function InventoryScreen() {
         }}
         showsVerticalScrollIndicator
         keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
+        automaticallyAdjustKeyboardInsets
         removeClippedSubviews={false}
         initialNumToRender={8}
         maxToRenderPerBatch={8}
@@ -513,7 +532,7 @@ export default function InventoryScreen() {
         ListHeaderComponent={listHeaderElement}
         ListEmptyComponent={
           loading ? (
-            <Text style={styles.emptyText}>Đang tải tồn kho...</Text>
+            <BeeLoader label="Đang tải tồn kho..." size="sm" />
           ) : (
             <Text style={styles.emptyText}>
               {activeError ?? (debouncedSearch || filter !== 'ALL' ? 'Không có vật tư phù hợp với bộ lọc.' : 'Farm hiện tại chưa có vật tư có tồn kho.')}
@@ -522,6 +541,7 @@ export default function InventoryScreen() {
         }
         ListFooterComponent={listFooterElement}
       />
+      </KeyboardAvoidingView>
       <Modal visible={warehousePickerOpen} transparent animationType="slide" onRequestClose={() => setWarehousePickerOpen(false)}>
         <View style={styles.pickerBackdrop}>
           <View style={styles.pickerSheet}>
@@ -553,6 +573,7 @@ export default function InventoryScreen() {
 function Summary({ value, label }: { value: string; label: string }) { return <View style={styles.summaryCell}><Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.78} style={styles.summaryValue}>{value}</Text><Text numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.82} style={styles.summaryLabel}>{label}</Text></View>; }
 
 const styles = StyleSheet.create({
+  keyboardContent: { flex: 1, minHeight: 0 },
   flatList: { flex: 1, marginHorizontal: -spacing.gutterMobile },
   listSectionGap: { gap: spacing.spaceMd },
   listFooterGap: { gap: spacing.spaceMd },
@@ -580,8 +601,8 @@ const styles = StyleSheet.create({
   online: { ...typography.labelSm, color: colors.statusSuccess },
   select: { minHeight: 46, paddingHorizontal: spacing.spaceMd, paddingVertical: spacing.spaceSm, borderRadius: radius.default, backgroundColor: colors.parchment, borderWidth: 1, borderColor: colors.outlineVariant, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.spaceSm },
   selectText: { ...typography.bodyMd, color: colors.onSurface, flex: 1, minWidth: 0, flexShrink: 1 },
-  search: { height: 48, paddingHorizontal: spacing.spaceMd, borderRadius: radius.default, backgroundColor: colors.surfaceContainerLowest, borderWidth: 1, borderColor: colors.outlineVariant, flexDirection: 'row', alignItems: 'center', gap: spacing.spaceSm, shadowColor: colors.deepAmber, shadowOpacity: 0.04, shadowRadius: 6, elevation: 1 },
-  searchInput: { flex: 1, color: colors.onSurface, ...typography.bodyMd },
+  search: { minHeight: 52, paddingHorizontal: spacing.spaceMd, paddingVertical: spacing.spaceXs, borderRadius: radius.default, backgroundColor: colors.surfaceContainerLowest, borderWidth: 1, borderColor: colors.outlineVariant, flexDirection: 'row', alignItems: 'center', gap: spacing.spaceSm, shadowColor: colors.deepAmber, shadowOpacity: 0.04, shadowRadius: 6, elevation: 1 },
+  searchInput: { flex: 1, minWidth: 0, color: colors.onSurface, includeFontPadding: false, ...typography.bodySm, lineHeight: 20 },
   barcodeButton: { width: 38, height: 38, borderRadius: radius.default, alignItems: 'center', justifyContent: 'center' },
   filters: { flexDirection: 'row', flexWrap: 'nowrap', gap: spacing.spaceSm, paddingVertical: 2 },
   filterActive: { ...typography.labelSm, color: colors.deepAmber },
@@ -664,8 +685,6 @@ const styles = StyleSheet.create({
   forecastToggle: { minHeight: 40, flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: spacing.spaceXs },
   forecastToggleText: { ...typography.labelMd, color: colors.primary },
   forecastNote: { ...typography.bodySm, color: colors.onSurfaceVariant, marginTop: spacing.spaceXs },
-  sortButton: { flexDirection: 'row', alignItems: 'center', gap: spacing.spaceXs, paddingVertical: 4 },
-  sortText: { ...typography.labelMd, color: colors.primary },
   pickerBackdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: colors.modalOverlay },
   pickerSheet: { maxHeight: '72%', backgroundColor: colors.surface, borderTopLeftRadius: radius.lg, borderTopRightRadius: radius.lg, padding: spacing.spaceLg, gap: spacing.spaceSm, shadowColor: colors.deepAmber, shadowOpacity: 0.2, shadowRadius: 20, elevation: 10 },
   pickerScroll: { flexGrow: 0 },

@@ -8,6 +8,7 @@ import { ConfirmDialog } from "@/shared/components/ui/confirm-dialog";
 import { FormDialog } from "@/shared/components/ui/form-dialog";
 import { Badge } from "@/shared/components/ui/badge";
 import { Button } from "@/shared/components/ui/button";
+import { Input } from "@/shared/components/ui/input";
 import { Card, CardContent } from "@/shared/components/ui/card";
 import { cn } from "@/shared/lib/utils";
 import { ErrorAlert } from "@/shared/components/ui/error-alert";
@@ -29,8 +30,9 @@ import {
   setStoreVariantItem,
   updateStoreProduct,
   updateStoreProductStatus,
+  updateStoreVariantPrice,
 } from "../api/store-admin.api";
-import { storeAdminError, storeStatusLabels } from "../store-admin.logic";
+import { isVndAmount, storeAdminError, storeStatusLabels } from "../store-admin.logic";
 import type {
   StoreCategory,
   StoreProduct,
@@ -68,7 +70,7 @@ export function StoreProductDetail({
   id: string;
 }) {
   const request = useAuthenticatedRequest();
-  const { canEditCatalog, canManageFarm } = useFarmMembership();
+  const { canEditCatalog, canManageFarm, canManageStore } = useFarmMembership();
   const [mapping, setMapping] = useState<StoreVariant | null>(null);
   const [unmapping, setUnmapping] = useState<StoreVariant | null>(null);
   const [product, setProduct] = useState<StoreProduct>();
@@ -77,6 +79,7 @@ export function StoreProductDetail({
   const [actionError, setActionError] = useState<string | null>(null);
   const [pendingStatus, setPendingStatus] = useState<StoreProductStatus>();
   const [editing, setEditing] = useState(false);
+  const [priceVariant, setPriceVariant] = useState<StoreVariant | null>(null);
   const [variant, setVariant] = useState<StoreVariant | "new" | null>(null);
   const [reload, setReload] = useState(0);
 
@@ -288,6 +291,11 @@ export function StoreProductDetail({
                           Gỡ
                         </Button>
                       )}
+                      {canManageStore && (
+                        <Button size="sm" variant="ghost" onClick={() => setPriceVariant(row)}>
+                          Sửa giá
+                        </Button>
+                      )}
                       {canEditCatalog && (
                         <Button
                           size="sm"
@@ -386,6 +394,30 @@ export function StoreProductDetail({
           setUnmapping(null);
         }}
       />
+      {priceVariant && (
+        <FormDialog
+          title={`Sửa giá bán "${priceVariant.name}"`}
+          description="Giá dùng chung cho tất cả các trại; đơn đã đặt giữ giá tại thời điểm đặt."
+          errorMessage={(failure) => {
+            const status = failure && typeof failure === "object" && "status" in failure ? failure.status : null;
+            if (status === 403) return "Bạn không có quyền sửa giá bán sản phẩm.";
+            if (status === 400) return "Giá bán phải là số nguyên từ 0 đến 9.007.199.254.740.991 đồng.";
+            return storeAdminError(failure);
+          }}
+          onClose={() => setPriceVariant(null)}
+          onSubmit={async (data) => {
+            const price = String(data.get("price") ?? "").trim();
+            if (!isVndAmount(price)) throw { status: 400, message: "Giá bán phải là số nguyên từ 0 đến 9.007.199.254.740.991 đồng." };
+            await updateStoreVariantPrice(request, farmId, id, priceVariant.id, price);
+            setReload((n) => n + 1);
+          }}
+        >
+          <label className="block space-y-2 text-sm font-medium">
+            Giá bán (VNĐ)
+            <Input name="price" required inputMode="numeric" defaultValue={priceVariant.price} />
+          </label>
+        </FormDialog>
+      )}
       {variant && (
         <StoreVariantForm
           farmId={farmId}

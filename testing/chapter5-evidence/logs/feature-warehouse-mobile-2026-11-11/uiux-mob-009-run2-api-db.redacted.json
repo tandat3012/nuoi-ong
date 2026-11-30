@@ -1,0 +1,189 @@
+{
+  "timestamp": "2026-11-11T14:05:33.984Z",
+  "environment": {
+    "branch": "feature/warehouse",
+    "headSha": "8f21b8ec42efa5a37ed6e01aaeb38b8b310e987d",
+    "apiBaseUrl": "http://127.0.0.1:5050/api/v1",
+    "database": "nuoi-ong-db-local (127.0.0.1:5436/nuoi_ong_local)",
+    "authMode": "Clerk Development (tokens redacted)"
+  },
+  "preBalances": [
+    {
+      "id": "3c31dd43-6994-4f83-a0fe-0b977970c7ae",
+      "warehouse_id": "1eb6a938-594a-443c-beb2-d6e981f49c5c",
+      "item_id": "af316e09-6ea9-4992-a738-fc30848a4fb2",
+      "lot_id": null,
+      "quantity_on_hand": "194.000",
+      "updated_at": "2026-08-15T08:00:00.000Z"
+    }
+  ],
+  "transferId": "1dd4a25b-003d-43b6-9c77-8c23af5010be",
+  "lineId": "0f7429e2-60f2-42d0-9986-8fd7873daf17",
+  "steps": {
+    "createStep": {
+      "timestamp": "2026-11-11T13:52:04.728Z",
+      "request": {
+        "method": "POST",
+        "url": "http://127.0.0.1:5050/api/v1/stock-transfers?farmId=59e1ddf2-b7f8-4f13-91e9-1ff50364446c",
+        "headers": {
+          "Authorization": "Bearer [REDACTED]"
+        },
+        "body": {
+          "fromWarehouseId": "1eb6a938-594a-443c-beb2-d6e981f49c5c",
+          "toWarehouseId": "3045a35e-8769-4ade-8ea8-3d33346f11f6",
+          "transferDate": "2026-11-11",
+          "note": "QA-MOB009-20261111-DISCREPANCY",
+          "items": [
+            {
+              "itemId": "af316e09-6ea9-4992-a738-fc30848a4fb2",
+              "quantity": "10.000",
+              "note": "QA-MOB009-LINE-10"
+            }
+          ]
+        }
+      },
+      "status": 201,
+      "responseBody": {
+        "data": {
+          "transfer": {
+            "id": "1dd4a25b-003d-43b6-9c77-8c23af5010be",
+            "farmId": "59e1ddf2-b7f8-4f13-91e9-1ff50364446c",
+            "fromWarehouseId": "1eb6a938-594a-443c-beb2-d6e981f49c5c",
+            "toWarehouseId": "3045a35e-8769-4ade-8ea8-3d33346f11f6",
+            "transferCode": null,
+            "transferDate": "2026-11-11",
+            "status": "DRAFT",
+            "note": "QA-MOB009-20261111-DISCREPANCY",
+            "createdByMemberId": "8f25cfb5-256a-4dd2-babd-ff4fc0d3da69",
+            "createdAt": "2026-11-11 13:52:04.699943+00",
+            "updatedAt": "2026-11-11 13:52:04.699943+00"
+          },
+          "items": [
+            {
+              "id": "0f7429e2-60f2-42d0-9986-8fd7873daf17",
+              "stockTransferId": "1dd4a25b-003d-43b6-9c77-8c23af5010be",
+              "itemId": "af316e09-6ea9-4992-a738-fc30848a4fb2",
+              "quantity": "10.000",
+              "receivedQuantity": null,
+              "discrepancyReason": null,
+              "note": "QA-MOB009-LINE-10",
+              "itemCode": "SURV-078",
+              "itemName": "Túi lưới vận chuyển nuc",
+              "trackingMode": "QUANTITY",
+              "unitSymbol": "cái"
+            }
+          ]
+        }
+      }
+    },
+    "submitStepApi": {
+      "timestamp": "2026-11-11T13:52:04.810Z",
+      "request": {
+        "method": "POST",
+        "url": "http://127.0.0.1:5050/api/v1/stock-transfers/1dd4a25b-003d-43b6-9c77-8c23af5010be/submit?farmId=59e1ddf2-b7f8-4f13-91e9-1ff50364446c",
+        "headers": {
+          "Authorization": "Bearer [REDACTED]"
+        }
+      },
+      "status": 500,
+      "responseBody": {
+        "statusCode": 500,
+        "message": "Internal server error"
+      }
+    },
+    "confirmStepApi": {
+      "timestamp": "2026-11-11T13:52:04.929Z",
+      "request": {
+        "method": "POST",
+        "url": "http://127.0.0.1:5050/api/v1/stock-transfers/1dd4a25b-003d-43b6-9c77-8c23af5010be/confirm?farmId=59e1ddf2-b7f8-4f13-91e9-1ff50364446c",
+        "headers": {
+          "Authorization": "Bearer [REDACTED]"
+        }
+      },
+      "status": 500,
+      "responseBody": {
+        "statusCode": 500,
+        "message": "Internal server error"
+      }
+    },
+    "receiveStepApi": null,
+    "submitStepMobileUi": {
+      "timestamp": "2026-11-11T14:03:58Z",
+      "deviceSerial": "8RB4C19306020053",
+      "action": "Tap 'Gửi duyệt' on /transfers/1dd4a25b-003d-43b6-9c77-8c23af5010be (CK-1dd4a25b)",
+      "apiErrorTimestamp": "21:03:58 11/11/2026 (+07:00)",
+      "alertShown": "Không thể gửi duyệt / Internal server error"
+    }
+  },
+  "postBalancesAfterMobileAttempt": [
+    {
+      "id": "3c31dd43-6994-4f83-a0fe-0b977970c7ae",
+      "warehouse_id": "1eb6a938-594a-443c-beb2-d6e981f49c5c",
+      "item_id": "af316e09-6ea9-4992-a738-fc30848a4fb2",
+      "lot_id": null,
+      "quantity_on_hand": "194.000",
+      "updated_at": "2026-08-15T08:00:00.000Z"
+    }
+  ],
+  "dbReadOnlyPostMobileAttempt": {
+    "allTransfersInFarmCount": 4,
+    "nonDraftActiveTransfersCount": 0,
+    "allTransfersSummary": [
+      {
+        "id": "1dd4a25b-003d-43b6-9c77-8c23af5010be",
+        "transfer_code": null,
+        "status": "DRAFT",
+        "note": "QA-MOB009-20261111-DISCREPANCY",
+        "created_at": "2026-11-11T13:52:04.699Z"
+      },
+      {
+        "id": "4c44229a-7c3e-4f1f-a056-4db34d85a370",
+        "transfer_code": "CK-2026-000001",
+        "status": "CONFIRMED",
+        "note": "Dư hàng",
+        "created_at": "2026-11-08T03:28:40.755Z"
+      },
+      {
+        "id": "082aa324-ec21-41d9-bac5-abdc64cc5d1b",
+        "transfer_code": "TRF-MANUAL-001",
+        "status": "CONFIRMED",
+        "note": null,
+        "created_at": "2026-09-03T01:41:00.090Z"
+      },
+      {
+        "id": "8615b2fe-14ba-4aeb-9ac5-054269ed0263",
+        "transfer_code": "TRF-DEMO-001",
+        "status": "CONFIRMED",
+        "note": "Chuyển thức ăn tới điểm nuôi.",
+        "created_at": "2026-08-15T08:00:00.000Z"
+      }
+    ],
+    "auditLogsForFixture": [
+      {
+        "id": "61ff36e1-a5e0-4818-b8ea-cebb25075f1b",
+        "action": "CREATE",
+        "entity_type": "STOCK_TRANSFER",
+        "entity_id": "1dd4a25b-003d-43b6-9c77-8c23af5010be",
+        "old_data": null,
+        "new_data": {
+          "note": "QA-MOB009-20261111-DISCREPANCY",
+          "items": [
+            {
+              "itemId": "af316e09-6ea9-4992-a738-fc30848a4fb2",
+              "quantity": "10.000"
+            }
+          ],
+          "status": "DRAFT",
+          "transferDate": "2026-11-11",
+          "toWarehouseId": "3045a35e-8769-4ade-8ea8-3d33346f11f6",
+          "fromWarehouseId": "1eb6a938-594a-443c-beb2-d6e981f49c5c",
+          "createdByMemberId": "8f25cfb5-256a-4dd2-babd-ff4fc0d3da69"
+        },
+        "created_at": "2026-11-11T13:52:04.699Z"
+      }
+    ],
+    "notificationsForFixture": [],
+    "txForFixture": [],
+    "pushOutboxActiveTokensCount": 1
+  }
+}

@@ -133,3 +133,30 @@
 - **Status:** `PASS` 
 - **Evidence:** Không đính kèm ảnh hoặc log theo yêu cầu của người dùng; thông tin thiết bị, build và fixture cụ thể chưa được cung cấp.
 - **Ghi chú:** Lượt này bổ sung lịch sử, không thay đổi hoặc xóa kết quả Run #1–#4.
+
+### Run #6 — Android USB, DB QA bản sao, 28/11/2026
+
+- **Test Case ID:** `UIUX-MOB-006`.
+- **Source:** `feature/warehouse@77a227651291fd2e9b8b06a95fac59bb236422c4`, working tree dirty; không gán SHA này cho native APK.
+- **Thiết bị / app:** HUAWEI P30 lite MAR-LX2, Android 10; `com.nuoi.ong.mobile` 1.0.0, versionCode 4, cài 11/11/2026; bundle local Metro QA 8082.
+- **Thời điểm:** 28/11/2026, 12:54–12:59 +07; final read-only checks 13:23 +07.
+- **Môi trường:** Clerk Development, API QA 5051, DB `nuoi_ong_qa_mobile` cổng 5436 được người dùng clone; không migration/reset/seed, không test ghi vào DB gốc.
+- **Fixture:** `QA-MOB006-20261128`, Receipt `09e6b66f-2957-4376-b486-7ca80ef8910c`, DRAFT, WH-FIELD; ban đầu SURV-078=5 và SURV-001=1.
+- **Expected Result:** Submit chỉ dùng dữ liệu sau PATCH/lưu thành công; nếu save thất bại thì không submit dữ liệu cũ như mới; Web thấy nội dung giống Mobile.
+- **Actual Result:** Trên UI sửa quantity=7, location LOC-FIELD-A và note EDITED; nút Lưu nháp có và lưu thành công. Rời/mở lại giữ dữ liệu; sửa tạm rồi back hiện cảnh báo, Thoát không lưu không ghi thay đổi. Submit thành công lúc 12:59:24+07; API/DB PENDING_APPROVAL, giữ quantity/location/note mới. Có một phiếu, một audit SUBMIT, ledger bằng 0. Readback bằng API và DB; chưa đối chiếu Web UI.
+- **Nhánh còn thiếu:** Save/PATCH thất bại chưa chạy vì chưa có fault-injection harness QA sẵn có. Không có bằng chứng runtime để gán PASS cho nhánh này.
+- **Status:** `BLOCKED` cho nghiệm thu đầy đủ Expected Result; luồng chính Save → reopen → Submit → readback `PASS`.
+- **Evidence:** [Báo cáo Run #6](../logs/dev-mobile-2026-11-28/UIUX-MOB-006-009-RUN6.md), [API/DB](../logs/dev-mobile-2026-11-28/receipt-006-api-db.redacted.json), [ảnh lưu nháp](../screenshots/dev-mobile-2026-11-28/006-save-settled.png), [ảnh reopen](../screenshots/dev-mobile-2026-11-28/006-reopened-quantity.png), [ảnh submit](../screenshots/dev-mobile-2026-11-28/006-submit-action.png).
+- **Retest:** Lượt mới có evidence Android thật, không ghi đè hay xác thực thay các lần chạy cũ.
+
+### Run #7 — Lỗi PATCH có kiểm soát và đối chiếu Web QA, 28/11/2026
+
+- **Test Case ID / Status:** `UIUX-MOB-006` / **PASS trên bản QA đã chạy** (kết hợp luồng sửa note/location của Run #6 và nhánh lỗi PATCH của Run #7).
+- **Source / build:** `feature/warehouse@77a227651291fd2e9b8b06a95fac59bb236422c4`, working tree dirty, JS qua Metro QA 8082; Dev Client `com.nuoi.ong.mobile` 1.0.0/versionCode 4, SHA native APK chưa xác minh.
+- **Thiết bị / thời điểm:** Huawei P30 lite MAR-LX2, Android 10; 28/11/2026 khoảng 13:28–13:32 +07.
+- **Môi trường:** Clerk Development; Mobile EMPLOYEE Quốc Khánh, Web FARM_OWNER Quốc Duy; API QA 5051, Web QA localhost:3000, DB QA bản sao `nuoi_ong_qa_mobile`. Không sửa DB gốc.
+- **Fixture và pre-state:** `QA-MOB006-RUN7-20261128`, `PN-72ba3bcd` (`72ba3bcd-f7d1-4ea7-987c-eff4d800cca3`), DRAFT; SURV-078=5, SURV-001=1 tại LOC-FIELD-A, note INITIAL, ledger=0.
+- **Expected Result gốc:** Submit chỉ dùng dữ liệu sau PATCH/lưu thành công; nếu save thất bại thì không submit dữ liệu cũ như mới; Web thấy nội dung giống Mobile.
+- **Actual Result:** Sửa SURV-078 thành 6. Proxy QA chỉ chặn PATCH của fixture, app báo lỗi khi bấm Lưu nháp và tiếp tục báo lỗi khi bấm Gửi duyệt. Hai PATCH bị chặn, **không có POST submit**; DB vẫn DRAFT, quantity 5. Sau khi bỏ chặn, Lưu nháp trả PATCH 200, mở lại Mobile vẫn 6. Bấm Gửi duyệt: PATCH 200 rồi POST submit 201. Mobile báo thành công với 6 cái/1 bộ; Web QA detail hiển thị đúng 6 cái, 1 bộ, vị trí LOC-FIELD-A, ghi chú và trạng thái Chờ duyệt. API/DB khớp, audit SUBMIT=1, ledger của receipt=0; không có fixture trong DB gốc.
+- **Evidence:** [Báo cáo khép ca](../logs/dev-mobile-2026-11-28/UIUX-MOB-006-009-CLOSURE.md), [proxy log đã che thông tin nhạy cảm](../logs/dev-mobile-2026-11-28/receipt-006-run7-proxy.redacted.json), [API/DB](../logs/dev-mobile-2026-11-28/receipt-006-run7-api-db.redacted.json), [assertions cuối](../logs/dev-mobile-2026-11-28/run7-final-checks.redacted.json), [ảnh lỗi lưu](../screenshots/dev-mobile-2026-11-28/006-run7-save-failed.png), [ảnh lỗi gửi](../screenshots/dev-mobile-2026-11-28/006-run7-submit-blocked.png), [ảnh mở lại](../screenshots/dev-mobile-2026-11-28/006-run7-reopen.png), [ảnh submit](../screenshots/dev-mobile-2026-11-28/006-run7-submit-success.png). Web UI được quan sát trực tiếp; không lưu screenshot Web.
+- **Giới hạn:** Kết quả này không chứng minh APK release hoặc `dev` ở SHA khác; không kiểm riêng race đồng thời/token refresh trong Run #7. Không ghi đè Run #1–#6.

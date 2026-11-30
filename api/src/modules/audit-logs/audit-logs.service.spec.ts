@@ -8,7 +8,9 @@ import {
 import { DatabaseService } from '../../db/database.service';
 import { WarehousesService } from '../warehouses/warehouses.service';
 import { AuditLogsController } from './audit-logs.controller';
-import { AuditLogsService } from './audit-logs.service';
+import { AuditLogsService, vietnamDayBounds } from './audit-logs.service';
+import { PgDialect } from 'drizzle-orm/pg-core';
+import { and } from 'drizzle-orm';
 
 // The per-table mock queries below resolve to rows; the real UNION ALL needs SQL builders.
 jest.mock('drizzle-orm/pg-core', () => ({
@@ -78,6 +80,66 @@ describe('AuditLogsService', () => {
       getReferenceQueryCount: () => referenceQueries,
     };
   }
+
+  it('uses the current Vietnam calendar day including midnight boundaries', () => {
+    expect(vietnamDayBounds(new Date('2026-11-29T16:59:59.999Z'))).toEqual({
+      start: '2026-11-28T17:00:00.000Z',
+      end: '2026-11-29T17:00:00.000Z',
+    });
+    expect(vietnamDayBounds(new Date('2026-11-29T17:00:00.000Z'))).toEqual({
+      start: '2026-11-29T17:00:00.000Z',
+      end: '2026-11-30T17:00:00.000Z',
+    });
+  });
+
+  it('limits delivery staff to their own delivery actions today, while managers may see delivery actions by others', async () => {
+    const dialect = new PgDialect();
+    const scopeFor = async (roles: string[]) => {
+      const { service } = createService({ row: undefined, roles });
+      const scope = await (
+        service as unknown as {
+          scope(
+            farm: string,
+            user: string,
+          ): Promise<{
+            conditions: import('drizzle-orm').SQL[];
+            visibility: string;
+          }>;
+        }
+      ).scope(farmId, 'clerk-1');
+      return { ...scope, query: dialect.sqlToQuery(and(...scope.conditions)!) };
+    };
+    const staff = await scopeFor(['DELIVERY_STAFF']);
+    expect(staff.query.params).toEqual(
+      expect.arrayContaining([
+        farmId,
+        userId,
+        'STORE_ORDER',
+        'DELIVERY_COMPLETE',
+        'DELIVERY_RETURN',
+      ]),
+    );
+    expect(staff.query.sql).toContain('"created_at" >=');
+    expect(staff.query.sql).toContain('"created_at" <');
+    const manager = await scopeFor(['STORE_MANAGER']);
+    expect(manager.visibility).toBe('DELIVERY_MANAGED');
+    expect(manager.query.params).toEqual(
+      expect.arrayContaining([
+        farmId,
+        userId,
+        'STORE_ORDER',
+        'DELIVERY_RETURN',
+      ]),
+    );
+    expect(manager.query.sql).toContain(' or ');
+    expect(manager.query.sql).not.toContain('"created_at"');
+    const dual = await scopeFor(['DELIVERY_STAFF', 'EMPLOYEE']);
+    expect(dual.query.sql).toContain('not');
+    expect(dual.query.sql).toContain('"created_at" >=');
+    const owner = await scopeFor(['FARM_OWNER']);
+    expect(owner.visibility).toBe('FARM');
+    expect(owner.query.params).toEqual([farmId]);
+  });
 
   it('returns the presented audit row from get() and adds resolved references in getDetail()', async () => {
     const row = {

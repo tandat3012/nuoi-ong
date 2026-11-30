@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import Link from "next/link";
 import { Button } from "@/shared/components/ui/button";
 import {
   Dialog,
@@ -11,7 +12,7 @@ import {
   DialogTitle,
 } from "@/shared/components/ui/dialog";
 import { ErrorAlert } from "@/shared/components/ui/error-alert";
-import { assetError } from "../asset.logic";
+import { assetError, maintenanceValidationField } from "../asset.logic";
 
 export type AssetWriteError = ReturnType<typeof assetError> | null;
 export type AssetMutationFeedback = {
@@ -39,7 +40,9 @@ export function AssetMutationDialog({
   onSaved,
   onUnavailable,
   onCloseFocus,
+  maintenanceAssetId,
 }: AssetMutationFeedback & {
+  maintenanceAssetId?: string;
   title: string;
   description: string;
   submitLabel?: string;
@@ -101,7 +104,8 @@ export function AssetMutationDialog({
           onSubmit={async (event) => {
             event.preventDefault();
             if (busy.current || disabled || error?.reloadRequired) return;
-            const data = new FormData(event.currentTarget);
+            const form = event.currentTarget;
+            const data = new FormData(form);
             busy.current = true;
             setPending(true);
             onError(null);
@@ -111,6 +115,15 @@ export function AssetMutationDialog({
             } catch (failure) {
               if (!alive.current) return;
               const mapped = assetError(failure, true);
+              const field = maintenanceAssetId && maintenanceValidationField(failure);
+              if (field) {
+                requestAnimationFrame(() => {
+                  if (!alive.current) return;
+                  const input = form.querySelector<HTMLElement>(`[data-maintenance-field="${field}"]`);
+                  input?.scrollIntoView({ block: "center" });
+                  input?.focus();
+                });
+              }
               if (
                 onUnavailable &&
                 failure &&
@@ -141,6 +154,11 @@ export function AssetMutationDialog({
                 onRetry={error.reloadRequired ? onReload : undefined}
                 retryLabel="Tải lại dữ liệu"
               />
+            )}
+            {error?.maintenanceConflict && maintenanceAssetId && (
+              <Link href={`/maintenance?assetId=${encodeURIComponent(maintenanceAssetId)}`} className="mt-3 inline-flex h-9 items-center rounded-md border px-3 text-sm font-medium hover:bg-muted">
+                Xem lịch bảo trì của tài sản
+              </Link>
             )}
           </div>
 

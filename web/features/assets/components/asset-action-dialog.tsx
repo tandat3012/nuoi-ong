@@ -61,6 +61,7 @@ export function AssetActionDialog({
   return (
     <AssetMutationDialog
       {...feedback}
+      maintenanceAssetId={action === "maintenance" ? asset.id : undefined}
       title={ASSET_ACTION_LABELS[action]}
       description={description}
       destructive={
@@ -195,7 +196,7 @@ export function AssetActionDialog({
         <>
           <label className="block space-y-2 text-sm font-medium">
             Loại bảo trì
-            <Select name="maintenanceType">
+            <Select name="maintenanceType" data-maintenance-field="maintenanceType">
               <option value="PREVENTIVE">Bảo dưỡng định kỳ</option>
               <option value="CORRECTIVE">Sửa chữa</option>
               <option value="INSPECTION">Kiểm tra</option>
@@ -203,7 +204,7 @@ export function AssetActionDialog({
           </label>
           <label className="block space-y-2 text-sm font-medium">
             Lịch dự kiến (không bắt buộc)
-            <DateInput name="scheduledAt" mode="datetime" />
+            <DateInput name="scheduledAt" mode="datetime" data-maintenance-field="scheduledAt" />
           </label>
         </>
       )}
@@ -212,6 +213,7 @@ export function AssetActionDialog({
           Mô tả{action === "incidents" ? " (bắt buộc)" : ""}
           <Textarea
             name="description"
+            data-maintenance-field="description"
             required={action === "incidents"}
             maxLength={4000}
             rows={3}

@@ -1,9 +1,7 @@
-import { CameraView, useCameraPermissions, type BarcodeScanningResult } from 'expo-camera';
 import { useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   FlatList,
   Image,
   Modal,
@@ -14,6 +12,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { AppAlert as Alert } from '@/src/shared/ui/AppAlert';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { colors, dimensions, radius, spacing, typography } from '@/src/core/theme/tokens';
@@ -44,7 +43,11 @@ import { toThumbnailUrl } from '@/src/shared/cloudinary-url';
 import { formatQuantity } from '@/src/shared/format-quantity';
 import { quantityInputNumber, validateQuantityInput } from '@/src/shared/quantity-input';
 import { AppShell, Card, Icon, Pill, PrimaryButton, SectionTitle } from '@/src/shared/ui/MobileShell';
+import { BeeLoader } from '@/src/shared/ui/BeeLoader';
 import { OperationResultDialog } from '@/src/shared/ui/OperationResultDialog';
+import { UnsavedDraftDialog } from '@/src/shared/ui/UnsavedDraftDialog';
+import type { InventoryQrScan } from '@/src/features/inventory/inventory-qr';
+import InventoryQrScannerModal from '@/src/features/inventory/presentation/InventoryQrScannerModal';
 
 type CountItem = {
   id: string;
@@ -107,6 +110,26 @@ function countLineKey(itemId: string, lotId?: string | null) {
   return `${itemId}::${lotId ?? ''}`;
 }
 
+function countDraftSnapshot(
+  warehouseId: string,
+  items: CountItem[],
+  values: Record<string, number>,
+  quantityInputs: Record<string, string>,
+  reasons: Record<string, string>,
+) {
+  return JSON.stringify({
+    warehouseId,
+    items: items.map((item) => ({
+      id: item.id,
+      itemId: item.itemId,
+      lotId: item.lotId ?? null,
+      assetId: item.assetId ?? null,
+      actualQuantity: (quantityInputs[item.id] ?? String(values[item.id] ?? 0)).trim().replace(',', '.'),
+      note: reasons[item.id] ?? '',
+    })),
+  });
+}
+
 function mapBalanceToCountItem(row: InventoryBalance): CountItem {
   const { balance, itemCode, itemName, itemImageUrl, itemType, item, lot, lotCode } = row;
   return {
@@ -122,23 +145,6 @@ function mapBalanceToCountItem(row: InventoryBalance): CountItem {
     initial: Number(balance.quantityOnHand),
     icon: 'grid-view',
   };
-}
-
-function extractQrToken(value: string) {
-  const trimmed = value.trim();
-  const inventoryRouteMatch = trimmed.match(/\/scan\/inventory\/([^/?#]+)/i);
-  if (inventoryRouteMatch?.[1]) return `inventory:${decodeURIComponent(inventoryRouteMatch[1])}`;
-  const itemRouteMatch = trimmed.match(/\/scan\/item\/([^/?#]+)/i);
-  if (itemRouteMatch?.[1]) return `item:${decodeURIComponent(itemRouteMatch[1])}`;
-  const routeMatch = trimmed.match(/\/scan\/([^/?#]+)/i);
-  if (routeMatch?.[1]) {
-    try {
-      return decodeURIComponent(routeMatch[1]);
-    } catch {
-      return routeMatch[1];
-    }
-  }
-  return trimmed;
 }
 
 type ItemCardProps = {
@@ -301,8 +307,6 @@ export default function StockCountScreen() {
   const insets = useSafeAreaInsets();
   const params = useLocalSearchParams<{ id?: string }>();
   const { data, currentFarmId, getAccessToken } = useAuthContext();
-  const [cameraPermission, requestCameraPermission] = useCameraPermissions();
-
   const [countItems, setCountItems] = useState<CountItem[]>([]);
   const [values, setValues] = useState<Record<string, number>>({});
   const [quantityInputs, setQuantityInputs] = useState<Record<string, string>>({});
@@ -315,6 +319,8 @@ export default function StockCountScreen() {
   const [loading, setLoading] = useState(Boolean(params.id));
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [exitPromptOpen, setExitPromptOpen] = useState(false);
+  const [exitSaveError, setExitSaveError] = useState<string | null>(null);
 
   // Server pagination state for initial warehouse balances (Option A)
   const [balancePage, setBalancePage] = useState(0);
@@ -332,21 +338,64 @@ export default function StockCountScreen() {
   const [itemPickerOpen, setItemPickerOpen] = useState(false);
   const [pendingLotQueue, setPendingLotQueue] = useState<PendingLotSelection[]>([]);
   const [qrModalOpen, setQrModalOpen] = useState(false);
-  const [qrTokenInput, setQrTokenInput] = useState('');
   const [qrProcessing, setQrProcessing] = useState(false);
-  const [barcodeScanned, setBarcodeScanned] = useState(false);
 
   const [successId, setSuccessId] = useState<string | null>(null);
   const [successSubmitted, setSuccessSubmitted] = useState(false);
 
   const flatListRef = useRef<FlatList<CountItem>>(null);
   const savingRef = useRef(false);
+  const savedCountSnapshotRef = useRef<string | null>(null);
+  const hasUnsavedCountChangesRef = useRef(false);
+  const pendingExitActionRef = useRef<unknown>(null);
+  const allowRemovalRef = useRef(false);
   const currentLotPrompt = pendingLotQueue[0] ?? null;
 
   const effectiveCountId = params.id ?? createdCountId;
   const canEditCount = isStockCountEditable(loading, error, countStatus);
   const canEditCountRef = useRef(canEditCount);
   canEditCountRef.current = canEditCount;
+  const currentCountSnapshot = countDraftSnapshot(warehouseId, countItems, values, quantityInputs, reasons);
+  const hasUnsavedCountChanges = canEditCount
+    && savedCountSnapshotRef.current !== null
+    && savedCountSnapshotRef.current !== currentCountSnapshot;
+  hasUnsavedCountChangesRef.current = hasUnsavedCountChanges;
+
+  useEffect(() => navigation.addListener('beforeRemove', (event) => {
+    if (allowRemovalRef.current) {
+      allowRemovalRef.current = false;
+      return;
+    }
+    if (!hasUnsavedCountChangesRef.current) return;
+    event.preventDefault();
+    pendingExitActionRef.current = event.data.action;
+    setExitSaveError(null);
+    setExitPromptOpen(true);
+  }), [navigation]);
+
+  function stayOnCountScreen() {
+    pendingExitActionRef.current = null;
+    setExitSaveError(null);
+    setExitPromptOpen(false);
+  }
+
+  function leaveCountWithoutSaving() {
+    setExitPromptOpen(false);
+    allowRemovalRef.current = true;
+    const action = pendingExitActionRef.current;
+    pendingExitActionRef.current = null;
+    if (action) navigation.dispatch(action as never);
+    else router.back();
+  }
+
+  function leaveCountAfterSaving() {
+    setExitPromptOpen(false);
+    allowRemovalRef.current = true;
+    const action = pendingExitActionRef.current;
+    pendingExitActionRef.current = null;
+    if (action) navigation.dispatch(action as never);
+    else router.back();
+  }
 
   const currentFarmName =
     data?.memberships.find(({ farm }) => farm.id === currentFarmId)?.farm.name ??
@@ -380,6 +429,13 @@ export default function StockCountScreen() {
     setCountCode(documentCodeLabel(detail.count.countCode, detail.count.id, 'KK'));
     setWarehouseId(detail.count.warehouseId);
     setCountStatus(detail.count.status);
+    savedCountSnapshotRef.current = countDraftSnapshot(
+      detail.count.warehouseId,
+      mapped,
+      Object.fromEntries(mapped.map((item) => [item.id, item.initial])),
+      {},
+      Object.fromEntries(mapped.filter((item) => item.reason).map((item) => [item.id, item.reason ?? ''])),
+    );
     setBalancePage(1);
     setBalanceTotalPages(1);
     setBalanceTotalItems(mapped.length);
@@ -418,6 +474,8 @@ export default function StockCountScreen() {
 
   useEffect(() => {
     setCreatedCountId(null);
+    savedCountSnapshotRef.current = null;
+    hasUnsavedCountChangesRef.current = false;
     if (!currentFarmId) {
       setLoading(false);
       return;
@@ -463,6 +521,13 @@ export default function StockCountScreen() {
         setCountCode('');
         setWarehouseId(warehouseResponse.data[0]?.id ?? '');
         setCountStatus('DRAFT');
+        savedCountSnapshotRef.current = countDraftSnapshot(
+          warehouseResponse.data[0]?.id ?? '',
+          mapped,
+          Object.fromEntries(mapped.map((item) => [item.id, item.initial])),
+          {},
+          {},
+        );
         setBalancePage(balanceResponse?.page.number ?? 1);
         setBalanceTotalPages(balanceResponse?.page.totalPages ?? 1);
         setBalanceTotalItems(balanceResponse?.page.totalItems ?? mapped.length);
@@ -572,6 +637,15 @@ export default function StockCountScreen() {
         .filter((line) => !existingKeys.has(countLineKey(line.itemId, line.lotId)));
 
       if (added.length > 0) {
+        if (savedCountSnapshotRef.current === currentCountSnapshot) {
+          savedCountSnapshotRef.current = countDraftSnapshot(
+            warehouseId,
+            [...countItems, ...added],
+            values,
+            quantityInputs,
+            reasons,
+          );
+        }
         setCountItems((prev) => [...prev, ...added]);
         setValues((prev) => {
           const next = { ...prev };
@@ -808,15 +882,13 @@ export default function StockCountScreen() {
     }, 120);
   }
 
-  async function resolveScannedQr(rawInput: string) {
+  async function resolveScannedQr(scan: InventoryQrScan) {
     if (!canEditCountRef.current) return;
-    const trimmed = rawInput.trim();
-    if (!trimmed) {
+    if (scan.kind === 'empty') {
       Alert.alert('Thiếu mã QR', 'Hãy quét hoặc nhập mã QR để tìm nhanh vật tư.');
       return;
     }
-    if (/^exp:\/\//i.test(trimmed)) {
-      setBarcodeScanned(false);
+    if (scan.kind === 'expo') {
       Alert.alert('Sai loại mã QR', 'Đây là mã QR Expo Go, không phải mã vật tư hoặc tồn kho.');
       return;
     }
@@ -825,7 +897,7 @@ export default function StockCountScreen() {
       return;
     }
 
-    const extracted = extractQrToken(trimmed);
+    const extracted = scan.kind === 'inventory' ? `inventory:${scan.value}` : scan.kind === 'item' ? `item:${scan.value}` : scan.value;
     setQrProcessing(true);
     try {
       const token = await getAccessToken();
@@ -1011,21 +1083,9 @@ export default function StockCountScreen() {
     }
   }
 
-  function handleQrScanned(result: BarcodeScanningResult) {
-    if (barcodeScanned || qrProcessing) return;
-    setBarcodeScanned(true);
-    setQrTokenInput(result.data.trim());
-    void resolveScannedQr(result.data);
-  }
-
   function openQuickQr() {
     if (!canEditCountRef.current) return;
-    setQrTokenInput('');
-    setBarcodeScanned(false);
     setQrModalOpen(true);
-    if (cameraPermission && !cameraPermission.granted && cameraPermission.canAskAgain) {
-      void requestCameraPermission();
-    }
   }
 
   function countPayload() {
@@ -1038,10 +1098,12 @@ export default function StockCountScreen() {
     }));
   }
 
-  async function saveCount(submit: boolean) {
+  async function saveCount(submit: boolean, leaveAfterSave = false) {
     if (!canEditCountRef.current || savingRef.current) return;
     if (!currentFarmId || !warehouseId || countItems.length === 0) {
-      Alert.alert('Thiếu dữ liệu', 'Hãy chọn trang trại, kho và ít nhất một vật tư.');
+      const message = 'Hãy chọn trang trại, kho và ít nhất một vật tư.';
+      if (leaveAfterSave) setExitSaveError(message);
+      else Alert.alert('Thiếu dữ liệu', message);
       return;
     }
     const invalid = countItems.find((item) =>
@@ -1053,10 +1115,9 @@ export default function StockCountScreen() {
       setLocalSearch('');
       setDiffFilter('ALL');
       const entered = quantityInputs[invalid.id] ?? String(values[invalid.id] ?? 0);
-      Alert.alert(
-        'Số đếm không hợp lệ',
-        `${invalid.name}: “${entered || 'trống'}”. ${validateQuantityInput(entered, { allowZero: true })}`,
-      );
+      const message = `${invalid.name}: “${entered || 'trống'}”. ${validateQuantityInput(entered, { allowZero: true })}`;
+      if (leaveAfterSave) setExitSaveError(message);
+      else Alert.alert('Số đếm không hợp lệ', message);
       return;
     }
     savingRef.current = true;
@@ -1090,6 +1151,8 @@ export default function StockCountScreen() {
           setCountStatus(detail.count.status ?? 'COUNTING');
         }
       }
+      savedCountSnapshotRef.current = currentCountSnapshot;
+      hasUnsavedCountChangesRef.current = false;
       if (submit) {
         await apiRequest(`/stock-counts/${id}/submit`, {
           method: 'POST',
@@ -1103,14 +1166,19 @@ export default function StockCountScreen() {
         setPendingLotQueue([]);
       }
       clearApiCache();
-      setSuccessSubmitted(submit);
-      setSuccessId(id ?? null);
+      if (leaveAfterSave) leaveCountAfterSaving();
+      else {
+        setSuccessSubmitted(submit);
+        setSuccessId(id ?? null);
+      }
     } catch (cause: unknown) {
       if (cause instanceof MobileApiError && cause.status === 409 && id) {
         clearApiCache();
         void reloadCountDetail(id);
       }
-      Alert.alert('Không thể lưu', cause instanceof Error ? cause.message : 'Vui lòng thử lại.');
+      const message = cause instanceof Error ? cause.message : 'Vui lòng thử lại.';
+      if (leaveAfterSave) setExitSaveError(message);
+      else Alert.alert('Không thể lưu', message);
     } finally {
       savingRef.current = false;
       setSaving(false);
@@ -1282,7 +1350,7 @@ export default function StockCountScreen() {
       </Card>
 
       <SectionTitle
-        title="Chi tiết vật tư & thiết bị"
+        title="Chi tiết vật tư kiểm kê"
         count={`${countItems.length} mục`}
         action={
           canEditCount ? (
@@ -1488,7 +1556,7 @@ export default function StockCountScreen() {
           ListHeaderComponent={listHeaderElement}
           ListEmptyComponent={
             loading ? (
-              <Text style={styles.emptyText}>Đang tải danh sách vật tư kiểm kê...</Text>
+              <BeeLoader label="Đang tải danh sách vật tư kiểm kê..." size="sm" />
             ) : error ? (
               <Text style={styles.errorText}>{error}</Text>
             ) : countItems.length === 0 ? (
@@ -1506,6 +1574,16 @@ export default function StockCountScreen() {
           ListFooterComponent={listFooterElement}
         />
       </AppShell>
+
+      <UnsavedDraftDialog
+        visible={exitPromptOpen}
+        description="Phiếu kiểm kê chưa được lưu. Bạn có thể lưu nháp để tiếp tục sau, thoát và bỏ các thay đổi hiện tại, hoặc ở lại chỉnh sửa."
+        error={exitSaveError}
+        saving={saving}
+        onStay={stayOnCountScreen}
+        onDiscard={leaveCountWithoutSaving}
+        onSave={() => void saveCount(false, true)}
+      />
 
       <Modal
         visible={warehousePickerOpen}
@@ -1570,62 +1648,13 @@ export default function StockCountScreen() {
         skipLabel="Bỏ qua mặt hàng này"
       />
 
-      <Modal
+      <InventoryQrScannerModal
         visible={qrModalOpen}
-        transparent
-        animationType="slide"
-        onRequestClose={() => setQrModalOpen(false)}
-      >
-        <View style={styles.modalBackdrop}>
-          <View style={[styles.modalSheet, { paddingBottom: Math.max(insets.bottom, spacing.spaceLg) }]}>
-            <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>Quét nhanh QR vật tư</Text>
-              <Pressable onPress={() => setQrModalOpen(false)} style={styles.modalClose}>
-                <Icon name="close" size={20} color={colors.onSurfaceVariant} />
-              </Pressable>
-            </View>
-            <View style={styles.qrFrame}>
-              {cameraPermission?.granted ? (
-                <CameraView
-                  style={styles.qrCamera}
-                  facing="back"
-                  barcodeScannerSettings={{ barcodeTypes: ['qr'] }}
-                  onBarcodeScanned={barcodeScanned ? undefined : handleQrScanned}
-                />
-              ) : (
-                <View style={styles.qrPermission}>
-                  <Icon name="photo-camera" size={28} color={colors.onSurfaceVariant} />
-                  <Text style={styles.qrPermissionText}>Cần quyền camera để quét trực tiếp</Text>
-                  <Pressable onPress={() => void requestCameraPermission()} style={styles.qrGrantBtn}>
-                    <Text style={styles.qrGrantText}>Cấp quyền camera</Text>
-                  </Pressable>
-                </View>
-              )}
-            </View>
-            <View style={styles.qrManualRow}>
-              <TextInput
-                value={qrTokenInput}
-                onChangeText={setQrTokenInput}
-                placeholder="Hoặc dán link / qrToken..."
-                placeholderTextColor={colors.onSurfaceVariant}
-                autoCapitalize="none"
-                style={styles.qrManualInput}
-              />
-              <Pressable
-                disabled={qrProcessing}
-                onPress={() => void resolveScannedQr(qrTokenInput)}
-                style={({ pressed }) => [styles.qrLookupBtn, pressed && styles.pressed]}
-              >
-                {qrProcessing ? (
-                  <ActivityIndicator size="small" color={colors.onPrimary} />
-                ) : (
-                  <Text style={styles.qrLookupText}>Tìm</Text>
-                )}
-              </Pressable>
-            </View>
-          </View>
-        </View>
-      </Modal>
+        title="Quét nhanh QR vật tư"
+        processing={qrProcessing}
+        onClose={() => setQrModalOpen(false)}
+        onScan={resolveScannedQr}
+      />
 
       <OperationResultDialog
         visible={Boolean(successId)}

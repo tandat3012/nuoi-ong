@@ -1,6 +1,7 @@
 import type { AuditLog } from './api';
 import { formatQuantity } from '@/src/shared/format-quantity';
 import { formatApiDateTime } from '@/src/shared/format-date-time';
+import { DOCUMENT_STATUS_LABELS, documentStatusLabel } from '@/src/shared/document-status';
 
 export const actionLabels: Record<string, string> = {
   CREATE: 'Tạo mới', UPDATE: 'Cập nhật', SUBMIT: 'Gửi duyệt',
@@ -32,8 +33,7 @@ export const entityLabels: Record<string, string> = {
 };
 
 const statusLabels: Record<string, string> = {
-  DRAFT: 'Nháp', COUNTING: 'Đang kiểm kê', PENDING_APPROVAL: 'Chờ duyệt', IN_TRANSIT: 'Đang chuyển', DISCREPANCY: 'Chờ xử lý sai lệch',
-  CONFIRMED: 'Đã xác nhận', REJECTED: 'Bị từ chối', CANCELLED: 'Đã hủy', ACTIVE: 'Hoạt động', INACTIVE: 'Ngừng hoạt động',
+  ...DOCUMENT_STATUS_LABELS, ACTIVE: 'Hoạt động', INACTIVE: 'Ngừng hoạt động',
   SCHEDULED: 'Đã lên lịch', IN_PROGRESS: 'Đang thực hiện', COMPLETED: 'Hoàn thành', RECEIVED: 'Đã tiếp nhận', FAILED: 'Không đạt',
   AVAILABLE: 'Sẵn sàng', ASSIGNED: 'Đã cấp phát', IN_USE: 'Đang sử dụng', MAINTENANCE: 'Đang bảo trì', UNDER_MAINTENANCE: 'Đang bảo trì',
   TRANSFER_PENDING: 'Chờ / đang chuyển', LOST: 'Thất lạc', RETIRED: 'Ngừng sử dụng', DAMAGED: 'Hư hỏng', RETURNED: 'Đã trả',
@@ -268,7 +268,11 @@ export function actionLabel(value: string) {
   return actionLabels[value.toUpperCase() === 'INSERT' ? 'CREATE' : value.toUpperCase()] ?? value;
 }
 export function entityLabel(value: string) { return entityLabels[normalizeEntity(value)] ?? value; }
-export function statusLabel(value: string | null) { return value ? statusLabels[value] ?? value : 'Đã ghi nhận'; }
+export function statusLabel(value: string | null, entityType?: string, resolution?: unknown) {
+  if (!value) return 'Đã ghi nhận';
+  const label = documentStatusLabel(value, entityType, typeof resolution === 'string' ? resolution : undefined);
+  return label !== value ? label : statusLabels[value] ?? value;
+}
 export function statusTone(value: string | null): 'success' | 'amber' | 'danger' | 'cream' {
   if (
     value === 'CONFIRMED' || value === 'COMPLETED' || value === 'AVAILABLE' ||
@@ -438,8 +442,8 @@ export function formatMoney(value: number | string) {
 }
 
 export function formatValue(value: unknown, path: string, context?: FormatContext) {
-  const { farm, references } = unpackContext(context);
-  if (value === undefined) return 'Không có trường này';
+  const { farm, references, entityType } = unpackContext(context);
+  if (value === undefined) return 'Không có dữ liệu để đối chiếu';
   if (value === null) return 'Chưa có giá trị';
   const field = resolvedFieldFromPath(path);
   if (field === 'farmId' && value === farm?.id) return farm.name;
@@ -462,7 +466,7 @@ export function formatValue(value: unknown, path: string, context?: FormatContex
       field === 'latestMaintenanceStatus' ||
       field === 'latestMaintenanceReturnStatus'
     ) {
-      return statusLabel(value);
+      return statusLabel(value, field === 'status' ? entityType : undefined);
     }
     const mappedEnum = fieldValueLabels[field]?.[value];
     if (mappedEnum) return mappedEnum;
