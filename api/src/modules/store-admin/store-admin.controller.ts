@@ -59,6 +59,7 @@ import {
 import {
   CreateStoreVariantDto,
   UpdateStoreVariantDto,
+  UpdateStoreVariantPriceDto,
 } from './dto/store-variant.dto';
 import {
   STORE_IMAGE_MAX_BYTES,
@@ -74,7 +75,7 @@ import {
   UpdateStoreShippingFeesDto,
 } from './dto/store-settings.dto';
 
-// The catalog and delivery fees are shared by every farm, so only ADMIN edits them.
+// Catalog details and delivery fees are shared by every farm; price has its own role scope.
 const CATALOG_ROLE = 'ADMIN';
 
 /** NV10-F01: the farm the admin acts from and who they are, for the audit row. */
@@ -91,7 +92,7 @@ const actorOf = (farmId: string, auth: { clerkUserId: string }) => ({
 @ApiFarmIdQuery()
 @ApiForbiddenResponse({
   description:
-    'Xem catalog: quản trị viên, chủ trại, quản lý cửa hàng. Sửa catalog và phí giao hàng chung: chỉ ADMIN. Cấu hình bán của trại: ADMIN hoặc chủ trại.',
+    'Xem catalog: quản trị viên, chủ trại, quản lý cửa hàng. Sửa catalog và phí giao hàng chung: chỉ ADMIN; giá biến thể: ADMIN, chủ trại hoặc quản lý cửa hàng. Cấu hình bán của trại: ADMIN hoặc chủ trại.',
 })
 export class StoreAdminController {
   constructor(private readonly storeAdminService: StoreAdminService) {}
@@ -239,6 +240,26 @@ export class StoreAdminController {
         requireUuid(id, 'id'),
         requireUuid(variantId, 'variantId'),
         input,
+        actorOf(farmId, auth),
+      ),
+    };
+  }
+
+  @FarmRoles(...STORE_MANAGE_ROLES)
+  @Patch('products/:id/variants/:variantId/price')
+  @ApiOperation({ summary: 'Cập nhật giá bán chung của biến thể' })
+  async updateVariantPrice(
+    @Query('farmId') farmId: string,
+    @CurrentAuth() auth: { clerkUserId: string },
+    @Param('id') id: string,
+    @Param('variantId') variantId: string,
+    @Body() input: UpdateStoreVariantPriceDto,
+  ) {
+    return {
+      data: await this.storeAdminService.updateVariant(
+        requireUuid(id, 'id'),
+        requireUuid(variantId, 'variantId'),
+        { price: input.price },
         actorOf(farmId, auth),
       ),
     };
