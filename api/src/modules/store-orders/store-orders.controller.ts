@@ -21,6 +21,7 @@ import { CurrentAuth } from '../auth/clerk/current-auth.decorator';
 import { FarmRoles } from '../auth/farm-access/farm-access.decorator';
 import { FarmAccessGuard } from '../auth/farm-access/farm-access.guard';
 import {
+  AssignDeliveryDto,
   MarkStoreOrderPaidDto,
   RefundStoreOrderDto,
   StaffCancelStoreOrderDto,
@@ -117,6 +118,38 @@ export class StoreOrdersController {
         auth.clerkUserId,
         parseOptionalEnum(scope, ['available', 'mine'] as const, 'scope') ??
           'available',
+      ),
+    };
+  }
+
+  @Get('delivery-staff')
+  async deliveryStaff(
+    @CurrentAuth() auth: { clerkUserId: string },
+    @Query('farmId') farmId: string,
+  ) {
+    return {
+      data: await this.orders.deliveryStaff(
+        requireUuid(farmId, 'farmId'),
+        auth.clerkUserId,
+      ),
+    };
+  }
+
+  @Post(':id/assign-delivery')
+  async assignDelivery(
+    @CurrentAuth() auth: { clerkUserId: string },
+    @Query('farmId') farmId: string,
+    @Param('id') id: string,
+    @Body() input: AssignDeliveryDto,
+  ) {
+    if (input.memberId === undefined)
+      throw new BadRequestException('memberId is required');
+    return {
+      data: await this.orders.assignDelivery(
+        requireUuid(farmId, 'farmId'),
+        auth.clerkUserId,
+        requireUuid(id, 'id'),
+        input.memberId,
       ),
     };
   }

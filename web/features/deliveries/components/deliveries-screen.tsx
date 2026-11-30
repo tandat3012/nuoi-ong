@@ -24,20 +24,21 @@ import type { DeliveryOrder, DeliveryScope } from "../types";
 import { ReturnDeliveryDialog } from "./return-delivery-dialog";
 
 const tabs: { scope: DeliveryScope; label: string }[] = [
-  { scope: "available", label: "Chờ giao" },
-  { scope: "mine", label: "Tôi đang giao" },
+  { scope: "available", label: "Đơn giao" },
+  { scope: "mine", label: "Đang giao" },
 ];
 
 export function DeliveriesScreen() {
-  const { selectedFarmId, canDeliver } = useFarmMembership();
+  const { selectedFarmId, canDeliver, membership } = useFarmMembership();
+  const canAct = !!membership?.roles.includes("DELIVERY_STAFF") && !membership.roles.some((role) => ["ADMIN", "FARM_OWNER", "STORE_MANAGER"].includes(role));
   if (!selectedFarmId || !canDeliver)
     return (
       <ErrorAlert message="Bạn không có quyền giao hàng trong trại đang chọn." />
     );
-  return <Deliveries key={selectedFarmId} farmId={selectedFarmId} />;
+  return <Deliveries key={selectedFarmId} farmId={selectedFarmId} canAct={canAct} />;
 }
 
-function Deliveries({ farmId }: { farmId: string }) {
+function Deliveries({ farmId, canAct }: { farmId: string; canAct: boolean }) {
   const request = useAuthenticatedRequest();
   const [ask, confirmDialog] = useConfirm();
   const [scope, setScope] = useState<DeliveryScope>("available");
@@ -130,7 +131,7 @@ function Deliveries({ farmId }: { farmId: string }) {
           description={
             scope === "available"
               ? "Đơn xuất hiện ở đây khi đã xác nhận và phiếu xuất đã được duyệt."
-              : "Nhận đơn ở tab Chờ giao để bắt đầu giao."
+              : "Nhận đơn ở tab Đơn giao để bắt đầu giao."
           }
         />
       )}
@@ -177,7 +178,7 @@ function Deliveries({ farmId }: { farmId: string }) {
                     ? "Đã thanh toán, không thu tiền"
                     : "Chuyển khoản chưa ghi nhận, chưa báo giao xong được"}
               </p>
-              <div className="flex flex-wrap gap-2">
+              {canAct && <div className="flex flex-wrap gap-2">
                 {scope === "available" ? (
                   <Button isLoading={busy} disabled={busyId !== null} onClick={() => void act(order, "ship")}>
                     Nhận giao
@@ -196,7 +197,7 @@ function Deliveries({ farmId }: { farmId: string }) {
                     </Button>
                   </>
                 )}
-              </div>
+              </div>}
             </li>
           );
         })}

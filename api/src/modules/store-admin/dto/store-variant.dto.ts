@@ -68,3 +68,11 @@ export class UpdateStoreVariantDto {
   @IsBoolean()
   active?: boolean;
 }
+
+export class UpdateStoreVariantPriceDto {
+  @ApiProperty({ example: '150000', pattern: PRICE_PATTERN.source })
+  @IsString()
+  @Matches(PRICE_PATTERN)
+  @IsVndAmount()
+  price!: string;
+}

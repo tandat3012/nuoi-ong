@@ -5,7 +5,6 @@ import type {
   MaterialFilterParams,
   MaterialKind,
   MaterialTrackingMode,
-  CategoryReference,
   RecordStatus,
 } from "../types/material";
 import {
@@ -22,14 +21,10 @@ import { Search, X, SlidersHorizontal, RotateCcw } from "lucide-react";
 
 interface MaterialFilterToolbarProps {
   filters: MaterialFilterParams;
-  categories: CategoryReference[];
-  referencesLoading: boolean;
-  referencesError: string | null;
   onSearchChange: (search: string) => void;
   onStatusChange: (status?: RecordStatus) => void;
   onKindChange: (kind?: MaterialKind) => void;
   onTrackingModeChange: (trackingMode?: MaterialTrackingMode) => void;
-  onCategoryChange: (categoryId?: string) => void;
   onResetFilters: () => void;
 }
 
@@ -39,14 +34,10 @@ function normalizeSearch(value: string) {
 
 export function MaterialFilterToolbar({
   filters,
-  categories,
-  referencesLoading,
-  referencesError,
   onSearchChange,
   onStatusChange,
   onKindChange,
   onTrackingModeChange,
-  onCategoryChange,
   onResetFilters,
 }: MaterialFilterToolbarProps) {
   const [searchInput, setSearchInput] = useState(filters.search ?? "");
@@ -86,13 +77,8 @@ export function MaterialFilterToolbar({
       filters.search ||
       filters.status ||
       filters.kind ||
-      filters.trackingMode ||
-      filters.categoryId,
+      filters.trackingMode,
   );
-
-  const selectedCategoryName = categories.find(
-    (c) => c.id === filters.categoryId,
-  )?.name;
 
   return (
     <section
@@ -256,33 +242,7 @@ export function MaterialFilterToolbar({
           </div>
         </div>
 
-        {/* Second row: Category dropdown if available */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3">
-          <div className="flex items-center gap-2">
-            <label
-              htmlFor="filter-category"
-              className="text-xs font-semibold text-foreground whitespace-nowrap"
-            >
-              Danh mục:
-            </label>
-            <Select
-              id="filter-category"
-              className="h-8 text-xs font-medium max-w-xs"
-              disabled={referencesLoading || Boolean(referencesError)}
-              value={filters.categoryId ?? ""}
-              onChange={(event) =>
-                onCategoryChange(event.target.value || undefined)
-              }
-            >
-              <option value="">Tất cả danh mục</option>
-              {categories.map((category) => (
-                <option key={category.id} value={category.id}>
-                  {category.name} ({category.code})
-                </option>
-              ))}
-            </Select>
-          </div>
-
+        <div className="flex flex-wrap items-center gap-3">
           {/* Active Filter Chips */}
           {hasFilters && (
             <div className="flex flex-wrap items-center gap-1.5 text-xs">
@@ -328,18 +288,6 @@ export function MaterialFilterToolbar({
                   <button
                     type="button"
                     onClick={() => onTrackingModeChange(undefined)}
-                    className="hover:text-destructive cursor-pointer"
-                  >
-                    <X className="size-3" />
-                  </button>
-                </Badge>
-              )}
-              {filters.categoryId && (
-                <Badge variant="outline" className="gap-1 border-border bg-muted/60 text-xs py-0.5 font-normal">
-                  <span>{selectedCategoryName || filters.categoryId}</span>
-                  <button
-                    type="button"
-                    onClick={() => onCategoryChange(undefined)}
                     className="hover:text-destructive cursor-pointer"
                   >
                     <X className="size-3" />

@@ -44,8 +44,6 @@ export function runStoreOrderAction(
 
 export type StoreOrderAction =
   | "confirm"
-  | "ship"
-  | "complete"
   | "mark-paid"
   | "cancel"
   | "cod-remit"

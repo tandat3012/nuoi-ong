@@ -207,6 +207,25 @@ describe('Store orders (migrated PostgreSQL)', () => {
         await service.deliveries(ids.farm, shippers[0], 'available'),
       ).toEqual([]);
       await issues.confirm(confirmed.stockIssue.id, ids.farm, ids.admin);
+      await expect(
+        service.ship(ids.farm, shippers[0], order.id),
+      ).rejects.toThrow('Only the shipper');
+      await expect(
+        service.assignDelivery(ids.farm, shippers[0], order.id, members[0]),
+      ).rejects.toThrow('Order processing permission');
+      await expect(
+        service.assignDelivery(ids.farm, ids.staff, order.id, ids.adminMember),
+      ).rejects.toThrow('Delivery staff is not active');
+      await service.assignDelivery(ids.farm, ids.staff, order.id, members[0]);
+      expect(
+        await service.deliveries(ids.farm, shippers[1], 'available'),
+      ).toEqual([]);
+      await expect(
+        service.ship(ids.farm, shippers[1], order.id),
+      ).rejects.toThrow('Only the shipper');
+      await expect(service.ship(ids.farm, ids.staff, order.id)).rejects.toThrow(
+        'Delivery staff role is required',
+      );
       const [ready] = await service.deliveries(
         ids.farm,
         shippers[0],
@@ -257,6 +276,7 @@ describe('Store orders (migrated PostgreSQL)', () => {
       expect(
         (await service.staffGet(ids.farm, order.id)).order.shipperMemberId,
       ).toBeNull();
+      await service.assignDelivery(ids.farm, ids.staff, order.id, members[1]);
       await service.ship(ids.farm, shippers[1], order.id);
       expect(
         await service.complete(ids.farm, shippers[1], order.id),
@@ -269,20 +289,56 @@ describe('Store orders (migrated PostgreSQL)', () => {
         shipperMemberId: members[1],
       });
       expect(
-        done.deliveryLog.map(({ action, actorName }) => [action, actorName]),
+        done.deliveryLog
+          .filter(({ action }) => action !== 'DELIVERY_ASSIGN')
+          .map(({ action, actorName }) => [action, actorName]),
       ).toEqual([
         ['DELIVERY_CLAIM', 'Shipper 1'],
         ['DELIVERY_RETURN', 'Shipper 1'],
         ['DELIVERY_CLAIM', 'Shipper 2'],
         ['DELIVERY_COMPLETE', 'Shipper 2'],
       ]);
-      expect(done.deliveryLog[1].data).toMatchObject({
+      expect(
+        done.deliveryLog.find((entry) => entry.action === 'DELIVERY_RETURN')
+          ?.data,
+      ).toMatchObject({
         reason: 'Khách không nghe máy',
         shipperMemberId: members[0],
       });
       expect(
         (await service.customerGet(ids.customer, order.id)).order,
       ).not.toHaveProperty('shipperMemberId');
+    }));
+
+  it('allows reassignment and cancellation of a shipping assignment without changing stock', () =>
+    inRollback(async ({ ids, service, issues, input }, tx) => {
+      const { order } = await service.create(ids.customer, input());
+      const confirmed = await service.confirm(ids.farm, ids.staff, order.id);
+      await issues.confirm(confirmed.stockIssue.id, ids.farm, ids.admin);
+      await service.assignDelivery(
+        ids.farm,
+        ids.staff,
+        order.id,
+        ids.shipperMember,
+      );
+      await service.ship(ids.farm, ids.shipper, order.id);
+      await service.assignDelivery(ids.farm, ids.staff, order.id, null);
+      const returned = await service.staffGet(ids.farm, order.id);
+      expect(returned.order).toMatchObject({
+        status: 'CONFIRMED',
+        shipperMemberId: null,
+        shippedAt: null,
+      });
+      const [balance] = await tx
+        .select()
+        .from(schema.inventoryBalances)
+        .where(eq(schema.inventoryBalances.itemId, ids.item));
+      expect(balance.quantityOnHand).toBe('9.625');
+      expect(
+        returned.deliveryLog.filter(
+          ({ action }) => action === 'DELIVERY_ASSIGN',
+        ),
+      ).toHaveLength(2);
     }));
 
   it('takes prices from the server and snapshots fractional stock steps', () =>
@@ -419,9 +475,15 @@ describe('Store orders (migrated PostgreSQL)', () => {
       await expect(
         service.confirm(ids.farm, ids.staff, order.id),
       ).rejects.toThrow('Only PENDING');
-      await expect(service.ship(ids.farm, ids.staff, order.id)).rejects.toThrow(
-        'approved',
+      await service.assignDelivery(
+        ids.farm,
+        ids.staff,
+        order.id,
+        ids.shipperMember,
       );
+      await expect(
+        service.ship(ids.farm, ids.shipper, order.id),
+      ).rejects.toThrow('approved');
       await expect(
         issues.confirm(issue.issue.id, ids.farm, ids.staff),
       ).rejects.toThrow('write permission');
@@ -439,12 +501,18 @@ describe('Store orders (migrated PostgreSQL)', () => {
             .where(eq(schema.inventoryBalances.itemId, ids.item))
         )[0].quantityOnHand,
       ).toBe('9.625');
-      await service.ship(ids.farm, ids.staff, order.id);
-      await service.complete(ids.farm, ids.staff, order.id);
+      await service.assignDelivery(
+        ids.farm,
+        ids.staff,
+        order.id,
+        ids.shipperMember,
+      );
+      await service.ship(ids.farm, ids.shipper, order.id);
+      await service.complete(ids.farm, ids.shipper, order.id);
       expect((await service.staffGet(ids.farm, order.id)).order).toMatchObject({
         status: 'COMPLETED',
         paymentStatus: 'PAID',
-        paidByMemberId: ids.member,
+        paidByMemberId: ids.shipperMember,
       });
       // AC16: shipping and completing never deduct again.
       expect(
@@ -1207,8 +1275,14 @@ describe('Store orders (migrated PostgreSQL)', () => {
       ).rejects.toMatchObject({ response: { code: 'PAYMENT_NOT_VERIFIED' } });
       const ready = () => service.deliveries(ids.farm, ids.staff, 'available');
       expect((await ready()).map((row) => row.id)).not.toContain(order.id);
+      await service.assignDelivery(
+        ids.farm,
+        ids.staff,
+        order.id,
+        ids.shipperMember,
+      );
       await expect(
-        service.ship(ids.farm, ids.staff, order.id),
+        service.ship(ids.farm, ids.shipper, order.id),
       ).rejects.toMatchObject({ response: { code: 'PAYMENT_REQUIRED' } });
 
       const paid = await service.markPaid(ids.farm, ids.staff, order.id, {
@@ -1223,7 +1297,9 @@ describe('Store orders (migrated PostgreSQL)', () => {
           result: 'MATCHED',
         }),
       ]);
-      expect(paid.deliveryLog).toMatchObject([
+      expect(
+        paid.deliveryLog.filter((entry) => entry.action !== 'DELIVERY_ASSIGN'),
+      ).toMatchObject([
         {
           action: 'PAYMENT_RECONCILE',
           data: { reference: 'FT2611060001', amount: '585000' },
@@ -1251,8 +1327,14 @@ describe('Store orders (migrated PostgreSQL)', () => {
 
       await issues.confirm(confirmed.stockIssue.id, ids.farm, ids.admin);
       expect((await ready()).map((row) => row.id)).toContain(order.id);
-      await service.ship(ids.farm, ids.staff, order.id);
-      await service.complete(ids.farm, ids.staff, order.id);
+      await service.assignDelivery(
+        ids.farm,
+        ids.staff,
+        order.id,
+        ids.shipperMember,
+      );
+      await service.ship(ids.farm, ids.shipper, order.id);
+      await service.complete(ids.farm, ids.shipper, order.id);
       // COD is collected on delivery, not reconciled by hand.
       const cod = await service.create(ids.customer, input());
       await expect(
@@ -1265,11 +1347,17 @@ describe('Store orders (migrated PostgreSQL)', () => {
       const { order } = await service.create(ids.customer, input());
       const confirmed = await service.confirm(ids.farm, ids.staff, order.id);
       await issues.confirm(confirmed.stockIssue.id, ids.farm, ids.admin);
-      await service.ship(ids.farm, ids.staff, order.id);
+      await service.assignDelivery(
+        ids.farm,
+        ids.staff,
+        order.id,
+        ids.shipperMember,
+      );
+      await service.ship(ids.farm, ids.shipper, order.id);
       await expect(
         service.remitCod(ids.farm, ids.admin, order.id),
       ).rejects.toThrow('Only completed COD orders');
-      await service.complete(ids.farm, ids.staff, order.id);
+      await service.complete(ids.farm, ids.shipper, order.id);
       const done = await service.staffGet(ids.farm, order.id);
       expect(done.order).toMatchObject({
         paymentStatus: 'PAID',
@@ -1372,7 +1460,13 @@ describe('Store orders (migrated PostgreSQL)', () => {
       });
     const confirmed = await service.confirm(ids.farm, ids.staff, order.id);
     await issues.confirm(confirmed.stockIssue.id, ids.farm, ids.admin);
-    await service.ship(ids.farm, ids.staff, order.id);
+    await service.assignDelivery(
+      ids.farm,
+      ids.staff,
+      order.id,
+      ids.shipperMember,
+    );
+    await service.ship(ids.farm, ids.shipper, order.id);
     return order;
   }
 
@@ -1381,10 +1475,16 @@ describe('Store orders (migrated PostgreSQL)', () => {
       const { ids, service } = ctx;
       const order = await shipping(ctx);
       expect(await salesBalance(tx, ctx)).toBe('9.625');
-      await service.returnDelivery(ids.farm, ids.staff, order.id, 'Vắng nhà');
+      await service.returnDelivery(ids.farm, ids.shipper, order.id, 'Vắng nhà');
       expect(await orderStatus(tx, order.id)).toBe('CONFIRMED');
       expect(await salesBalance(tx, ctx)).toBe('9.625');
-      await service.ship(ids.farm, ids.staff, order.id);
+      await service.assignDelivery(
+        ids.farm,
+        ids.staff,
+        order.id,
+        ids.shipperMember,
+      );
+      await service.ship(ids.farm, ids.shipper, order.id);
       expect(await orderStatus(tx, order.id)).toBe('SHIPPING');
     }));
 
@@ -1394,7 +1494,7 @@ describe('Store orders (migrated PostgreSQL)', () => {
       const order = await shipping(ctx, 'BANK_TRANSFER');
       await service.returnToWarehouse(
         ids.farm,
-        ids.staff,
+        ids.shipper,
         order.id,
         'Khách từ chối nhận',
       );
@@ -1463,7 +1563,7 @@ describe('Store orders (migrated PostgreSQL)', () => {
       const order = await shipping(ctx);
       await service.returnToWarehouse(
         ids.farm,
-        ids.staff,
+        ids.shipper,
         order.id,
         'Sai địa chỉ',
       );
@@ -1501,7 +1601,7 @@ describe('Store orders (migrated PostgreSQL)', () => {
       });
       expect(await salesBalance(tx, ctx)).toBe('9.625');
       // The shipper can try again, which drafts a new receipt.
-      await service.returnToWarehouse(ids.farm, ids.staff, order.id, 'Lần 2');
+      await service.returnToWarehouse(ids.farm, ids.shipper, order.id, 'Lần 2');
       expect(await orderStatus(tx, order.id)).toBe('RETURNING');
     }));
 
@@ -1529,9 +1629,20 @@ describe('Store orders (migrated PostgreSQL)', () => {
       const { order } = await service.create(ids.customer, input(2));
       const confirmed = await service.confirm(ids.farm, ids.staff, order.id);
       await issues.confirm(confirmed.stockIssue.id, ids.farm, ids.admin);
-      await service.ship(ids.farm, ids.staff, order.id);
+      await service.assignDelivery(
+        ids.farm,
+        ids.staff,
+        order.id,
+        ids.shipperMember,
+      );
+      await service.ship(ids.farm, ids.shipper, order.id);
       expect(await salesBalance(tx, ctx)).toBe('8.000');
-      await service.returnToWarehouse(ids.farm, ids.staff, order.id, 'Từ chối');
+      await service.returnToWarehouse(
+        ids.farm,
+        ids.shipper,
+        order.id,
+        'Từ chối',
+      );
       const receiptId = (await service.staffGet(ids.farm, order.id)).order
         .returnReceiptId!;
       const draft = await receipts.getReceipt(receiptId, ids.farm, ids.admin);
@@ -1649,7 +1760,7 @@ describe('Store orders (migrated PostgreSQL)', () => {
     inRollback(async (ctx, tx) => {
       const { ids, service, receipts } = ctx;
       const order = await shipping(ctx);
-      await service.returnToWarehouse(ids.farm, ids.staff, order.id, 'Hỏng');
+      await service.returnToWarehouse(ids.farm, ids.shipper, order.id, 'Hỏng');
       const receiptId = (await service.staffGet(ids.farm, order.id)).order
         .returnReceiptId!;
       await receipts.updateReceipt(receiptId, ids.farm, ids.admin, {
@@ -1919,8 +2030,14 @@ describe('Store orders (migrated PostgreSQL)', () => {
       const { order } = await service.create(ids.customer, input(2));
       const confirmed = await service.confirm(ids.farm, ids.staff, order.id);
       await issues.confirm(confirmed.stockIssue.id, ids.farm, ids.admin);
-      await service.ship(ids.farm, ids.staff, order.id);
-      await service.complete(ids.farm, ids.staff, order.id);
+      await service.assignDelivery(
+        ids.farm,
+        ids.staff,
+        order.id,
+        ids.shipperMember,
+      );
+      await service.ship(ids.farm, ids.shipper, order.id);
+      await service.complete(ids.farm, ids.shipper, order.id);
       await tx
         .update(schema.storeOrders)
         .set({ completedAt: '2026-01-31T17:30:00Z' })
@@ -1975,6 +2092,37 @@ describe('Store orders on concurrent PostgreSQL connections', () => {
   });
   afterEach(async () => {
     if (ctx) await cleanupOrders(db, ctx.ids);
+  });
+
+  it('accepts only one concurrent claim for an assigned order', async () => {
+    const { ids, service, issues, input } = ctx;
+    const { order } = await service.create(ids.customer, input());
+    const confirmed = await service.confirm(ids.farm, ids.staff, order.id);
+    await issues.confirm(confirmed.stockIssue.id, ids.farm, ids.admin);
+    await service.assignDelivery(
+      ids.farm,
+      ids.staff,
+      order.id,
+      ids.shipperMember,
+    );
+    const claims = await Promise.allSettled([
+      service.ship(ids.farm, ids.shipper, order.id),
+      service.ship(ids.farm, ids.shipper, order.id),
+    ]);
+    expect(
+      claims.filter((result) => result.status === 'fulfilled'),
+    ).toHaveLength(1);
+    expect(
+      claims.filter((result) => result.status === 'rejected'),
+    ).toHaveLength(1);
+    const detail = await service.staffGet(ids.farm, order.id);
+    expect(detail.order).toMatchObject({
+      status: 'SHIPPING',
+      shipperMemberId: ids.shipperMember,
+    });
+    expect(
+      detail.deliveryLog.filter(({ action }) => action === 'DELIVERY_CLAIM'),
+    ).toHaveLength(1);
   });
 
   it('makes a sales warehouse switch wait for an order being placed in it', async () => {

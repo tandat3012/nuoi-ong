@@ -79,6 +79,11 @@ export function HistoryList({ farmId, filters, revision, onPageChange, showEntit
           Chỉ hiển thị các thao tác do bạn thực hiện. Chủ trại và quản trị viên xem được toàn bộ lịch sử.
         </p>
       )}
+      {current.response.scope === "DELIVERY_MANAGED" && (
+        <p className="border-b bg-muted/40 px-4 py-3 text-sm text-muted-foreground sm:px-6">
+          Hiển thị lịch sử giao hàng của nhân viên và các thao tác do bạn thực hiện.
+        </p>
+      )}
       {!current.response.data.length && (
         <div role="status" className="flex flex-col items-center gap-3 px-4 py-12 text-center">
           <History className="size-6 text-muted-foreground" aria-hidden="true" />
