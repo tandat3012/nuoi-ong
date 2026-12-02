@@ -35,7 +35,7 @@ export default function BlogPage() {
           </ol>
           <div className="pt-2">
             <Link
-              href="/products?category=vat-tu"
+              href="/products?kind=stock"
               className="inline-flex items-center gap-1.5 text-sm font-semibold text-primary hover:underline"
             >
               <span>Xem danh mục Vật tư chăm sóc đàn ong</span>
@@ -52,14 +52,14 @@ export default function BlogPage() {
           </p>
           <div className="pt-2 flex flex-wrap gap-4">
             <Link
-              href="/products?category=tai-san"
+              href="/products?kind=asset"
               className="inline-flex items-center gap-1.5 text-sm font-semibold text-primary hover:underline"
             >
               <span>Tham khảo Thùng nuôi ong</span>
               <ArrowRight className="size-4" aria-hidden="true" />
             </Link>
             <Link
-              href="/products?category=thiet-bi"
+              href="/products?kind=asset"
               className="inline-flex items-center gap-1.5 text-sm font-semibold text-primary hover:underline"
             >
               <span>Tham khảo Thiết bị & Máy quay mật</span>
@@ -76,10 +76,10 @@ export default function BlogPage() {
           </p>
           <div className="pt-2">
             <Link
-              href="/products?category=mat-ong"
+              href="/products?category=bao-bi-mat-ong"
               className="inline-flex items-center gap-1.5 text-sm font-semibold text-primary hover:underline"
             >
-              <span>Khám phá Mật ong tự nhiên Mộc Ong</span>
+              <span>Xem chai và hũ đựng mật</span>
               <ArrowRight className="size-4" aria-hidden="true" />
             </Link>
           </div>

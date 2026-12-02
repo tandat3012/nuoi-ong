@@ -14,6 +14,7 @@ import {
 import { SupplierLotMatches } from "./supplier-lot-matches";
 import { PageHeader } from "@/shared/components/ui/page-header";
 import { Button } from "@/shared/components/ui/button";
+import { managementPrimaryActionClassName } from "@/shared/lib/management-ui";
 import { Badge } from "@/shared/components/ui/badge";
 import { AddLineTile } from "@/shared/components/ui/add-line-tile";
 import { Textarea } from "@/shared/components/ui/textarea";
@@ -783,7 +784,7 @@ export function ReceiptDraftForm({
             <Button
               type="submit"
               disabled={isSaving}
-              className="font-semibold shadow-xs text-xs h-9"
+              className={`font-semibold text-xs h-9 ${initial ? '' : managementPrimaryActionClassName}`}
             >
               {isSaving ? "Đang lưu..." : initial ? "Lưu thay đổi" : "Lưu phiếu nháp"}
             </Button>

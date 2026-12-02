@@ -45,51 +45,55 @@ export function TransferSummaryBar({
   return (
     <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
       {/* Total */}
-      <div className="rounded-xl border border-border bg-card p-3.5 shadow-2xs transition-colors">
-        <div className="flex items-center justify-between text-muted-foreground">
-          <span className="text-xs font-medium">Tổng phiếu chuyển</span>
-          <ArrowLeftRight className="size-4 text-primary" aria-hidden="true" />
-        </div>
-        <p className="mt-1.5 text-xl font-bold tracking-tight text-foreground tabular-nums">
+      <div className="flex items-center gap-3 rounded-xl border border-border bg-card p-3 shadow-2xs">
+        <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary">
+          <ArrowLeftRight className="size-4.5" aria-hidden="true" />
+        </span>
+        <div className="min-w-0">
+        <p className="text-[0.7rem] font-medium uppercase tracking-wider text-muted-foreground">Tổng phiếu chuyển</p>
+        <p className="text-lg font-bold tabular-nums text-foreground">
           {summary.total}
         </p>
-        <p className="mt-0.5 text-[0.6875rem] text-muted-foreground">Toàn bộ điều chuyển nội bộ</p>
+        </div>
       </div>
 
       {/* In Transit */}
-      <div className="rounded-xl border border-border bg-card p-3.5 shadow-2xs transition-colors">
-        <div className="flex items-center justify-between text-muted-foreground">
-          <span className="text-xs font-medium">Đang vận chuyển</span>
-          <Truck className="size-4 text-sky-500" aria-hidden="true" />
-        </div>
-        <p className="mt-1.5 text-xl font-bold tracking-tight text-sky-600 dark:text-sky-400 tabular-nums">
+      <div className="flex items-center gap-3 rounded-xl border border-border bg-card p-3 shadow-2xs">
+        <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-sky-500/10 text-sky-600 dark:text-sky-400">
+          <Truck className="size-4.5" aria-hidden="true" />
+        </span>
+        <div className="min-w-0">
+        <p className="text-[0.7rem] font-medium uppercase tracking-wider text-muted-foreground">Đang vận chuyển</p>
+        <p className="text-lg font-bold tabular-nums text-sky-700 dark:text-sky-400">
           {summary.inTransit}
         </p>
-        <p className="mt-0.5 text-[0.6875rem] text-muted-foreground">Đã xuất kho nguồn, chưa nhận</p>
+        </div>
       </div>
 
       {/* Discrepancy */}
-      <div className="rounded-xl border border-border bg-card p-3.5 shadow-2xs transition-colors">
-        <div className="flex items-center justify-between text-muted-foreground">
-          <span className="text-xs font-medium">Lệch số lượng</span>
-          <AlertTriangle className="size-4 text-amber-500" aria-hidden="true" />
-        </div>
-        <p className="mt-1.5 text-xl font-bold tracking-tight text-amber-600 dark:text-amber-400 tabular-nums">
+      <div className="flex items-center gap-3 rounded-xl border border-border bg-card p-3 shadow-2xs">
+        <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-amber-500/10 text-amber-600 dark:text-amber-400">
+          <AlertTriangle className="size-4.5" aria-hidden="true" />
+        </span>
+        <div className="min-w-0">
+        <p className="text-[0.7rem] font-medium uppercase tracking-wider text-muted-foreground">Lệch số lượng</p>
+        <p className="text-lg font-bold tabular-nums text-amber-700 dark:text-amber-400">
           {summary.discrepancy}
         </p>
-        <p className="mt-0.5 text-[0.6875rem] text-muted-foreground">Nhận thiếu, chờ giải quyết</p>
+        </div>
       </div>
 
       {/* Confirmed */}
-      <div className="rounded-xl border border-border bg-card p-3.5 shadow-2xs transition-colors">
-        <div className="flex items-center justify-between text-muted-foreground">
-          <span className="text-xs font-medium">Đã nhận hàng</span>
-          <CheckCircle2 className="size-4 text-emerald-500" aria-hidden="true" />
-        </div>
-        <p className="mt-1.5 text-xl font-bold tracking-tight text-emerald-600 dark:text-emerald-400 tabular-nums">
+      <div className="flex items-center gap-3 rounded-xl border border-border bg-card p-3 shadow-2xs">
+        <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
+          <CheckCircle2 className="size-4.5" aria-hidden="true" />
+        </span>
+        <div className="min-w-0">
+        <p className="text-[0.7rem] font-medium uppercase tracking-wider text-muted-foreground">Đã nhận hàng</p>
+        <p className="text-lg font-bold tabular-nums text-emerald-700 dark:text-emerald-400">
           {summary.confirmed}
         </p>
-        <p className="mt-0.5 text-[0.6875rem] text-muted-foreground">Kho đích đã nhận đủ & cộng tồn</p>
+        </div>
       </div>
     </div>
   );

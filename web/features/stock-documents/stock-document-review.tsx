@@ -36,6 +36,8 @@ export function StockDocumentReview({
   lock,
   onChanged,
   onError,
+  buttonSize = "default",
+  buttonClassName,
 }: {
   kind: StockDocumentKind;
   farmId: string;
@@ -49,6 +51,9 @@ export function StockDocumentReview({
   onChanged: () => void;
   /** Failures go to the parent, because the reload above can unmount this component. */
   onError: (message: string | null) => void;
+  /** Optional compact styling for review actions embedded in list rows. */
+  buttonSize?: "default" | "sm";
+  buttonClassName?: string;
 }) {
   const request = useAuthenticatedRequest();
   const pending = useRef(false);
@@ -93,14 +98,20 @@ export function StockDocumentReview({
     <>
       {confirmDialog}
       {canSubmit && (
-        <Button disabled={disabled || submitting || lock?.locked} onClick={() => void submit()}>
+        <Button
+          size={buttonSize}
+          className={buttonClassName}
+          disabled={disabled || submitting || lock?.locked}
+          onClick={() => void submit()}
+        >
           {submitting ? "Đang gửi duyệt..." : "Gửi duyệt"}
         </Button>
       )}
       {canReject && (
         <Button
+          size={buttonSize}
           variant="outline"
-          className="border-destructive/40 text-destructive hover:bg-destructive/10"
+          className={`border-destructive/40 text-destructive hover:bg-destructive/10 ${buttonClassName ?? ""}`}
           disabled={disabled || submitting || lock?.locked}
           onClick={() => {
             if (disabled || pending.current || lock?.locked) return;

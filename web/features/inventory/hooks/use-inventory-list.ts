@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useAuthenticatedRequest } from "@/features/auth/hooks/use-authenticated-request";
 import { ApiError } from "@/shared/api/client";
 import type {
@@ -11,6 +11,7 @@ import { getInventoryBalances } from "../api/inventory.api";
 import {
   changeInventoryItem,
   changeInventoryLot,
+  changeInventorySearch,
   changeInventoryWarehouse,
 } from "../inventory.logic";
 
@@ -73,6 +74,10 @@ export function useInventoryList(
     result.filters === filters
       ? result
       : null;
+  const updateSearch = useCallback((search?: string) => {
+    setFilters((previous) => changeInventorySearch(previous, search));
+  }, []);
+
   return {
     filters,
     balances: current?.response?.data ?? [],
@@ -87,6 +92,7 @@ export function useInventoryList(
       setFilters((previous) => changeInventoryItem(previous, itemId)),
     changeLot: (lotId?: string) =>
       setFilters((previous) => changeInventoryLot(previous, lotId)),
+    changeSearch: updateSearch,
     changeAsset: (assetId?: string) =>
       setFilters((previous) => ({
         ...previous,

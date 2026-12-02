@@ -5,7 +5,7 @@ export type IssueType =
   "CONSUMPTION" | "DAMAGE" | "DISPOSAL" | "OTHER" | "MAINTENANCE" | "SALE";
 
 export const ISSUE_STATUS_LABELS: Record<IssueStatus, string> = {
-  DRAFT: "Nháp",
+  DRAFT: "Bản nháp",
   PENDING_APPROVAL: "Chờ duyệt",
   CONFIRMED: "Đã xác nhận",
   REJECTED: "Đã từ chối",
@@ -84,6 +84,7 @@ export interface IssueDetail {
 export interface IssueFilters {
   page: number;
   pageSize: number;
+  search?: string;
   status?: IssueStatus;
   dateFrom?: string;
   dateTo?: string;

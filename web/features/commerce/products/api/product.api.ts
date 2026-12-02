@@ -8,6 +8,7 @@ export interface StoreProductsQuery {
   page?: number;
   pageSize?: number;
   category?: string;
+  kind?: 'asset' | 'stock';
   q?: string;
   minPrice?: number;
   maxPrice?: number;
@@ -53,6 +54,9 @@ export async function getProductsStore(
 
   if (queryObj.category) {
     query.set('category', queryObj.category);
+  }
+  if (queryObj.kind) {
+    query.set('kind', queryObj.kind);
   }
 
   if (queryObj.q !== undefined && queryObj.q.trim().length > 0) {

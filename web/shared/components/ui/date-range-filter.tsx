@@ -6,29 +6,31 @@ import { Button } from "./button";
 
 export function DateRangeFilter({
   onApply,
+  layout = "default",
 }: {
   onApply: (range: { dateFrom: string; dateTo: string }) => void;
+  layout?: "default" | "expanded";
 }) {
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
   const invalid = Boolean(dateFrom && dateTo && dateFrom > dateTo);
   return (
-    <div className="space-y-2">
-      <div className="flex flex-wrap items-end gap-2">
-        <label className="grid gap-1 text-sm font-medium">
+    <div className={layout === "expanded" ? "w-full space-y-2" : "space-y-2"}>
+      <div className={layout === "expanded" ? "grid items-end gap-2 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto_auto]" : "flex flex-wrap items-end gap-2"}>
+        <label className="grid min-w-0 gap-1 text-sm font-medium">
           Từ ngày
           <DateInput
             value={dateFrom}
             onValueChange={setDateFrom}
-            className="w-44"
+            className={layout === "expanded" ? "w-full" : "w-44"}
           />
         </label>
-        <label className="grid gap-1 text-sm font-medium">
+        <label className="grid min-w-0 gap-1 text-sm font-medium">
           Đến ngày
           <DateInput
             value={dateTo}
             onValueChange={setDateTo}
-            className="w-44"
+            className={layout === "expanded" ? "w-full" : "w-44"}
           />
         </label>
         <Button

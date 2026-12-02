@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useMemo } from "react";
+import { useEffect, useState } from "react";
 import { useAuthContext } from "@/features/auth/context/auth-context";
 import { useIssueList } from "../hooks/use-issue-list";
 import {
@@ -14,6 +14,7 @@ import { IssueDraftForm } from "./issue-draft-form";
 import { IssueSummaryBar } from "./issue-summary-bar";
 import { PageHeader } from "@/shared/components/ui/page-header";
 import { Button } from "@/shared/components/ui/button";
+import { managementPrimaryActionClassName } from "@/shared/lib/management-ui";
 import { Select } from "@/shared/components/ui/select";
 import { DateRangeFilter } from "@/shared/components/ui/date-range-filter";
 import { canCreateStockDocuments } from "@/features/stock-documents";
@@ -47,6 +48,7 @@ function FarmIssuesPage({ farmId }: { farmId: string }) {
     isLoading,
     error,
     changeStatus,
+    changeSearch,
     changeDateRange,
     changePage,
     reload,
@@ -58,30 +60,15 @@ function FarmIssuesPage({ farmId }: { farmId: string }) {
 
   const resetAllFilters = () => {
     changeStatus(undefined);
+    changeSearch(undefined);
     changeDateRange({ dateFrom: "", dateTo: "" });
     setSearchQuery("");
   };
 
-  const displayedIssues = useMemo(() => {
-    if (!searchQuery.trim()) return issues;
-    const query = searchQuery.trim().toLowerCase();
-    return issues.filter((issue) => {
-      const code = (issue.issueCode ?? "").toLowerCase();
-      const warehouse = (issue.warehouseName ?? "").toLowerCase();
-      const warehouseCode = (issue.warehouseCode ?? "").toLowerCase();
-      const recipient = (issue.recipientName ?? "").toLowerCase();
-      const reason = (issue.reason ?? "").toLowerCase();
-      const note = (issue.note ?? "").toLowerCase();
-      return (
-        code.includes(query) ||
-        warehouse.includes(query) ||
-        warehouseCode.includes(query) ||
-        recipient.includes(query) ||
-        reason.includes(query) ||
-        note.includes(query)
-      );
-    });
-  }, [issues, searchQuery]);
+  useEffect(() => {
+    const timeout = window.setTimeout(() => changeSearch(searchQuery), 300);
+    return () => window.clearTimeout(timeout);
+  }, [changeSearch, searchQuery]);
 
   if (creating || editing)
     return (
@@ -121,30 +108,30 @@ function FarmIssuesPage({ farmId }: { farmId: string }) {
     );
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <PageHeader
         title="Phiếu xuất kho"
         description="Theo dõi phiếu xuất và các dòng vật tư, lô, tài sản của trang trại."
         actions={
           <div className="flex items-center gap-2">
-            <Button
-              variant="outline"
-              onClick={reload}
-              disabled={isLoading}
-              className="gap-1.5 text-xs font-medium"
-            >
-              <RefreshCw className={`size-3.5 ${isLoading ? "animate-spin" : ""}`} aria-hidden="true" />
-              <span>Tải lại</span>
-            </Button>
             {canWrite && (
               <Button
                 onClick={() => setCreating(true)}
-                className="gap-1.5 text-xs font-semibold shadow-xs"
+                className={`h-9 gap-1.5 text-xs font-semibold ${managementPrimaryActionClassName}`}
               >
                 <Plus className="size-4" aria-hidden="true" />
                 <span>Tạo phiếu xuất</span>
               </Button>
             )}
+            <Button
+              variant="outline"
+              onClick={reload}
+              disabled={isLoading}
+              className="h-9 gap-1.5 text-xs font-medium"
+            >
+              <RefreshCw className={`size-3.5 ${isLoading ? "animate-spin" : ""}`} aria-hidden="true" />
+              <span>Tải lại</span>
+            </Button>
           </div>
         }
       />
@@ -153,68 +140,78 @@ function FarmIssuesPage({ farmId }: { farmId: string }) {
       <IssueSummaryBar issues={issues} totalItems={pageInfo?.totalItems} />
 
       {/* Filter and Search Bar */}
-      <div className="space-y-3 rounded-xl border border-border bg-card p-4 shadow-2xs">
-        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-          {/* Quick Search */}
-          <div className="relative flex-1">
-            <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
-            <input
-              type="text"
-              placeholder="Tìm theo mã phiếu, kho xuất, người nhận, lý do..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="h-9 w-full rounded-lg border border-input bg-card pl-9 pr-8 text-xs font-normal text-foreground placeholder:text-muted-foreground focus-visible:border-primary focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-            />
-            {searchQuery && (
-              <button
-                type="button"
-                onClick={() => setSearchQuery("")}
-                aria-label="Xóa tìm kiếm"
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-              >
-                <X className="size-3.5" aria-hidden="true" />
-              </button>
-            )}
-          </div>
-
-          {/* Status and Date Filters */}
-          <div className="flex flex-wrap items-center gap-2.5">
-            <div className="w-44">
-              <Select
-                id="issue-status"
-                value={filters.status ?? ""}
-                onChange={(event) =>
-                  changeStatus(
-                    (event.target.value || undefined) as IssueStatus | undefined,
-                  )
-                }
-                className="h-9 text-xs font-medium"
-              >
-                <option value="">Tất cả trạng thái</option>
-                {Object.entries(ISSUE_STATUS_LABELS).map(([value, label]) => (
-                  <option key={value} value={value}>
-                    {label}
-                  </option>
-                ))}
-              </Select>
-            </div>
-
-            <DateRangeFilter onApply={changeDateRange} />
-
-            {hasActiveFilters && (
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={resetAllFilters}
-                className="h-9 gap-1 px-2.5 text-xs text-muted-foreground hover:text-foreground"
-              >
-                <RotateCcw className="size-3.5" aria-hidden="true" />
-                <span>Đặt lại</span>
-              </Button>
-            )}
-          </div>
+      <section
+        aria-label="Lọc danh sách phiếu xuất"
+        className="space-y-4 rounded-2xl border border-border bg-card p-4 shadow-2xs sm:p-5"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/60 pb-3">
+          <span className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">
+            Bộ lọc & Tìm kiếm chứng từ
+          </span>
+          {hasActiveFilters && (
+            <button
+              type="button"
+              onClick={resetAllFilters}
+              className="inline-flex min-h-9 items-center gap-1.5 rounded-lg px-2 text-sm font-semibold text-primary hover:bg-primary/5 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary cursor-pointer"
+            >
+              <RotateCcw className="size-4" aria-hidden="true" />
+              <span>Xóa bộ lọc</span>
+            </button>
+          )}
         </div>
-      </div>
+
+        <div className="grid gap-3 md:grid-cols-[minmax(0,1.4fr)_minmax(12rem,0.8fr)]">
+          <label className="grid min-w-0 gap-1.5 text-sm font-medium text-foreground">
+            Tìm kiếm phiếu xuất
+            <span className="relative block">
+              <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+              <input
+                aria-label="Tìm phiếu xuất theo mã phiếu, kho, người nhận hoặc lý do"
+                type="search"
+                placeholder="Mã phiếu, kho xuất, người nhận hoặc lý do..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="h-10 w-full rounded-lg border border-input bg-background pl-9 pr-9 text-sm font-normal text-foreground placeholder:text-muted-foreground focus-visible:border-primary focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery("")}
+                  aria-label="Xóa tìm kiếm"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 rounded-sm text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                >
+                  <X className="size-4" aria-hidden="true" />
+                </button>
+              )}
+            </span>
+          </label>
+
+          <label className="grid min-w-0 gap-1.5 text-sm font-medium text-foreground">
+            Trạng thái phiếu
+            <Select
+              id="issue-status"
+              value={filters.status ?? ""}
+              onChange={(event) =>
+                changeStatus(
+                  (event.target.value || undefined) as IssueStatus | undefined,
+                )
+              }
+              className="h-10 font-normal text-sm"
+            >
+              <option value="">Tất cả trạng thái</option>
+              {Object.entries(ISSUE_STATUS_LABELS).map(([value, label]) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
+            </Select>
+          </label>
+        </div>
+
+        <div className="border-t border-border/60 pt-4">
+          <DateRangeFilter layout="expanded" onApply={changeDateRange} />
+        </div>
+      </section>
 
       {isLoading ? (
         <BeeLoader label="Đang tải danh sách phiếu xuất..." />
@@ -228,7 +225,7 @@ function FarmIssuesPage({ farmId }: { farmId: string }) {
             Thử lại
           </button>
         </div>
-      ) : displayedIssues.length === 0 ? (
+      ) : issues.length === 0 ? (
         <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-border bg-card/50 py-12 text-center">
           <FileSpreadsheet className="size-10 text-muted-foreground/50" aria-hidden="true" />
           <h3 className="mt-3 text-sm font-semibold text-foreground">
@@ -253,7 +250,7 @@ function FarmIssuesPage({ farmId }: { farmId: string }) {
             <Button
               size="sm"
               onClick={() => setCreating(true)}
-              className="mt-4 gap-1.5 text-xs font-medium"
+              className={`mt-4 gap-1.5 text-xs font-medium ${managementPrimaryActionClassName}`}
             >
               <Plus className="size-3.5" aria-hidden="true" />
               <span>Tạo phiếu xuất đầu tiên</span>
@@ -261,7 +258,7 @@ function FarmIssuesPage({ farmId }: { farmId: string }) {
           ) : null}
         </div>
       ) : (
-        <IssueTable issues={displayedIssues} onOpen={setSelectedId} />
+        <IssueTable issues={issues} onOpen={setSelectedId} />
       )}
 
       {pageInfo && (

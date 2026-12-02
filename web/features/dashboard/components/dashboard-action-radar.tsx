@@ -1,16 +1,9 @@
 'use client';
 
-import * as React from 'react';
 import Link from 'next/link';
 import {
   AlertTriangle,
-  Clock,
-  ArrowRight,
   ShieldCheck,
-  FileCheck,
-  PackageX,
-  ShoppingCart,
-  Wrench,
 } from 'lucide-react';
 import type { DashboardSummary } from '../types/dashboard';
 
@@ -29,7 +22,6 @@ export function DashboardActionRadar({ summary, showOrders = false }: DashboardA
     description: string;
     href: string;
     severity: 'critical' | 'warning' | 'info' | 'store';
-    icon: React.ComponentType<{ className?: string }>;
   }> = [];
 
   // Critical: Expired lots still in stock
@@ -42,7 +34,6 @@ export function DashboardActionRadar({ summary, showOrders = false }: DashboardA
       description: 'Cần cách ly hoặc lập phiếu xuất hủy để tránh thất thoát chất lượng.',
       href: '/inventory',
       severity: 'critical',
-      icon: PackageX,
     });
   }
 
@@ -56,7 +47,6 @@ export function DashboardActionRadar({ summary, showOrders = false }: DashboardA
       description: 'Tồn kho thực tế thấp hơn định mức tối thiểu, cần lập kế hoạch nhập hàng.',
       href: '/materials',
       severity: 'warning',
-      icon: AlertTriangle,
     });
   }
 
@@ -70,7 +60,6 @@ export function DashboardActionRadar({ summary, showOrders = false }: DashboardA
       description: 'Ưu tiên xuất dùng trước (FEFO) để đảm bảo tuổi thọ và chất lượng.',
       href: '/inventory',
       severity: 'warning',
-      icon: Clock,
     });
   }
 
@@ -84,7 +73,6 @@ export function DashboardActionRadar({ summary, showOrders = false }: DashboardA
       description: 'Có chênh lệch kiểm kê cần người quản lý kho rà soát và phê duyệt.',
       href: '/inventory',
       severity: 'info',
-      icon: FileCheck,
     });
   }
 
@@ -98,7 +86,6 @@ export function DashboardActionRadar({ summary, showOrders = false }: DashboardA
       description: 'Khách hàng đã đặt đơn mới trên cửa hàng, cần duyệt và chuẩn bị hàng.',
       href: '/store-orders',
       severity: 'store',
-      icon: ShoppingCart,
     });
   }
 
@@ -112,80 +99,58 @@ export function DashboardActionRadar({ summary, showOrders = false }: DashboardA
       description: 'Đang trong quá trình sửa chữa hoặc bảo dưỡng định kỳ.',
       href: '/maintenance',
       severity: 'info',
-      icon: Wrench,
     });
   }
 
-  if (items.length === 0) return null;
+  const heading = (
+    <div className="flex shrink-0 items-center gap-3 pr-2">
+      <span className="grid size-10 place-items-center rounded-xl bg-[#fff0d8] text-[#c9670c]">
+        <AlertTriangle className="size-5" />
+      </span>
+      <h2 className="text-base font-bold tracking-tight text-[#512b17] sm:text-lg">Cảnh báo ưu tiên</h2>
+    </div>
+  );
 
-  const severityStyles = {
-    critical: {
-      card: 'border-red-500/30 bg-red-500/5 hover:border-red-500/50',
-      badge: 'bg-red-500/15 text-red-700 dark:text-red-400',
-      iconWrapper: 'bg-red-500/10 text-red-600 dark:text-red-400',
-    },
-    warning: {
-      card: 'border-amber-500/30 bg-amber-500/5 hover:border-amber-500/50',
-      badge: 'bg-amber-500/15 text-amber-800 dark:text-amber-300',
-      iconWrapper: 'bg-amber-500/10 text-amber-600 dark:text-amber-400',
-    },
-    info: {
-      card: 'border-sky-500/30 bg-sky-500/5 hover:border-sky-500/50',
-      badge: 'bg-sky-500/15 text-sky-800 dark:text-sky-300',
-      iconWrapper: 'bg-sky-500/10 text-sky-600 dark:text-sky-400',
-    },
-    store: {
-      card: 'border-purple-500/30 bg-purple-500/5 hover:border-purple-500/50',
-      badge: 'bg-purple-500/15 text-purple-800 dark:text-purple-300',
-      iconWrapper: 'bg-purple-500/10 text-purple-600 dark:text-purple-400',
-    },
-  };
+  if (items.length === 0) {
+    return (
+      <section aria-label="Cảnh báo vận hành" className="flex flex-col gap-3 rounded-xl border border-[#efd5b8] bg-[#fff4e8] p-3 sm:flex-row sm:items-center sm:justify-between sm:px-5 sm:py-3">
+        {heading}
+        <p className="inline-flex items-center gap-2 rounded-full border border-[#bde8ca] bg-[#effaf2] px-3 py-2 text-sm font-semibold text-[#237542]">
+          <ShieldCheck className="size-4" />
+          Không có cảnh báo cần xử lý
+        </p>
+      </section>
+    );
+  }
 
   return (
-    <section aria-label="Điểm nóng cần xử lý" className="space-y-2.5">
-      <div className="flex items-center justify-between">
-        <h2 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
-          <ShieldCheck className="size-3.5 text-primary" />
-          <span>Điểm nóng nghiệp vụ cần chú ý ({items.length})</span>
-        </h2>
-      </div>
-
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        {items.map((item) => {
-          const style = severityStyles[item.severity];
-          const Icon = item.icon;
-          return (
-            <Link
-              key={item.id}
-              href={item.href}
-              className={`group relative flex flex-col justify-between rounded-xl border p-4 shadow-2xs transition-all duration-150 hover:-translate-y-0.5 ${style.card}`}
-            >
-              <div>
-                <div className="flex items-start justify-between gap-2 mb-2">
-                  <div className="flex items-center gap-2">
-                    <span className={`grid size-8 shrink-0 place-items-center rounded-lg ${style.iconWrapper}`}>
-                      <Icon className="size-4" />
-                    </span>
-                    <span className="font-semibold text-sm text-foreground leading-tight group-hover:text-primary transition-colors">
-                      {item.title}
-                    </span>
-                  </div>
-                  <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-bold tabular-nums shrink-0 ${style.badge}`}>
-                    {item.count} {item.unit}
-                  </span>
-                </div>
-                <p className="text-xs text-muted-foreground leading-relaxed line-clamp-2">
-                  {item.description}
-                </p>
-              </div>
-
-              <div className="mt-3 flex items-center gap-1 text-xs font-semibold text-primary/90 group-hover:text-primary">
-                <span>Xử lý ngay</span>
-                <ArrowRight className="size-3.5 transition-transform group-hover:translate-x-0.5" />
-              </div>
-            </Link>
-          );
-        })}
+    <section aria-label="Cảnh báo vận hành" className="rounded-xl border border-[#f3caa7] bg-[#fff3e9] px-4 py-3 shadow-[0_2px_10px_rgba(93,55,27,0.04)] sm:px-5">
+      <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:gap-5">
+        {heading}
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-5 gap-y-2 xl:justify-between">
+          {items.map((item) => {
+            const dotColor = item.severity === 'critical'
+              ? 'bg-red-500'
+              : item.severity === 'warning'
+                ? 'bg-amber-500'
+                : item.severity === 'store'
+                  ? 'bg-orange-500'
+                  : 'bg-sky-600';
+            return (
+              <Link
+                key={item.id}
+                href={item.href}
+                title={item.description}
+                aria-label={`${item.count} ${item.unit}: ${item.title}. ${item.description}`}
+                className="group inline-flex min-h-9 items-center gap-2 rounded-md px-1.5 text-sm text-[#65391f] transition-colors hover:bg-white/70 hover:text-[#a6530c] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d97706]"
+              >
+                <span className={`size-2.5 shrink-0 rounded-full ${dotColor}`} aria-hidden="true" />
+                <span className="font-bold tabular-nums">{item.count}</span>
+                <span className="truncate">{item.unit} {item.title.toLowerCase()}</span>
+              </Link>
+            );
+          })}
+        </div>
       </div>
     </section>
   );

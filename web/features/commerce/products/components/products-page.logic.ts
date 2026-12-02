@@ -1,8 +1,10 @@
 export type ProductSortOption = 'price_asc' | 'price_desc';
+export type ProductKindFilter = 'asset' | 'stock';
 
 export interface ProductsQueryCriteria {
   page?: number;
   category?: string;
+  kind?: ProductKindFilter;
   q?: string;
   minPrice?: number;
   maxPrice?: number;
@@ -32,6 +34,9 @@ export function buildProductsHref(
   }
   if (merged.category) {
     query.set('category', merged.category);
+  }
+  if (merged.kind) {
+    query.set('kind', merged.kind);
   }
   if (merged.q !== undefined && merged.q.trim().length > 0) {
     query.set('q', merged.q.trim());
@@ -76,6 +81,7 @@ export function buildPageHref(
 export function parseAndValidateProductsQuery(raw: {
   page?: string | string[];
   category?: string | string[];
+  kind?: string | string[];
   q?: string | string[];
   minPrice?: string | string[];
   maxPrice?: string | string[];
@@ -90,7 +96,8 @@ export function parseAndValidateProductsQuery(raw: {
     Array.isArray(raw.minPrice) ||
     Array.isArray(raw.maxPrice) ||
     Array.isArray(raw.sort) ||
-    Array.isArray(raw.inStock)
+    Array.isArray(raw.inStock) ||
+    Array.isArray(raw.kind)
   ) {
     return {
       isValid: false,
@@ -102,6 +109,17 @@ export function parseAndValidateProductsQuery(raw: {
   // 2. Parse category (nếu có)
   if (typeof raw.category === 'string' && raw.category) {
     criteria.category = raw.category;
+  }
+
+  if (raw.kind !== undefined && raw.kind !== '') {
+    if (raw.kind !== 'asset' && raw.kind !== 'stock') {
+      return {
+        isValid: false,
+        criteria,
+        error: 'Loại sản phẩm cần lọc không hợp lệ.',
+      };
+    }
+    criteria.kind = raw.kind;
   }
 
   // 3. Parse page

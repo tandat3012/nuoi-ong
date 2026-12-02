@@ -2,7 +2,7 @@
 
 import { useAuthContext } from '@/features/auth/context/auth-context';
 import { useFarmMembership } from '@/features/auth/hooks/use-farm-membership';
-import { startTransition, useEffect, useState, useMemo } from 'react';
+import { startTransition, useEffect, useState } from 'react';
 import { ReceiptDetail } from './receipt-detail';
 import { ReceiptDraftForm } from './receipt-draft-form';
 import { ReceiptSummaryBar } from './receipt-summary-bar';
@@ -16,6 +16,7 @@ import { ReceiptTable } from './receipt-table';
 import { ReceiptDraftPicker, type DraftChoice } from './receipt-draft-picker';
 import { PageHeader } from '@/shared/components/ui/page-header';
 import { Button } from '@/shared/components/ui/button';
+import { managementPrimaryActionClassName } from '@/shared/lib/management-ui';
 import { Select } from '@/shared/components/ui/select';
 import { DateRangeFilter } from '@/shared/components/ui/date-range-filter';
 import { canCreateRestock, useStockDocumentQuery } from '@/features/stock-documents';
@@ -63,6 +64,7 @@ function FarmReceiptsPage({ farmId }: { farmId: string }) {
     error,
     changeStatus,
     changeWarehouse,
+    changeSearch,
     changeDateRange,
     changePage,
     reload,
@@ -79,27 +81,16 @@ function FarmReceiptsPage({ farmId }: { farmId: string }) {
   const resetAllFilters = () => {
     changeStatus(undefined);
     changeWarehouse(undefined);
+    changeSearch(undefined);
     setWarehouseFilter(null);
     changeDateRange({ dateFrom: '', dateTo: '' });
     setSearchQuery('');
   };
 
-  const displayedReceipts = useMemo(() => {
-    if (!searchQuery.trim()) return receipts;
-    const query = searchQuery.trim().toLowerCase();
-    return receipts.filter((r) => {
-      const code = (r.receiptCode ?? '').toLowerCase();
-      const warehouse = (r.warehouseName ?? '').toLowerCase();
-      const supplier = (r.supplierName ?? '').toLowerCase();
-      const note = (r.note ?? '').toLowerCase();
-      return (
-        code.includes(query) ||
-        warehouse.includes(query) ||
-        supplier.includes(query) ||
-        note.includes(query)
-      );
-    });
-  }, [receipts, searchQuery]);
+  useEffect(() => {
+    const timeout = window.setTimeout(() => changeSearch(searchQuery), 300);
+    return () => window.clearTimeout(timeout);
+  }, [changeSearch, searchQuery]);
 
   if (creating || editing) {
     return (
@@ -153,7 +144,7 @@ function FarmReceiptsPage({ farmId }: { farmId: string }) {
             {canCreate && (
               <Button
                 onClick={() => setCreating(true)}
-                className="h-9 gap-1.5 shadow-xs font-semibold text-xs"
+                className={`h-9 gap-1.5 font-semibold text-xs ${managementPrimaryActionClassName}`}
               >
                 <Plus className="size-4" />
                 <span>Tạo phiếu nhập</span>
@@ -183,17 +174,17 @@ function FarmReceiptsPage({ farmId }: { farmId: string }) {
       {/* Filter & Search Bar */}
       <section
         aria-label="Lọc danh sách phiếu nhập"
-        className="rounded-xl border border-border bg-card p-4 shadow-2xs space-y-3.5"
+        className="space-y-4 rounded-2xl border border-border bg-card p-4 shadow-2xs sm:p-5"
       >
         <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-border/50">
-          <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+          <span className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">
             Bộ lọc & Tìm kiếm chứng từ
           </span>
           {hasActiveFilters && (
             <button
               type="button"
               onClick={resetAllFilters}
-              className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline cursor-pointer"
+              className="inline-flex min-h-9 items-center gap-1.5 rounded-lg px-2 text-sm font-semibold text-primary hover:bg-primary/5 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary cursor-pointer"
             >
               <RotateCcw className="size-3" />
               <span>Xóa bộ lọc</span>
@@ -201,30 +192,35 @@ function FarmReceiptsPage({ farmId }: { farmId: string }) {
           )}
         </div>
 
-        {/* Quick Search */}
-        <div className="relative">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground pointer-events-none" />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Tìm nhanh theo mã phiếu (PN-), tên nhà cung cấp, tên kho hoặc ghi chú..."
-            className="w-full h-9.5 rounded-lg border border-border bg-background pl-9 pr-8 text-xs font-medium text-foreground placeholder:text-muted-foreground focus:outline-2 focus:outline-primary transition-colors"
-          />
-          {searchQuery && (
-            <button
-              type="button"
-              onClick={() => setSearchQuery('')}
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground cursor-pointer"
-            >
-              <X className="size-3.5" />
-            </button>
-          )}
-        </div>
+        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-[minmax(0,1.4fr)_minmax(12rem,0.8fr)_minmax(15rem,1fr)]">
+          {/* Quick Search */}
+          <label className="grid min-w-0 gap-1.5 text-sm font-medium text-foreground">
+            Tìm kiếm phiếu nhập
+            <span className="relative block">
+              <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+              <input
+                aria-label="Tìm phiếu nhập theo mã phiếu, nhà cung cấp, kho hoặc ghi chú"
+                type="search"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Mã phiếu, nhà cung cấp, kho hoặc ghi chú..."
+                className="h-10 w-full rounded-lg border border-input bg-background pl-9 pr-9 text-sm font-normal text-foreground placeholder:text-muted-foreground focus-visible:border-primary focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  aria-label="Xóa nội dung tìm kiếm"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 rounded-sm text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary cursor-pointer"
+                >
+                  <X className="size-4" aria-hidden="true" />
+                </button>
+              )}
+            </span>
+          </label>
 
-        <div className="grid gap-3 sm:grid-cols-2">
           {/* Status filter */}
-          <label className="grid gap-1.5 text-xs font-medium text-foreground">
+          <label className="grid min-w-0 gap-1.5 text-sm font-medium text-foreground">
             Trạng thái phiếu
             <Select
               id="receipt-status"
@@ -234,7 +230,7 @@ function FarmReceiptsPage({ farmId }: { farmId: string }) {
                   (event.target.value || undefined) as ReceiptStatus | undefined,
                 )
               }
-              className="h-9 font-normal text-xs"
+              className="h-10 font-normal text-sm"
             >
               <option value="">Tất cả trạng thái</option>
               {Object.entries(RECEIPT_STATUS_LABELS).map(([value, label]) => (
@@ -246,7 +242,7 @@ function FarmReceiptsPage({ farmId }: { farmId: string }) {
           </label>
 
           {/* Warehouse filter */}
-          <div className="grid gap-1.5 text-xs font-medium text-foreground">
+          <div className="grid min-w-0 gap-1.5 text-sm font-medium text-foreground">
             <div className="flex items-center justify-between">
               <span>Kho nhập</span>
               {warehouseFilter && (
@@ -256,7 +252,7 @@ function FarmReceiptsPage({ farmId }: { farmId: string }) {
                     setWarehouseFilter(null);
                     changeWarehouse(undefined);
                   }}
-                  className="text-[0.7rem] text-primary hover:underline"
+                  className="text-xs font-medium text-primary hover:underline"
                 >
                   Bỏ chọn kho
                 </button>
@@ -276,8 +272,8 @@ function FarmReceiptsPage({ farmId }: { farmId: string }) {
         </div>
 
         {/* Date Range Filter */}
-        <div className="pt-2 border-t border-border/40">
-          <DateRangeFilter onApply={changeDateRange} />
+        <div className="border-t border-border/60 pt-4">
+          <DateRangeFilter layout="expanded" onApply={changeDateRange} />
         </div>
       </section>
 
@@ -294,7 +290,7 @@ function FarmReceiptsPage({ farmId }: { farmId: string }) {
             Thử lại
           </button>
         </div>
-      ) : displayedReceipts.length === 0 ? (
+      ) : receipts.length === 0 ? (
         <div className="rounded-xl border border-border bg-card p-8 text-center space-y-2">
           <p className="text-sm font-medium text-foreground">
             {hasActiveFilters
@@ -313,7 +309,7 @@ function FarmReceiptsPage({ farmId }: { farmId: string }) {
           )}
         </div>
       ) : (
-        <ReceiptTable receipts={displayedReceipts} onOpen={setSelectedId} />
+        <ReceiptTable receipts={receipts} onOpen={setSelectedId} />
       )}
 
       {/* Pagination */}

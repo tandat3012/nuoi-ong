@@ -74,10 +74,9 @@ export function DashboardOverview() {
   const showOrders = isStoreFarm && canManageStore;
 
   return (
-    <div className="space-y-6 pb-8 max-w-7xl mx-auto">
+    <div className="dashboard-overview -mx-4 -mt-4 min-h-[calc(100vh-3.5rem)] space-y-5 bg-[#fffaf2] px-4 pb-8 pt-5 text-[#452515] sm:-mx-6 sm:-mt-6 sm:px-6 sm:pt-6 lg:-mx-8 lg:-mt-8 lg:px-8 lg:pt-7">
       {/* Executive Header with Refresh & Quick Actions */}
       <DashboardHeader
-        farmName={membership.farm.name}
         roleCode={primaryRole}
         onRefresh={handleRefresh}
         isRefreshing={isLoading}
@@ -89,12 +88,12 @@ export function DashboardOverview() {
         <ErrorAlert message="Không tải được số liệu tổng quan của trang trại. Vui lòng thử bấm Làm mới lại." />
       )}
 
-      {/* Tầng 1: Action Radar - Cảnh báo khẩn & Việc cần xử lý ngay */}
+      {/* Cảnh báo và việc cần theo dõi */}
       {summary && canViewMetrics && (
         <DashboardActionRadar summary={summary} showOrders={showOrders} />
       )}
 
-      {/* Tầng 2: Executive KPI Cards */}
+      {/* Chỉ số lấy trực tiếp từ API hiện tại */}
       {canViewMetrics && (
         <DashboardKpiGrid
           summary={summary}
@@ -103,19 +102,19 @@ export function DashboardOverview() {
         />
       )}
 
-      {/* Phím tắt thao tác nhanh */}
+      {/* Phím tắt giữ nguyên liên kết và điều kiện quyền hiện hành */}
       <DashboardQuickActions canManageWarehouse={canManageWarehouse} />
 
-      {/* Tầng 3: Operational Workspace (Biểu đồ xu hướng & Nhật ký thao tác) */}
-      <div className="grid gap-6 lg:grid-cols-12">
-        <div className={canManageWarehouse ? 'lg:col-span-7' : 'lg:col-span-12'}>
+      {/* Biến động kho và lịch sử thao tác */}
+      <div className="grid gap-4 xl:grid-cols-12">
+        <div className={canManageWarehouse ? 'xl:col-span-7' : 'xl:col-span-12'}>
           <DashboardTrendSummary
             key={`trend-${selectedFarmId}-${refreshKey}`}
             farmId={selectedFarmId}
             canManageWarehouse={canManageWarehouse}
           />
         </div>
-        <div className={canManageWarehouse ? 'lg:col-span-5' : 'lg:col-span-12'}>
+        <div className={canManageWarehouse ? 'xl:col-span-5' : 'xl:col-span-12'}>
           <DashboardActivityFeed
             key={`feed-${selectedFarmId}-${refreshKey}`}
             farmId={selectedFarmId}

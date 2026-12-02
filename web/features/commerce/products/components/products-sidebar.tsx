@@ -23,6 +23,7 @@ export function ProductsSidebar({
   className,
 }: ProductsSidebarProps) {
   const selectedCategory = criteria.category;
+  const selectedKind = criteria.kind;
   const totalCatalogCount = categories.every(
     (cat) => typeof cat.productCount === 'number',
   )
@@ -51,11 +52,11 @@ export function ProductsSidebar({
                 <Link
                   href={buildProductsHref(
                     { ...criteria, page: 1 },
-                    { category: undefined },
+                    { category: undefined, kind: undefined },
                   )}
                   className={cn(
                     'flex items-center justify-between gap-2 rounded-xl px-3.5 py-2.5 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-primary',
-                    !selectedCategory
+                    !selectedCategory && !selectedKind
                       ? 'bg-store-category-selected text-store-category-selected-foreground font-semibold shadow-2xs'
                       : 'text-[#5c5249] dark:text-muted-foreground hover:bg-[#faf4ea] dark:hover:bg-muted hover:text-foreground',
                   )}
@@ -65,7 +66,7 @@ export function ProductsSidebar({
                     <span
                       className={cn(
                         'rounded-full px-2 py-0.5 text-[0.6875rem] font-medium tabular-nums',
-                        !selectedCategory
+                        !selectedCategory && !selectedKind
                           ? 'bg-background/20 text-store-category-selected-foreground'
                           : 'bg-muted text-muted-foreground',
                       )}
@@ -73,6 +74,39 @@ export function ProductsSidebar({
                       {totalCatalogCount}
                     </span>
                   )}
+                </Link>
+              </li>
+
+              <li>
+                <Link
+                  href={buildProductsHref(
+                    { ...criteria, page: 1 },
+                    { category: undefined, kind: 'stock' },
+                  )}
+                  className={cn(
+                    'flex items-center justify-between gap-2 rounded-xl px-3.5 py-2.5 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-primary',
+                    selectedKind === 'stock'
+                      ? 'bg-store-category-selected text-store-category-selected-foreground font-semibold shadow-2xs'
+                      : 'text-[#5c5249] dark:text-muted-foreground hover:bg-[#faf4ea] dark:hover:bg-muted hover:text-foreground',
+                  )}
+                >
+                  <span>Vật tư</span>
+                </Link>
+              </li>
+              <li>
+                <Link
+                  href={buildProductsHref(
+                    { ...criteria, page: 1 },
+                    { category: undefined, kind: 'asset' },
+                  )}
+                  className={cn(
+                    'flex items-center justify-between gap-2 rounded-xl px-3.5 py-2.5 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-primary',
+                    selectedKind === 'asset'
+                      ? 'bg-store-category-selected text-store-category-selected-foreground font-semibold shadow-2xs'
+                      : 'text-[#5c5249] dark:text-muted-foreground hover:bg-[#faf4ea] dark:hover:bg-muted hover:text-foreground',
+                  )}
+                >
+                  <span>Tài sản</span>
                 </Link>
               </li>
 

@@ -253,7 +253,7 @@ export const STOREFRONT_CONFIG = {
         description: 'Combo vật tư chăm sóc đàn ong, tiết kiệm đến 15%.',
         action: {
           label: 'Khám phá combo',
-          href: '/products?category=vat-tu',
+          href: '/products?kind=stock',
           isImplemented: true,
           type: 'category',
         },
@@ -376,10 +376,10 @@ export const STOREFRONT_CONFIG = {
   navigation: [
     { label: 'Trang chủ', href: '/', isImplemented: true },
     { label: 'Tất cả sản phẩm', href: '/products', isImplemented: true },
-    { label: 'Vật tư', href: '/products?category=vat-tu', isImplemented: true },
-    { label: 'Tài sản', href: '/products?category=tai-san', isImplemented: true },
-    { label: 'Thiết bị', href: '/products?category=thiet-bi', isImplemented: true },
-    { label: 'Mật ong', href: '/products?category=mat-ong', isImplemented: true },
+    { label: 'Vật tư', href: '/products?kind=stock', isImplemented: true },
+    { label: 'Tài sản', href: '/products?kind=asset', isImplemented: true },
+    { label: 'Thiết bị', href: '/products?category=may-quay-loc-mat', isImplemented: true },
+    { label: 'Bao bì mật ong', href: '/products?category=bao-bi-mat-ong', isImplemented: true },
     { label: 'Kinh nghiệm nuôi ong', href: '/blog', isImplemented: true },
     { label: 'Về Mộc Ong', href: '/about', isImplemented: true },
     { label: 'Liên hệ', href: '/contact', isImplemented: true },

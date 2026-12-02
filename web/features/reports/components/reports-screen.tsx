@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { Archive, ArrowDownToLine, ArrowUpFromLine, BadgeDollarSign, Boxes, Wrench } from "lucide-react";
 import { useAuthenticatedRequest, useFarmMembership } from "@/features/auth";
 import { getWarehouses, type Warehouse } from "@/features/warehouses";
 import { BeeLoader } from "@/shared/components/ui/bee-loader";
@@ -10,7 +11,7 @@ import { ErrorAlert } from "@/shared/components/ui/error-alert";
 import { cn } from "@/shared/lib/utils";
 import { PageHeader } from "@/shared/components/ui/page-header";
 import { Select } from "@/shared/components/ui/select";
-import { getStockTimeseries } from "../api/reports.api";
+import { getStockReport, getStockTimeseries } from "../api/reports.api";
 import {
   GRANULARITY_LABELS,
   REPORT_PRESETS,
@@ -30,6 +31,8 @@ import {
   type StockMode,
 } from "../reports.logic";
 import type { StockTimeseries } from "../types/reports";
+import { stockReportView } from "../stock-report.logic";
+import type { StockReport } from "../types/reports";
 import { ReportBarChart } from "./report-bar-chart";
 import { StockReportTab } from "./stock-report-tab";
 
@@ -78,12 +81,14 @@ function StockReports({ farmId, farmName, allLabel }: { farmId: string; farmName
   const [mode, setMode] = useState<StockMode>("value");
   const [tab, setTab] = useState<Tab>("charts");
   const [attempt, setAttempt] = useState(0);
+  const [stockAttempt, setStockAttempt] = useState(0);
   const range = useMemo(
     () => custom ?? presetRange(preset ?? "3m", vietnamToday()),
     [custom, preset],
   );
   const query = useMemo(() => ({ ...range, warehouseId }), [range, warehouseId]);
   const [result, setResult] = useState<{ query: typeof query; data?: StockTimeseries; error?: string } | null>(null);
+  const [stockResult, setStockResult] = useState<{ query: typeof query; data?: StockReport; error?: string } | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -105,36 +110,57 @@ function StockReports({ farmId, farmName, allLabel }: { farmId: string; farmName
     };
   }, [request, farmId, query, attempt]);
 
+  useEffect(() => {
+    let cancelled = false;
+    void getStockReport(request, { farmId, ...query })
+      .then(({ data }) => !cancelled && setStockResult({ query, data }))
+      .catch((error: unknown) => !cancelled && setStockResult({ query, error: reportErrorMessage(error) }));
+    return () => {
+      cancelled = true;
+    };
+  }, [request, farmId, query, stockAttempt]);
+
   const current = result?.query === query ? result : null;
+  const currentStock = stockResult?.query === query ? stockResult : null;
   const data = current?.data;
   const labels = data?.periods.map((p) => periodLabel(p.period, data.granularity)) ?? [];
   const totals = data ? reportTotals(data.periods) : null;
+  const stockTotals = currentStock?.data
+    ? stockReportView(currentStock.data.rows, { search: "", itemType: "" }).total
+    : null;
   const stock = data ? stockSeries(data.periods, mode) : null;
   const cost = data ? costSeries(data.periods) : null;
   const formatStock = mode === "value" ? formatVnd : (value: number) => `${value} phiếu`;
 
   return (
     <div className="space-y-6">
-      <section aria-label="Bộ lọc" className="space-y-4 rounded-xl border bg-card p-4">
-        <div className="flex flex-wrap items-center gap-2">
-          {REPORT_PRESETS.map(({ key, label }) => (
-            <Button
-              key={key}
-              type="button"
-              variant={!custom && preset === key ? "default" : "outline"}
-              aria-pressed={!custom && preset === key}
-              onClick={() => {
-                setPreset(key);
-                setCustom(null);
-                setCustomError(null);
-              }}
-            >
-              {label}
-            </Button>
-          ))}
-          <label className="ml-auto flex items-center gap-2 text-sm font-medium">
-            Kho
-            <Select value={warehouseId} onChange={(event) => setWarehouseId(event.target.value)} className="w-56">
+      <section aria-label="Bộ lọc" className="space-y-4 rounded-2xl border border-border bg-card p-4 shadow-xs sm:p-5">
+        <div className="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-4">
+            <span className="text-sm font-semibold text-foreground">Khoảng thời gian</span>
+            <div role="group" aria-label="Khoảng thời gian nhanh" className="inline-flex w-fit flex-wrap gap-1 rounded-xl bg-muted p-1">
+              {REPORT_PRESETS.map(({ key, label }) => (
+                <Button
+                  key={key}
+                  type="button"
+                  size="sm"
+                  variant={!custom && preset === key ? "default" : "ghost"}
+                  aria-pressed={!custom && preset === key}
+                  onClick={() => {
+                    setPreset(key);
+                    setCustom(null);
+                    setCustomError(null);
+                  }}
+                  className="min-w-[5.25rem]"
+                >
+                  {label}
+                </Button>
+              ))}
+            </div>
+          </div>
+          <label className="grid w-full gap-1.5 text-sm font-medium sm:grid-cols-[auto_minmax(0,1fr)] sm:items-center sm:gap-3 xl:w-auto">
+            <span>Kho</span>
+            <Select value={warehouseId} onChange={(event) => setWarehouseId(event.target.value)} className="w-full sm:w-64">
               <option value="">{allLabel}</option>
               {warehouses.map((warehouse) => (
                 <option key={warehouse.id} value={warehouse.id}>
@@ -144,45 +170,66 @@ function StockReports({ farmId, farmName, allLabel }: { farmId: string; farmName
             </Select>
           </label>
         </div>
-        <DateRangeFilter
-          onApply={({ dateFrom, dateTo }) => {
-            if (!dateFrom && !dateTo) {
-              setCustom(null);
-              setCustomError(null);
-              return;
-            }
-            const error = rangeError(dateFrom, dateTo);
-            setCustomError(error);
-            if (!error) setCustom({ dateFrom, dateTo });
-          }}
-        />
+        <div className="flex flex-col gap-3 border-t border-border pt-4 lg:flex-row lg:items-end lg:justify-between">
+          <DateRangeFilter
+            onApply={({ dateFrom, dateTo }) => {
+              if (!dateFrom && !dateTo) {
+                setCustom(null);
+                setCustomError(null);
+                return;
+              }
+              const error = rangeError(dateFrom, dateTo);
+              setCustomError(error);
+              if (!error) setCustom({ dateFrom, dateTo });
+            }}
+          />
+          <div className="flex max-w-full flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground lg:max-w-[34rem] lg:justify-end">
+            <span className="whitespace-nowrap font-semibold tabular-nums text-foreground">
+              {formatDay(range.dateFrom)} – {formatDay(range.dateTo)}
+            </span>
+            {data && (
+              <span className="whitespace-nowrap rounded-full bg-muted px-2.5 py-1 text-xs font-medium">
+                {GRANULARITY_LABELS[data.granularity]}
+              </span>
+            )}
+            <span className="whitespace-nowrap rounded-full bg-muted px-2.5 py-1 text-xs font-medium">
+              Giờ Việt Nam
+            </span>
+          </div>
+        </div>
         {customError && (
           <p role="alert" className="text-sm text-destructive">
             {customError}
           </p>
         )}
-        <p className="text-sm text-muted-foreground">
-          {formatDay(range.dateFrom)} – {formatDay(range.dateTo)}
-          {data && `, ${GRANULARITY_LABELS[data.granularity]}`} · giờ Việt Nam
-        </p>
       </section>
 
       {!current && <BeeLoader label="Đang tải thống kê…" />}
       {current?.error && <ErrorAlert message={current.error} onRetry={() => setAttempt((value) => value + 1)} />}
+      {currentStock?.error && tab === "charts" && <ErrorAlert message={currentStock.error} onRetry={() => setStockAttempt((value) => value + 1)} />}
+      <section aria-label="Tổng giá trị nhập xuất tồn trong kỳ" aria-busy={!stockTotals} className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <Metric icon={<Archive />} label="Giá trị tồn đầu" value={stockTotals ? formatVnd(stockTotals.opening) : "Đang tải…"} note="Theo ngày bắt đầu kỳ" />
+        <Metric icon={<ArrowDownToLine />} label="Giá trị nhập" value={stockTotals ? formatVnd(stockTotals.inbound) : "Đang tải…"} note="Nhập kho và điều chỉnh tăng" />
+        <Metric icon={<ArrowUpFromLine />} label="Giá trị xuất" value={stockTotals ? formatVnd(stockTotals.outbound) : "Đang tải…"} note="Xuất kho và điều chỉnh giảm" />
+        <Metric icon={<Boxes />} label="Giá trị tồn cuối" value={stockTotals ? formatVnd(stockTotals.closing) : "Đang tải…"} note="Theo ngày kết thúc kỳ" />
+      </section>
+      <p className="-mt-3 text-sm text-muted-foreground">
+        Chuyển kho và cấp phát/thu hồi được tách riêng trong bảng chi tiết; tổng tiền chỉ cộng giá trị VND, không cộng chéo đơn vị.
+      </p>
       {totals && (
-        <section aria-label="Tổng trong kỳ" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-          <Metric label="Giá trị nhập" value={formatVnd(totals.inboundValue)} note={`${totals.inboundDocuments} phiếu`} />
-          <Metric label="Giá trị xuất" value={formatVnd(totals.outboundValue)} note={`${totals.outboundDocuments} phiếu`} />
-          <Metric label="Chi phí mua hàng" value={formatVnd(totals.purchaseCost)} />
+        <section aria-label="Chi phí trong kỳ" className="grid gap-3 sm:grid-cols-2">
+          <Metric icon={<BadgeDollarSign />} label="Chi phí mua hàng" value={formatVnd(totals.purchaseCost)} note={`${totals.inboundDocuments} phiếu nhập`} compact />
           <Metric
-            label={data?.maintenanceScope === "ASSIGNED_WAREHOUSES" ? "Chi phí bảo trì (các kho được phân công)" : "Chi phí bảo trì (toàn trang trại)"}
+            icon={<Wrench />}
+            label={data?.maintenanceScope === "ASSIGNED_WAREHOUSES" ? "Chi phí bảo trì · kho được phân công" : "Chi phí bảo trì · toàn trang trại"}
             value={formatVnd(totals.maintenanceCost)}
-            note={`Tổng chi phí ${formatVnd(totals.totalCost)}${warehouseId ? " · bảo trì không lọc theo kho đã chọn" : ""}`}
+            note={`Tổng chi phí ${formatVnd(totals.totalCost)}${warehouseId ? " · không lọc theo kho" : ""}`}
+            compact
           />
         </section>
       )}
 
-      <div role="tablist" aria-label="Nội dung thống kê" className="flex gap-1 border-b">
+      <div role="tablist" aria-label="Nội dung thống kê" className="inline-flex flex-wrap gap-1 rounded-xl border border-border bg-muted p-1">
         {TABS.map(({ key, label }) => (
           <button
             key={key}
@@ -193,8 +240,8 @@ function StockReports({ farmId, farmName, allLabel }: { farmId: string; farmName
             aria-controls={`report-panel-${key}`}
             onClick={() => setTab(key)}
             className={cn(
-              "-mb-px border-b-2 px-4 py-2 text-sm font-medium transition-colors",
-              tab === key ? "border-primary text-foreground" : "border-transparent text-muted-foreground hover:text-foreground",
+              "rounded-lg px-4 py-2 text-sm font-semibold transition-colors",
+              tab === key ? "bg-secondary text-secondary-foreground shadow-xs" : "text-muted-foreground hover:bg-accent hover:text-accent-foreground",
             )}
           >
             {label}
@@ -205,18 +252,24 @@ function StockReports({ farmId, farmName, allLabel }: { farmId: string; farmName
       {tab === "stock" && (
         <div role="tabpanel" id="report-panel-stock" aria-labelledby="report-tab-stock">
           <StockReportTab
-            farmId={farmId}
             farmName={farmName}
             warehouseName={warehouses.find((warehouse) => warehouse.id === warehouseId)?.name ?? allLabel}
             query={query}
+            data={currentStock?.data}
+            loading={!currentStock && !currentStock?.error}
+            error={currentStock?.error}
+            onRetry={() => setStockAttempt((value) => value + 1)}
           />
         </div>
       )}
       {tab === "charts" && data && totals && stock && cost && (
         <div role="tabpanel" id="report-panel-charts" aria-labelledby="report-tab-charts" className="space-y-6">
-          <section className="space-y-3 rounded-xl border bg-card p-5">
+          <section className="space-y-4 rounded-2xl border border-border bg-card p-5 shadow-xs sm:p-6">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <h2 className="font-semibold">Nhập – xuất kho</h2>
+              <div>
+                <h2 className="text-lg font-semibold">Nhập – xuất kho</h2>
+                <p className="mt-1 text-sm text-muted-foreground">Biến động theo {data.granularity === "day" ? "ngày" : data.granularity === "week" ? "tuần" : "tháng"}</p>
+              </div>
               <div role="group" aria-label="Đơn vị" className="flex gap-1">
                 <Button type="button" variant={mode === "value" ? "default" : "outline"} aria-pressed={mode === "value"} onClick={() => setMode("value")}>
                   Giá trị (VND)
@@ -236,7 +289,7 @@ function StockReports({ farmId, farmName, allLabel }: { farmId: string; farmName
               formatTick={mode === "value" ? formatCompactVnd : String}
               ariaLabel={`Biểu đồ nhập xuất kho: nhập ${formatStock(mode === "value" ? totals.inboundValue : totals.inboundDocuments)}, xuất ${formatStock(mode === "value" ? totals.outboundValue : totals.outboundDocuments)}`}
             />
-            <p className="text-xs text-muted-foreground">
+            <p className="rounded-xl bg-muted/70 px-4 py-3 text-sm leading-relaxed text-muted-foreground">
               Nhập gồm phiếu nhập và điều chỉnh tăng; xuất gồm phiếu xuất và điều chỉnh giảm.{" "}
               {warehouseId ? "Đang xem một kho nên tính cả điều chuyển đến/đi." : "Toàn trang trại nên không tính điều chuyển giữa các kho."}{" "}
               Không tính cấp phát, hoàn trả thiết bị. Giá trị theo giá bình quân gia quyền di động của từng kho.
@@ -244,8 +297,11 @@ function StockReports({ farmId, farmName, allLabel }: { farmId: string; farmName
             </p>
           </section>
 
-          <section className="space-y-3 rounded-xl border bg-card p-5">
-            <h2 className="font-semibold">Chi phí theo thời gian</h2>
+          <section className="space-y-4 rounded-2xl border border-border bg-card p-5 shadow-xs sm:p-6">
+            <div>
+              <h2 className="text-lg font-semibold">Chi phí theo thời gian</h2>
+              <p className="mt-1 text-sm text-muted-foreground">Phân bổ chi phí mua hàng và bảo trì trong kỳ</p>
+            </div>
             <ReportBarChart
               stacked
               labels={labels}
@@ -259,7 +315,7 @@ function StockReports({ farmId, farmName, allLabel }: { farmId: string; farmName
               formatTick={formatCompactVnd}
               ariaLabel={`Biểu đồ chi phí: tổng ${formatVnd(totals.totalCost)}`}
             />
-            <p className="text-xs text-muted-foreground">
+            <p className="rounded-xl bg-muted/70 px-4 py-3 text-sm leading-relaxed text-muted-foreground">
               Mua hàng tính theo ngày duyệt phiếu nhập{warehouseId ? " của kho đã chọn" : ""}.{" "}
               {maintenanceScopeNote(data.maintenanceScope, Boolean(warehouseId))}
             </p>
@@ -270,12 +326,17 @@ function StockReports({ farmId, farmName, allLabel }: { farmId: string; farmName
   );
 }
 
-function Metric({ label, value, note }: { label: string; value: string; note?: string }) {
+function Metric({ label, value, note, icon, compact = false }: { label: string; value: string; note?: string; icon: React.ReactNode; compact?: boolean }) {
   return (
-    <div className="rounded-xl border bg-card p-4">
-      <p className="text-sm text-muted-foreground">{label}</p>
-      <p className="mt-1 text-xl font-semibold tabular-nums">{value}</p>
-      {note && <p className="mt-1 text-xs text-muted-foreground">{note}</p>}
+    <div className={cn("flex min-w-0 items-start justify-between gap-3 rounded-2xl border border-border bg-card p-4 shadow-xs sm:p-5", compact && "items-center")}>
+      <div className="min-w-0">
+        <p className="text-sm font-medium text-muted-foreground">{label}</p>
+        <p className={cn("mt-2 break-words text-xl font-bold tabular-nums tracking-tight text-foreground", compact && "text-2xl")}>{value}</p>
+        {note && <p className="mt-2 text-sm leading-snug text-muted-foreground">{note}</p>}
+      </div>
+      <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary [&_svg]:size-5" aria-hidden="true">
+        {icon}
+      </span>
     </div>
   );
 }

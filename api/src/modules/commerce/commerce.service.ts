@@ -65,6 +65,7 @@ type AvailabilityFlags = {
 export interface ProductListFilters {
   region?: StoreRegion;
   category?: string;
+  kind?: 'asset' | 'stock';
   q?: string;
   minPrice?: number;
   maxPrice?: number;
@@ -121,7 +122,7 @@ export class CommerceService {
     filters: ProductListFilters = {},
   ) {
     this.assertPagination(pagination);
-    const { category, minPrice, maxPrice, sort } = filters;
+    const { category, kind, minPrice, maxPrice, sort } = filters;
     const keyword = filters.q?.trim();
 
     if (
@@ -136,6 +137,22 @@ export class CommerceService {
     const conditions: SQL[] = [];
 
     if (category) conditions.push(eq(catalog.categorySlug, category));
+
+    if (kind) {
+      const trackingModeCondition =
+        kind === 'asset'
+          ? sql`${items.trackingMode} = 'ASSET'`
+          : sql`${items.trackingMode} IN ('QUANTITY', 'LOT')`;
+      conditions.push(
+        sql`EXISTS (
+          SELECT 1 FROM ${storeProductVariants}
+          JOIN ${units} ON ${units.id} = ${storeProductVariants.unitId}
+          WHERE ${storeProductVariants.productId} = ${catalog.id}
+            AND ${this.eligibleVariantConditions()}
+            AND ${this.soldBy(trackingModeCondition)}
+        )`,
+      );
+    }
 
     if (keyword) {
       conditions.push(

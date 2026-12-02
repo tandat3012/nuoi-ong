@@ -106,9 +106,9 @@ export function InventoryLedgerPage({
       {/* Filter Section */}
       <section
         aria-label="Lọc lịch sử biến động"
-        className="rounded-xl border border-border bg-card p-4 shadow-2xs space-y-3.5"
+        className="space-y-4 rounded-2xl border border-border bg-card p-4 shadow-2xs sm:p-5"
       >
-        <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-border/50">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/60 pb-3">
           <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
             Bộ lọc & Tìm kiếm biến động
           </span>
@@ -124,99 +124,105 @@ export function InventoryLedgerPage({
           )}
         </div>
 
-        {/* Quick Search */}
-        <div className="relative">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground pointer-events-none" />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Tìm nhanh theo tên, mã vật tư, mã chứng từ (PX-, NK-), lô hoặc người thực hiện..."
-            className="w-full h-9.5 rounded-lg border border-border bg-background pl-9 pr-8 text-xs font-medium text-foreground placeholder:text-muted-foreground focus:outline-2 focus:outline-primary transition-colors"
-          />
-          {searchQuery && (
-            <button
-              type="button"
-              onClick={() => setSearchQuery("")}
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground cursor-pointer"
-            >
-              <X className="size-3.5" />
-            </button>
-          )}
+        <div className="grid gap-4 xl:grid-cols-[minmax(18rem,0.9fr)_minmax(0,2fr)]">
+          <label className="grid content-start gap-1.5 text-sm font-medium text-foreground">
+            Tìm kiếm biến động
+            <span className="relative block">
+              <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+              <input
+                type="search"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Tên, mã vật tư/kho, lô hoặc chứng từ..."
+                aria-label="Tìm kiếm biến động"
+                className="h-10 w-full rounded-lg border border-border bg-background pl-9 pr-9 text-sm font-normal text-foreground placeholder:text-muted-foreground focus:outline-2 focus:outline-primary transition-colors"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery("")}
+                  aria-label="Xóa nội dung tìm kiếm"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground cursor-pointer"
+                >
+                  <X className="size-4" aria-hidden="true" />
+                </button>
+              )}
+            </span>
+          </label>
+
+          <div className="grid gap-3 sm:grid-cols-3">
+            <label className="grid gap-1.5 text-sm font-medium text-foreground">
+              Kho lưu trữ
+              <Select
+                value={filters.warehouseId ?? ""}
+                onChange={(event) =>
+                  ledger.changeWarehouse(event.target.value || undefined)
+                }
+                disabled={references.isLoading || Boolean(references.error)}
+                className="h-10 font-normal text-sm"
+              >
+                <option value="">Tất cả kho</option>
+                {filters.warehouseId && !warehouseKnown && (
+                  <option value={filters.warehouseId}>
+                    Kho đã chọn không có trong trang trại này
+                  </option>
+                )}
+                {references.warehouses.map((warehouse) => (
+                  <WarehouseOption key={warehouse.id} warehouse={warehouse} />
+                ))}
+              </Select>
+            </label>
+
+            <label className="grid gap-1.5 text-sm font-medium text-foreground">
+              Vật tư
+              <Select
+                value={filters.itemId ?? ""}
+                onChange={(event) =>
+                  ledger.changeItem(event.target.value || undefined)
+                }
+                disabled={references.isLoading || Boolean(references.error)}
+                className="h-10 font-normal text-sm"
+              >
+                <option value="">Tất cả vật tư</option>
+                {filters.itemId && !itemKnown && (
+                  <option value={filters.itemId}>
+                    Vật tư đã chọn không có trong trang trại này
+                  </option>
+                )}
+                {references.items.map(({ item }) => (
+                  <option key={item.id} value={item.id}>
+                    {item.code} · {item.name}
+                    {item.status === "INACTIVE" ? " (Ngừng hoạt động)" : ""}
+                  </option>
+                ))}
+              </Select>
+            </label>
+
+            <label className="grid gap-1.5 text-sm font-medium text-foreground">
+              Loại biến động
+              <Select
+                value={filters.transactionType ?? ""}
+                onChange={(event) =>
+                  ledger.changeType(
+                    (event.target.value || undefined) as
+                      InventoryTransactionType | undefined,
+                  )
+                }
+                className="h-10 font-normal text-sm"
+              >
+                <option value="">Tất cả loại biến động</option>
+                {TRANSACTION_TYPES.map((type) => (
+                  <option key={type.value} value={type.value}>
+                    {type.label}
+                  </option>
+                ))}
+              </Select>
+            </label>
+          </div>
         </div>
 
-        <div className="grid gap-3 sm:grid-cols-3">
-          <label className="grid gap-1.5 text-xs font-medium text-foreground">
-            Kho lưu trữ
-            <Select
-              value={filters.warehouseId ?? ""}
-              onChange={(event) =>
-                ledger.changeWarehouse(event.target.value || undefined)
-              }
-              disabled={references.isLoading || Boolean(references.error)}
-              className="font-normal text-xs h-9"
-            >
-              <option value="">Tất cả kho</option>
-              {filters.warehouseId && !warehouseKnown && (
-                <option value={filters.warehouseId}>
-                  Kho đã chọn không có trong trang trại này
-                </option>
-              )}
-              {references.warehouses.map((warehouse) => (
-                <WarehouseOption key={warehouse.id} warehouse={warehouse} />
-              ))}
-            </Select>
-          </label>
-
-          <label className="grid gap-1.5 text-xs font-medium text-foreground">
-            Vật tư
-            <Select
-              value={filters.itemId ?? ""}
-              onChange={(event) =>
-                ledger.changeItem(event.target.value || undefined)
-              }
-              disabled={references.isLoading || Boolean(references.error)}
-              className="font-normal text-xs h-9"
-            >
-              <option value="">Tất cả vật tư</option>
-              {filters.itemId && !itemKnown && (
-                <option value={filters.itemId}>
-                  Vật tư đã chọn không có trong trang trại này
-                </option>
-              )}
-              {references.items.map(({ item }) => (
-                <option key={item.id} value={item.id}>
-                  {item.code} · {item.name}
-                  {item.status === "INACTIVE" ? " (Ngừng hoạt động)" : ""}
-                </option>
-              ))}
-            </Select>
-          </label>
-
-          <label className="grid gap-1.5 text-xs font-medium text-foreground">
-            Loại biến động
-            <Select
-              value={filters.transactionType ?? ""}
-              onChange={(event) =>
-                ledger.changeType(
-                  (event.target.value || undefined) as
-                    InventoryTransactionType | undefined,
-                )
-              }
-              className="font-normal text-xs h-9"
-            >
-              <option value="">Tất cả loại biến động</option>
-              {TRANSACTION_TYPES.map((type) => (
-                <option key={type.value} value={type.value}>
-                  {type.label}
-                </option>
-              ))}
-            </Select>
-          </label>
-        </div>
-
-        <div className="pt-2 border-t border-border/40">
-          <DateRangeFilter onApply={ledger.changeDateRange} />
+        <div className="border-t border-border/50 pt-4">
+          <DateRangeFilter layout="expanded" onApply={ledger.changeDateRange} />
         </div>
       </section>
 

@@ -1,7 +1,7 @@
 "use client";
 
 import { useFarmPermissions } from "@/features/materials/hooks/use-farm-permissions";
-import { useState, useMemo } from "react";
+import { useEffect, useState } from "react";
 import type { InventoryFilters } from "../types/inventory";
 import { useInventoryList } from "../hooks/use-inventory-list";
 import { useInventoryReferences } from "../hooks/use-inventory-references";
@@ -82,6 +82,7 @@ function FarmInventoryPage({
   const [refreshToken, setRefreshToken] = useState(0);
   const [adjustmentOpen, setAdjustmentOpen] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState("");
   // Only approvers act on the count, so only they get the badge.
   const pendingCount = usePendingAdjustmentCount(
     farmId,
@@ -250,21 +251,16 @@ function CurrentBalancesView({
     inventory.changeItem(undefined);
     inventory.changeLot(undefined);
     inventory.changeAsset(undefined);
+    inventory.changeSearch(undefined);
     setSearchQuery("");
   };
 
-  // Client-side instant filter on current page items
-  const displayedBalances = useMemo(() => {
-    if (!searchQuery.trim()) return inventory.balances;
-    const query = searchQuery.trim().toLowerCase();
-    return inventory.balances.filter(
-      (b) =>
-        b.item.name.toLowerCase().includes(query) ||
-        b.item.code.toLowerCase().includes(query) ||
-        b.warehouse.name.toLowerCase().includes(query) ||
-        (b.lot?.lotCode && b.lot.lotCode.toLowerCase().includes(query))
-    );
-  }, [inventory.balances, searchQuery]);
+  useEffect(() => {
+    const timeout = window.setTimeout(() => {
+      inventory.changeSearch(searchQuery);
+    }, 300);
+    return () => window.clearTimeout(timeout);
+  }, [inventory.changeSearch, searchQuery]);
 
   return (
     <div className="space-y-5">
@@ -318,17 +314,19 @@ function CurrentBalancesView({
         <div className="relative">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground pointer-events-none" />
           <input
+            aria-label="Tìm tồn kho theo tên, mã vật tư, mã vạch hoặc mã lô"
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Tìm nhanh theo tên, mã vật tư hoặc mã lô..."
+            placeholder="Tìm theo tên, mã vật tư, mã vạch hoặc mã lô..."
             className="w-full h-9.5 rounded-lg border border-border bg-background pl-9 pr-8 text-xs font-medium text-foreground placeholder:text-muted-foreground focus:outline-2 focus:outline-primary transition-colors"
           />
           {searchQuery && (
             <button
               type="button"
               onClick={() => setSearchQuery("")}
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground cursor-pointer"
+              aria-label="Xóa nội dung tìm kiếm"
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-sm text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary cursor-pointer"
             >
               <X className="size-3.5" />
             </button>
@@ -518,7 +516,7 @@ function CurrentBalancesView({
             Thử lại
           </button>
         </div>
-      ) : displayedBalances.length === 0 ? (
+      ) : inventory.balances.length === 0 ? (
         <div className="rounded-xl border border-border bg-card p-8 text-center">
           <p className="text-sm font-medium text-foreground">
             {hasActiveFilters
@@ -538,7 +536,7 @@ function CurrentBalancesView({
         </div>
       ) : (
         <InventoryTable
-          rows={displayedBalances}
+          rows={inventory.balances}
           onOpenLedgerItem={onOpenLedgerItem}
         />
       )}

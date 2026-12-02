@@ -147,6 +147,55 @@
   --color-store-newsletter-action-foreground: var(--store-newsletter-action-foreground);
 }
 
+/* Management workspace theme, scoped to the authenticated administration shell. */
+body:has(.management-shell) {
+  --background: #fffaf2;
+  --foreground: #452515;
+  --card: #ffffff;
+  --card-foreground: #452515;
+  --popover: #ffffff;
+  --popover-foreground: #452515;
+  --primary: #c76a00;
+  --primary-foreground: #ffffff;
+  --secondary: #ffedc2;
+  --secondary-foreground: #713b1d;
+  --muted: #f7efe4;
+  --muted-foreground: #78685d;
+  --accent: #fff2dd;
+  --accent-foreground: #713b1d;
+  --border: #ead8c5;
+  --input: #c9ad92;
+  --ring: #c76a00;
+}
+
+.management-shell table tbody {
+  font-size: 0.875rem;
+}
+
+.management-shell table tbody .text-xs {
+  font-size: 0.8125rem;
+}
+
+.dark body:has(.management-shell) {
+  --background: #14110e;
+  --foreground: #f5efe6;
+  --card: #1c1814;
+  --card-foreground: #f5efe6;
+  --popover: #1c1814;
+  --popover-foreground: #f5efe6;
+  --primary: #f59e0b;
+  --primary-foreground: #1c140e;
+  --secondary: #26201a;
+  --secondary-foreground: #fcd34d;
+  --muted: #201b16;
+  --muted-foreground: #a39688;
+  --accent: #2c241c;
+  --accent-foreground: #fde68a;
+  --border: #2e261f;
+  --input: #75665a;
+  --ring: #f59e0b;
+}
+
 /* Storefront Scoped Semantic Theme (Mộc Ong) */
 .storefront {
   /* Surfaces: Warm cream canvas & clean white card surfaces */

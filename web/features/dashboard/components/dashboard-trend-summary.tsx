@@ -3,10 +3,13 @@
 import * as React from 'react';
 import Link from 'next/link';
 import { BarChart3, ArrowRight } from 'lucide-react';
+import { CategoryScale, Chart as ChartJS, Filler, Legend, LinearScale, LineElement, PointElement, Tooltip, type ChartOptions } from 'chart.js';
+import { Line } from 'react-chartjs-2';
 import { useAuthenticatedRequest } from '@/features/auth';
-import { ReportBarChart } from '@/features/reports/components/report-bar-chart';
 import { formatVndCurrency } from '@/shared/lib/currency';
 import { Skeleton } from '@/shared/components/ui/skeleton';
+
+ChartJS.register(CategoryScale, LinearScale, PointElement, LineElement, Filler, Tooltip, Legend);
 
 interface TrendSummaryProps {
   farmId: string;
@@ -79,57 +82,98 @@ export function DashboardTrendSummary({ farmId, canManageWarehouse = true }: Tre
   const labels = periods.map((p) => formatPeriodLabel(p.period));
   const inboundData = periods.map((p) => Number(p.inboundValue) || 0);
   const outboundData = periods.map((p) => Number(p.outboundValue) || 0);
+  const hasTrendValues = inboundData.some((value) => value > 0) || outboundData.some((value) => value > 0);
 
   const series = [
-    { label: 'Nhập kho', data: inboundData, color: '#15803d' },
-    { label: 'Xuất kho', data: outboundData, color: '#a16207' },
+    { label: 'Nhập kho', data: inboundData, color: '#d97706' },
+    { label: 'Xuất kho', data: outboundData, color: '#78350f' },
   ];
 
+  const chartOptions: ChartOptions<'line'> = {
+    responsive: true,
+    maintainAspectRatio: false,
+    interaction: { mode: 'index', intersect: false },
+    plugins: {
+      legend: { position: 'bottom', labels: { color: '#806b59', usePointStyle: true, boxWidth: 10, padding: 18 } },
+      tooltip: {
+        callbacks: {
+          label: (item) => `${item.dataset.label}: ${formatVndCurrency(Number(item.raw)) ?? '0 ₫'}`,
+        },
+      },
+    },
+    scales: {
+      x: { ticks: { color: '#806b59', maxRotation: 0, autoSkip: true }, grid: { display: false } },
+      y: {
+        beginAtZero: true,
+        ticks: {
+          color: '#806b59',
+          precision: 0,
+          callback: (value) => {
+            const amount = Number(value);
+            if (amount >= 1_000_000) return `${(amount / 1_000_000).toFixed(1)} tr`;
+            if (amount >= 1_000) return `${(amount / 1_000).toFixed(0)} k`;
+            return `${amount}`;
+          },
+        },
+        grid: { color: 'rgba(143, 103, 67, 0.12)' },
+      },
+    },
+  };
+
   return (
-    <div className="flex flex-col justify-between rounded-xl border border-border bg-card p-4 shadow-2xs">
+    <div className="flex h-full flex-col justify-between rounded-2xl border border-[#ead8c4] bg-[#fffefd] p-5 shadow-[0_2px_10px_rgba(93,55,27,0.06)] sm:p-6">
       <div>
-        <div className="flex items-center justify-between pb-3 border-b border-border/60">
+        <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#efe1d1] pb-4">
           <div>
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
-              <BarChart3 className="size-3.5 text-primary" />
-              <span>Biến động Nhập - Xuất (14 ngày gần nhất)</span>
+            <h3 className="flex items-center gap-2 text-base font-bold tracking-tight text-[#512b17] sm:text-lg">
+              <BarChart3 className="size-5 text-[#d97706]" />
+              <span>Biến động nhập - xuất</span>
             </h3>
-            <p className="text-[0.7rem] text-muted-foreground mt-0.5">
-              Đơn vị: Đồng (VND) theo giá bình quân di động
+            <p className="mt-1 text-sm text-[#806b59]">
+              Giá trị nhập và xuất theo ngày · 14 ngày gần nhất · VND
             </p>
           </div>
           <Link
             href="/reports"
-            className="text-xs font-medium text-primary hover:underline flex items-center gap-0.5"
+            className="inline-flex items-center gap-1 text-sm font-semibold text-[#a6530c] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d97706]"
           >
             <span>Báo cáo chi tiết</span>
             <ArrowRight className="size-3" />
           </Link>
         </div>
 
-        <div className="mt-3 w-full">
+        <div className="mt-4 w-full">
           {isLoading ? (
-            <div className="h-72 flex items-end gap-2 px-4 pb-2">
+            <div className="flex h-64 items-end gap-2 px-4 pb-2 sm:h-72">
               {Array.from({ length: 10 }, (_, i) => (
                 <Skeleton key={i} className="flex-1 rounded-t-md" style={{ height: `${20 + (i % 5) * 15}%` }} />
               ))}
             </div>
-          ) : periods.length === 0 ? (
-            <div className="h-72 flex items-center justify-center text-xs text-muted-foreground">
-              Không có dữ liệu biến động kho trong 14 ngày qua.
+          ) : periods.length === 0 || !hasTrendValues ? (
+            <div className="flex h-64 flex-col items-center justify-center gap-2 text-center text-sm text-[#806b59] sm:h-72">
+              <span className="font-semibold text-[#5b3d27]">Chưa có biến động nhập hoặc xuất kho</span>
+              <span>trong 14 ngày gần nhất.</span>
             </div>
           ) : (
-            <ReportBarChart
-              ariaLabel="Biểu đồ nhập xuất kho 14 ngày gần nhất"
-              labels={labels}
-              series={series}
-              formatValue={(val) => formatVndCurrency(val) ?? '0 ₫'}
-              formatTick={(val) => {
-                if (val >= 1_000_000) return `${(val / 1_000_000).toFixed(1)} tr`;
-                if (val >= 1_000) return `${(val / 1_000).toFixed(0)} k`;
-                return `${val}`;
-              }}
-            />
+            <div className="h-64 w-full sm:h-72" role="img" aria-label="Biểu đồ giá trị nhập và xuất kho trong 14 ngày gần nhất">
+              <Line
+                options={chartOptions}
+                data={{
+                  labels,
+                  datasets: series.map(({ label, data: values, color }) => ({
+                    label,
+                    data: values,
+                    borderColor: color,
+                    backgroundColor: `${color}20`,
+                    fill: true,
+                    tension: 0.35,
+                    pointRadius: 2.5,
+                    pointHoverRadius: 5,
+                    borderWidth: 2.5,
+                  })),
+                }}
+              />
+            </div>
           )}
         </div>
       </div>
