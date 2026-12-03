@@ -315,7 +315,10 @@ function FarmTransfersScreen() {
       params: { farmId: selectedFarmId },
     })
       .then(({ data }) => {
-        if (!cancelled) setDetailTransfer({ id: openId, transfer: data.transfer });
+        if (!cancelled) {
+          setDetailTransfer({ id: openId, transfer: data.transfer });
+          setDetailError(null);
+        }
       })
       .catch((requestError: unknown) => {
         if (!cancelled) setDetailError({ id: openId, message: errorMessage(requestError) });
@@ -420,7 +423,7 @@ function FarmTransfersScreen() {
             <ArrowLeft className="size-4" aria-hidden="true" />
             Danh sách phiếu điều chuyển
           </Button>
-          <Button variant="outline" onClick={reloadList} disabled={loading} className="gap-2">
+          <Button variant="outline" onClick={() => { if (!lock.locked) reloadList(); }} disabled={loading || lock.locked} className="gap-2">
             <RefreshCw className={`size-4 ${loading ? "animate-spin" : ""}`} aria-hidden="true" />
             Làm mới
           </Button>

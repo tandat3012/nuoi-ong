@@ -256,7 +256,7 @@ function StockReports({ farmId, farmName, allLabel }: { farmId: string; farmName
             warehouseName={warehouses.find((warehouse) => warehouse.id === warehouseId)?.name ?? allLabel}
             query={query}
             data={currentStock?.data}
-            loading={!currentStock && !currentStock?.error}
+            loading={!currentStock}
             error={currentStock?.error}
             onRetry={() => setStockAttempt((value) => value + 1)}
           />

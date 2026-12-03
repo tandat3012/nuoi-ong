@@ -339,7 +339,6 @@ function FarmCountDetailScreen({
   const historyRevision = attempt;
 
   async function reload() {
-    setActionError(null);
     setAttempt((value) => value + 1);
   }
 
@@ -410,7 +409,7 @@ function FarmCountDetailScreen({
         badge={<StockDocumentStatusBadge status={count.status} label={STATUS_LABELS[count.status] ?? count.status} size="large" />}
         actions={(
           <div className="flex flex-col items-end gap-1">
-            <Button variant="outline" onClick={() => void reload()} disabled={lock.locked} className="h-9 gap-2 text-sm font-medium">
+            <Button variant="outline" onClick={() => { setActionError(null); void reload(); }} disabled={lock.locked} className="h-9 gap-2 text-sm font-medium">
               <RefreshCw className="size-4" aria-hidden="true" />Làm mới
             </Button>
             {updated && <span className="text-xs text-muted-foreground">Cập nhật: {updated}</span>}
