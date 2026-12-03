@@ -2,7 +2,10 @@
 
 import * as React from 'react';
 import Link from 'next/link';
-import { Layers, Wrench, Boxes, History, QrCode } from 'lucide-react';
+import { History, QrCode } from 'lucide-react';
+import { InventoryTrackingBadge } from './inventory-tracking-badge';
+import { ItemQrButton } from '@/features/qr/item-qr-dialog';
+import { Button } from '@/shared/components/ui/button';
 import type { InventoryBalance } from '../types/inventory';
 import {
   formatInventoryQuantity,
@@ -20,16 +23,19 @@ export function InventoryTable({ rows, onOpenLedgerItem }: InventoryTableProps) 
   return (
     <div className="overflow-x-auto rounded-xl border border-border bg-card shadow-2xs">
       <table className="w-full min-w-[950px] text-left text-sm">
+        <caption className="sr-only">
+          Số dư tồn kho theo vật tư, kho, cách theo dõi và lô hàng
+        </caption>
         <thead className="border-b border-border bg-muted/60 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
           <tr>
-            <th className="px-4 py-3.5">Mã vật tư</th>
-            <th className="px-4 py-3.5">Tên vật tư</th>
-            <th className="px-4 py-3.5">Kho lưu trữ</th>
-            <th className="px-4 py-3.5">Theo dõi</th>
-            <th className="px-4 py-3.5">Lô hàng</th>
-            <th className="px-4 py-3.5">Hạn sử dụng</th>
-            <th className="px-4 py-3.5 text-right">Tồn hiện tại</th>
-            <th className="px-4 py-3.5 text-center w-20">Thao tác</th>
+            <th scope="col" className="px-4 py-3.5">Mã vật tư</th>
+            <th scope="col" className="px-4 py-3.5">Tên vật tư</th>
+            <th scope="col" className="px-4 py-3.5">Kho lưu trữ</th>
+            <th scope="col" className="px-4 py-3.5">Theo dõi</th>
+            <th scope="col" className="px-4 py-3.5">Lô hàng</th>
+            <th scope="col" className="px-4 py-3.5">Hạn sử dụng</th>
+            <th scope="col" className="px-4 py-3.5 text-right">Tồn hiện tại</th>
+            <th scope="col" className="px-4 py-3.5 text-center w-36">Thao tác</th>
           </tr>
         </thead>
         <tbody className="divide-y divide-border/50">
@@ -60,22 +66,7 @@ export function InventoryTable({ rows, onOpenLedgerItem }: InventoryTableProps) 
 
                 {/* Tracking Mode Badge */}
                 <td className="px-4 py-3">
-                  {row.item.trackingMode === 'LOT' ? (
-                    <span className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-medium bg-purple-500/10 text-purple-700 dark:text-purple-300 border border-purple-200/50">
-                      <Layers className="size-3" />
-                      Theo lô
-                    </span>
-                  ) : row.item.trackingMode === 'ASSET' ? (
-                    <span className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-medium bg-blue-500/10 text-blue-700 dark:text-blue-300 border border-blue-200/50">
-                      <Wrench className="size-3" />
-                      Theo tài sản
-                    </span>
-                  ) : (
-                    <span className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-medium bg-muted text-muted-foreground border border-border">
-                      <Boxes className="size-3" />
-                      Số lượng
-                    </span>
-                  )}
+                  <InventoryTrackingBadge mode={row.item.trackingMode} />
                 </td>
 
                 {/* Lot Details */}
@@ -133,30 +124,29 @@ export function InventoryTable({ rows, onOpenLedgerItem }: InventoryTableProps) 
                 <td className="px-4 py-3 text-center">
                   <div className="flex items-center justify-center gap-1">
                     {onOpenLedgerItem ? (
-                      <button
-                        type="button"
+                      <Button
+                        variant="ghost"
+                        size="sm"
                         onClick={() => onOpenLedgerItem(row.item.id)}
-                        className="grid size-8 place-items-center rounded-lg text-muted-foreground hover:bg-secondary hover:text-primary transition-colors cursor-pointer"
+                        aria-label={`Xem lịch sử biến động: ${row.item.code} · ${row.item.name}`}
+                        className="h-8 gap-1 px-2 text-xs font-medium text-muted-foreground hover:bg-secondary hover:text-primary"
                         title="Xem lịch sử biến động của vật tư này"
                       >
-                        <History className="size-4" />
-                      </button>
+                        <History className="size-3.5" aria-hidden="true" />
+                        <span>Lịch sử</span>
+                      </Button>
                     ) : (
                       <Link
                         href={`/inventory?view=ledger&itemId=${row.item.id}`}
-                        className="grid size-8 place-items-center rounded-lg text-muted-foreground hover:bg-secondary hover:text-primary transition-colors"
+                        aria-label={`Xem lịch sử biến động: ${row.item.code} · ${row.item.name}`}
+                        className="inline-flex h-8 items-center gap-1 rounded-lg px-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-secondary hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                         title="Xem lịch sử biến động của vật tư này"
                       >
-                        <History className="size-4" />
+                        <History className="size-3.5" aria-hidden="true" />
+                        <span>Lịch sử</span>
                       </Link>
                     )}
-                    <Link
-                      href={`/scan/item/${row.item.id}`}
-                      className="grid size-8 place-items-center rounded-lg text-muted-foreground hover:bg-secondary hover:text-primary transition-colors"
-                      title="Xem thông tin và mã QR"
-                    >
-                      <QrCode className="size-4" />
-                    </Link>
+                    <ItemQrButton itemId={row.item.id} compact />
                   </div>
                 </td>
               </tr>

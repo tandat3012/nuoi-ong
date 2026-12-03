@@ -381,6 +381,7 @@ export const STOREFRONT_CONFIG = {
     { label: "Trang chủ", href: "/", isImplemented: true },
     { label: "Tất cả sản phẩm", href: "/products", isImplemented: true },
     { label: "Vật tư", href: "/products?category=vat-tu", isImplemented: true },
+    { label: "Bao bì mật ong", href: "/products?category=bao-bi-mat-ong", isImplemented: true },
     {
       label: "Tài sản",
       href: "/products?category=tai-san",

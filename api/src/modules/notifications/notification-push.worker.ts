@@ -21,6 +21,16 @@ import {
   type PushWorkerOptions,
 } from './push-worker.options';
 
+function describeDatabaseError(error: unknown) {
+  if (!(error instanceof Error)) return 'Unknown database error';
+  const code = 'code' in error && typeof error.code === 'string' ? error.code : null;
+  const safeMessage = error.message
+    .replace(/postgres(?:ql)?:\/\/[^\s"']+/gi, '[database-url-redacted]')
+    .replace(/password\s*[=:]\s*[^\s,;]+/gi, 'password=[redacted]')
+    .slice(0, 300);
+  return `${error.name}${code ? ` [${code}]` : ''}: ${safeMessage}`;
+}
+
 @Injectable()
 export class NotificationPushWorker
   implements OnApplicationBootstrap, OnModuleDestroy
@@ -50,9 +60,9 @@ export class NotificationPushWorker
     if (this.stopped) return;
     this.timer = setTimeout(() => {
       void this.runOnce()
-        .catch(() =>
+        .catch((error: unknown) =>
           this.logger.error(
-            'Push worker database cycle failed; retrying next cycle',
+            `Push worker database cycle failed; retrying next cycle. ${describeDatabaseError(error)}`,
           ),
         )
         .finally(() => this.schedule(this.options.pollMs));

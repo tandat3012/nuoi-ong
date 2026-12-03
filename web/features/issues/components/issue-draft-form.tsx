@@ -23,6 +23,7 @@ import { IssueMaintenancePicker } from "./issue-maintenance-picker";
 import { AssetLookup } from "@/features/assets";
 import { PageHeader } from "@/shared/components/ui/page-header";
 import { Button } from "@/shared/components/ui/button";
+import { managementPrimaryActionClassName } from "@/shared/lib/management-ui";
 import { Textarea } from "@/shared/components/ui/textarea";
 import { Select } from "@/shared/components/ui/select";
 import { Input } from "@/shared/components/ui/input";
@@ -658,7 +659,7 @@ export function IssueDraftForm({
           <Button
             type="submit"
             disabled={isSaving}
-            className="h-9 text-xs font-semibold shadow-xs"
+            className={`h-9 text-xs font-semibold ${initial ? '' : managementPrimaryActionClassName}`}
           >
             {isSaving ? "Đang lưu..." : initial ? "Lưu thay đổi" : "Lưu phiếu nháp"}
           </Button>

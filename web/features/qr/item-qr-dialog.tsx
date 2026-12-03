@@ -15,7 +15,13 @@ import {
 } from "@/shared/components/ui/dialog";
 import { getItemQr, qrErrorMessage, type ItemQr } from "./qr.api";
 
-export function ItemQrButton({ itemId }: { itemId: string }) {
+export function ItemQrButton({
+  itemId,
+  compact = false,
+}: {
+  itemId: string;
+  compact?: boolean;
+}) {
   const { selectedFarmId: farmId } = useAuthContext();
   const request = useAuthenticatedRequest();
   const [open, setOpen] = useState(false);
@@ -37,13 +43,17 @@ export function ItemQrButton({ itemId }: { itemId: string }) {
     <Dialog open={open} onOpenChange={setOpen}>
       <Button
         type="button"
-        variant="outline"
+        variant={compact ? "ghost" : "outline"}
         size="sm"
-        className="gap-1.5"
+        className={compact
+          ? "h-8 gap-1 px-2 text-xs font-medium text-muted-foreground hover:bg-secondary hover:text-primary"
+          : "gap-1.5"}
         onClick={() => {
           setOpen(true);
           load();
         }}
+        aria-label="Xem mã QR mặt hàng"
+        title="Xem mã QR mặt hàng"
       >
         <QrCode className="size-3.5" aria-hidden="true" />
         <span>Mã QR</span>

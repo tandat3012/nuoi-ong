@@ -97,7 +97,7 @@ export function WarehouseFilterToolbar({
                   type="button"
                   onClick={() => handleSearchInputChange('')}
                   aria-label="Xóa từ khóa tìm kiếm"
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground cursor-pointer"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-sm text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary cursor-pointer"
                 >
                   <X className="size-4" />
                 </button>

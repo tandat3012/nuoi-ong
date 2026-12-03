@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useAuthenticatedRequest } from "@/features/auth/hooks/use-authenticated-request";
 import { ApiError } from "@/shared/api/client";
 import type { PaginatedResponse } from "@/shared/api/contracts";
@@ -49,6 +49,14 @@ export function useIssueList(farmId: string) {
 
   const current =
     result?.farmId === farmId && result.filters === filters ? result : null;
+  const updateSearch = useCallback((search?: string) => {
+    setFilters((previous) => ({
+      ...previous,
+      search: search?.trim() || undefined,
+      page: 1,
+    }));
+  }, []);
+
   return {
     filters,
     issues: current?.response?.data ?? [],
@@ -57,6 +65,7 @@ export function useIssueList(farmId: string) {
     error: current?.error,
     changeStatus: (status?: IssueStatus) =>
       setFilters((previous) => ({ ...previous, status, page: 1 })),
+    changeSearch: updateSearch,
     changeDateRange: (range: { dateFrom: string; dateTo: string }) =>
       setFilters((previous) => ({ ...previous, ...range, page: 1 })),
     changePage: (page: number) =>

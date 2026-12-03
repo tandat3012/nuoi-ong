@@ -34,6 +34,7 @@ export function ProductsMobileFilter({
 }: ProductsMobileFilterProps) {
   const [open, setOpen] = React.useState(false);
   const selectedCategory = criteria.category;
+  const selectedKind = criteria.kind;
 
   return (
     <Sheet open={open} onOpenChange={setOpen}>
@@ -80,24 +81,52 @@ export function ProductsMobileFilter({
               <Link
                 href={buildProductsHref(
                   { ...criteria, page: 1 },
-                  { category: undefined },
+                  { category: undefined, kind: undefined },
                 )}
                 onClick={() => setOpen(false)}
                 className={cn(
                   'flex items-center justify-between rounded-xl px-4 py-2.5 text-sm font-medium transition-colors',
-                  !selectedCategory
+                  !selectedCategory && !selectedKind
                     ? 'bg-store-category-selected text-store-category-selected-foreground font-semibold shadow-2xs'
                     : 'text-foreground hover:bg-[#faf4ea] dark:hover:bg-muted',
                 )}
               >
                 <span>Tất cả sản phẩm</span>
-                {!selectedCategory && (
+                {!selectedCategory && !selectedKind && (
                   <Check
                     className="size-4 shrink-0 text-amber-400"
                     aria-hidden="true"
                   />
                 )}
               </Link>
+
+              {([
+                { kind: 'stock', label: 'Vật tư' },
+                { kind: 'asset', label: 'Tài sản' },
+              ] as const).map(({ kind, label }) => {
+                const isSelected = selectedKind === kind;
+                return (
+                  <Link
+                    key={`mobile-kind-${kind}`}
+                    href={buildProductsHref(
+                      { ...criteria, page: 1 },
+                      { category: undefined, kind },
+                    )}
+                    onClick={() => setOpen(false)}
+                    className={cn(
+                      'flex items-center justify-between rounded-xl px-4 py-2.5 text-sm font-medium transition-colors',
+                      isSelected
+                        ? 'bg-store-category-selected text-store-category-selected-foreground font-semibold shadow-2xs'
+                        : 'text-foreground hover:bg-[#faf4ea] dark:hover:bg-muted',
+                    )}
+                  >
+                    <span>{label}</span>
+                    {isSelected && (
+                      <Check className="size-4 shrink-0 text-amber-400" aria-hidden="true" />
+                    )}
+                  </Link>
+                );
+              })}
 
               {/* Các danh mục cụ thể */}
               {categories.map((cat) => {

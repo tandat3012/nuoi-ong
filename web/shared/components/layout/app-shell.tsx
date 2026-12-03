@@ -1,9 +1,8 @@
 import * as React from 'react';
-import Link from 'next/link';
 import { SidebarNavigation } from './sidebar-navigation';
 import { HeaderBar } from './header-bar';
-import { BrandMark } from './brand-mark';
 import { RouteAccessGate } from './route-access-gate';
+import { DashboardSidebarBrand } from './dashboard-sidebar-brand';
 
 export function AppShell({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
@@ -15,20 +14,12 @@ export function AppShell({ children }: Readonly<{ children: React.ReactNode }>) 
         Đi tới nội dung chính
       </a>
 
-      <div className="min-h-screen bg-muted dark:bg-background lg:grid lg:grid-cols-[16rem_1fr]">
+      <div className="management-shell min-h-screen bg-background lg:grid lg:grid-cols-[12.5rem_minmax(0,1fr)]">
         {/* Desktop persistent sidebar */}
-        <aside className="hidden border-r border-border bg-card lg:sticky lg:top-0 lg:flex lg:h-screen lg:flex-col">
-          <div className="flex h-14 items-center gap-2.5 border-b border-border px-5">
-            <Link href="/dashboard" className="flex items-center gap-2.5 font-semibold tracking-tight text-foreground">
-              <BrandMark />
-              <div>
-                <p className="text-sm font-bold leading-tight">Nuôi Ong</p>
-                <p className="text-[0.65rem] text-muted-foreground font-medium">Quản lý nông trại</p>
-              </div>
-            </Link>
-          </div>
+        <aside className="relative isolate hidden border-r border-border bg-background lg:sticky lg:top-0 lg:flex lg:h-screen lg:flex-col">
+          <DashboardSidebarBrand />
 
-          <div className="flex-1 overflow-y-auto px-3.5 py-4">
+          <div className="relative z-10 min-h-0 flex-1 overflow-y-auto px-3.5 pt-4 pb-8">
             <SidebarNavigation />
           </div>
         </aside>

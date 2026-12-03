@@ -2,13 +2,15 @@
 
 import * as React from 'react';
 import Link from 'next/link';
-import { RefreshCw, Plus, ScanLine, ArrowDownToLine, ArrowUpFromLine, ClipboardCheck } from 'lucide-react';
+import { RefreshCw, Plus, ScanLine, ArrowDownToLine, ArrowUpFromLine, ClipboardCheck, CalendarDays } from 'lucide-react';
 import { Badge } from '@/shared/components/ui/badge';
 import { Button } from '@/shared/components/ui/button';
+import { FarmSwitcher } from '@/features/auth/components/farm-switcher';
+import { NotificationBell } from '@/features/notifications';
+import { UserButton } from '@clerk/nextjs';
 import { formatRoleName } from '../types/dashboard';
 
 interface DashboardHeaderProps {
-  farmName?: string;
   roleCode?: string;
   isStoreFarm?: boolean;
   onRefresh?: () => void;
@@ -17,7 +19,6 @@ interface DashboardHeaderProps {
 }
 
 export function DashboardHeader({
-  farmName,
   roleCode,
   onRefresh,
   isRefreshing = false,
@@ -56,35 +57,38 @@ export function DashboardHeader({
   }, []);
 
   return (
-    <header className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between pb-2 border-b border-border/60">
-      <div className="space-y-1.5">
-        <div className="flex flex-wrap items-center gap-2.5">
-          <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
-            {farmName ? `Trang trại ${farmName}` : 'Bảng Điều Khiển'}
-          </h1>
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/10 px-2 py-0.5 text-xs font-medium text-emerald-700 dark:text-emerald-400">
-            <span className="size-1.5 rounded-full bg-emerald-500 animate-pulse" />
-            Vận hành
-          </span>
+    <header className="border-b border-[#ead8c4] pb-4">
+      <div className="flex min-w-0 items-center justify-between gap-4">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <h1 className="text-3xl font-bold tracking-tight text-[#492615] sm:text-[2.5rem]">Tổng quan</h1>
           {roleCode && (
-            <Badge variant="outline" className="text-xs font-normal">
+            <Badge variant="outline" className="rounded-full border-[#efcfaa] bg-[#fff3df] px-3 py-1 text-xs font-semibold text-[#8d4a11]">
               {formatRoleName(roleCode)}
             </Badge>
           )}
         </div>
-        <p className="text-sm text-muted-foreground capitalize">
-          {todayFormatted} • Bảng điều khiển quản trị và chỉ số hoạt động
-        </p>
+        <div className="hidden shrink-0 items-center gap-3 lg:flex">
+          <NotificationBell />
+          <UserButton />
+        </div>
       </div>
 
-      <div className="flex items-center gap-2 self-start sm:self-auto">
+      <div className="mt-3 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="min-w-0 sm:max-w-md">
+          <FarmSwitcher className="max-w-full" wide />
+        </div>
+        <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+          <span className="inline-flex h-10 items-center gap-2 rounded-lg border border-[#efd9c1] bg-white/80 px-3 text-sm text-[#755b49] capitalize">
+            <CalendarDays className="size-4 text-[#a16207]" aria-hidden="true" />
+            {todayFormatted}
+          </span>
         {onRefresh && (
           <Button
             variant="outline"
             size="sm"
             onClick={onRefresh}
             disabled={isRefreshing}
-            className="h-9 gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground"
+            className="h-10 gap-2 rounded-lg border-[#e8d4bd] bg-white px-3 text-sm font-semibold text-[#6c4328] hover:bg-[#fff2dc] hover:text-[#8d4a11]"
             title="Làm mới dữ liệu"
           >
             <RefreshCw className={`size-3.5 ${isRefreshing ? 'animate-spin text-primary' : ''}`} />
@@ -99,7 +103,7 @@ export function DashboardHeader({
               variant="default"
               size="sm"
               onClick={() => setQuickMenuOpen((prev) => !prev)}
-              className="h-9 gap-1.5 text-xs font-semibold shadow-xs"
+              className="h-10 gap-2 rounded-lg bg-[#d97706] px-4 text-sm font-semibold text-white shadow-sm hover:bg-[#b85f08]"
               aria-expanded={quickMenuOpen}
               aria-haspopup="menu"
             >
@@ -120,7 +124,7 @@ export function DashboardHeader({
                   onClick={() => setQuickMenuOpen(false)}
                   className="flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs font-medium text-foreground hover:bg-secondary/60 transition-colors"
                 >
-                  <ArrowDownToLine className="size-4 text-emerald-600 dark:text-emerald-400" />
+                  <ArrowDownToLine className="size-4 text-primary" />
                   <span>Tạo phiếu nhập kho</span>
                 </Link>
                 <Link
@@ -128,7 +132,7 @@ export function DashboardHeader({
                   onClick={() => setQuickMenuOpen(false)}
                   className="flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs font-medium text-foreground hover:bg-secondary/60 transition-colors"
                 >
-                  <ArrowUpFromLine className="size-4 text-amber-600 dark:text-amber-400" />
+                  <ArrowUpFromLine className="size-4 text-primary" />
                   <span>Tạo phiếu xuất kho</span>
                 </Link>
                 <Link
@@ -136,7 +140,7 @@ export function DashboardHeader({
                   onClick={() => setQuickMenuOpen(false)}
                   className="flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs font-medium text-foreground hover:bg-secondary/60 transition-colors"
                 >
-                  <ClipboardCheck className="size-4 text-blue-600 dark:text-blue-400" />
+                  <ClipboardCheck className="size-4 text-primary" />
                   <span>Phiếu kiểm kê kho</span>
                 </Link>
                 <div className="my-1 border-t border-border/50" />
@@ -145,13 +149,14 @@ export function DashboardHeader({
                   onClick={() => setQuickMenuOpen(false)}
                   className="flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs font-medium text-foreground hover:bg-secondary/60 transition-colors"
                 >
-                  <ScanLine className="size-4 text-purple-600 dark:text-purple-400" />
+                  <ScanLine className="size-4 text-primary" />
                   <span>Quét mã QR tra cứu</span>
                 </Link>
               </div>
             )}
           </div>
         )}
+        </div>
       </div>
     </header>
   );

@@ -9,6 +9,7 @@ import {
   WarehouseLotSelect,
 } from "@/features/inventory";
 import { HistoryPanel } from "@/features/history";
+import { InventoryTrackingBadge } from "@/features/inventory/components/inventory-tracking-badge";
 import { ApiError } from "@/shared/api/client";
 import { Button } from "@/shared/components/ui/button";
 import { Input } from "@/shared/components/ui/input";
@@ -95,6 +96,7 @@ export function StockDocumentLines({
   onChanged,
   onError,
   onClose,
+  title,
 }: {
   kind: LineDocumentKind;
   farmId: string;
@@ -110,6 +112,7 @@ export function StockDocumentLines({
   onChanged: () => void;
   onError: (message: string | null) => void;
   onClose: () => void;
+  title?: string;
 }) {
   const request = useAuthenticatedRequest();
   const counts = kind === "stock-counts";
@@ -293,11 +296,11 @@ export function StockDocumentLines({
     >
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-3">
         <div className="flex items-center gap-2">
-          <h2 className="text-sm font-semibold text-foreground">
-            {counts ? "Chi tiết phiếu kiểm kê" : "Dòng hàng phiếu"}
+          <h2 className={`${counts ? "text-base" : "text-lg"} font-semibold text-foreground`}>
+            {title ?? "Dòng hàng phiếu"}
           </h2>
           {detail && (
-            <span className="rounded-md border border-border bg-muted/60 px-2 py-0.5 font-mono text-xs font-bold text-foreground">
+            <span className={`rounded-md border border-border bg-muted/60 px-2 py-0.5 font-mono font-bold text-foreground ${counts ? "text-xs" : "text-sm"}`}>
               {documentCodeLabel(
                 detail.header.transferCode ?? detail.header.countCode,
                 id, counts ? "KK" : "CK",
@@ -320,7 +323,7 @@ export function StockDocumentLines({
                   numbering: numberingDraft(detail.header),
                 });
               }}
-              className="h-8 text-xs font-medium"
+              className={`h-8 font-medium ${counts ? "text-xs" : "text-sm"}`}
             >
               Sửa nháp
             </Button>
@@ -334,7 +337,7 @@ export function StockDocumentLines({
               onClose();
             }}
             disabled={isSaving}
-            className="h-8 text-xs font-medium"
+            className={`h-8 font-medium ${counts ? "text-xs" : "text-sm"}`}
           >
             Đóng
           </Button>
@@ -365,11 +368,12 @@ export function StockDocumentLines({
           )}
           {counts && !lines.length && <p role="status" className="text-sm text-muted-foreground">Phiếu chưa có dòng kiểm kê.</p>}
           <div className="overflow-x-auto rounded-lg border border-border bg-card">
-            <table className="w-full text-left text-sm">
-              <thead className="border-b border-border bg-muted/40 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+            <table className={`w-full text-left ${counts ? "text-sm" : "text-base"}`}>
+              <thead className={`border-b border-border bg-muted/40 font-semibold uppercase tracking-wider text-muted-foreground ${counts ? "text-xs" : "text-sm"}`}>
                 <tr>
                   {[
                     "Hàng hóa",
+                    ...(!counts ? ["Đơn vị theo dõi"] : []),
                     counts ? "Lô / tài sản" : "Lô",
                     ...(counts
                       ? ["Sổ sách", "Thực tế", "Chênh lệch"]
@@ -392,7 +396,17 @@ export function StockDocumentLines({
                     : line.itemId;
                   return (
                     <tr key={line.id}>
-                      <td className="px-3 py-2">{label}</td>
+                      <td className="px-3 py-2">
+                        <span className="font-medium">{label}</span>
+                      </td>
+                      {!counts && (
+                        <td className="px-3 py-2">
+                          <InventoryTrackingBadge
+                            mode={line.trackingMode ?? items.find((item) => item.id === line.itemId)?.trackingMode ?? "QUANTITY"}
+                            size="large"
+                          />
+                        </td>
+                      )}
                       <td className="px-3 py-2">
                         {line.assetId
                           ? `${line.assetCode ?? "Tài sản"} · ${

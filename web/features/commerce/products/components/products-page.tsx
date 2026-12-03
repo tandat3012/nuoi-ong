@@ -52,7 +52,7 @@ export async function ProductsPage({
     ? categories.find((c) => c.slug === category)
     : undefined;
   const selectedCategoryName = categoryItem?.name ?? category;
-  const { heading, description } = getListingHeadingAndDescription(
+  const listingCopy = getListingHeadingAndDescription(
     category,
     selectedCategoryName,
     category
@@ -60,6 +60,16 @@ export async function ProductsPage({
       : undefined,
     q,
   );
+  const { heading, description } =
+    !category && criteria.kind
+      ? {
+          heading: criteria.kind === 'asset' ? 'Tài sản' : 'Vật tư',
+          description:
+            criteria.kind === 'asset'
+              ? 'Sản phẩm có quy cách được quản lý theo từng tài sản định danh.'
+              : 'Sản phẩm được quản lý theo số lượng hoặc lô hàng trong kho.',
+        }
+      : listingCopy;
 
   // 1. Xử lý trường hợp URL trực tiếp chứa tham số lọc/tìm kiếm không hợp lệ
   if (validationError) {

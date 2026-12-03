@@ -2,7 +2,7 @@ import type { NumberingOptions } from '@/features/stock-documents';
 export type ReceiptStatus = 'DRAFT' | 'PENDING_APPROVAL' | 'CONFIRMED' | 'REJECTED' | 'CANCELLED';
 
 export const RECEIPT_STATUS_LABELS: Record<ReceiptStatus, string> = {
-  DRAFT: 'Nháp',
+  DRAFT: 'Bản nháp',
   PENDING_APPROVAL: 'Chờ duyệt',
   CONFIRMED: 'Đã xác nhận',
   REJECTED: 'Đã từ chối',
@@ -40,6 +40,7 @@ export interface Receipt {
 export interface ReceiptFilters {
   page: number;
   pageSize: number;
+  search?: string;
   status?: ReceiptStatus;
   warehouseId?: string;
   dateFrom?: string;
