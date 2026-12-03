@@ -2,6 +2,11 @@ import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 import { isVndAmount } from '../../common/money';
 import {
+  CreateSupplierDto,
+  UpdateSupplierDto,
+} from '../catalog/dto/catalog.dto';
+import { WorkProfileDto } from '../personnel/dto/personnel.dto';
+import {
   CreateStoreVariantDto,
   UpdateStoreVariantDto,
 } from '../store-admin/dto/store-variant.dto';
@@ -15,6 +20,34 @@ import {
 } from './store-order.rules';
 
 describe('Store order boundaries', () => {
+  it('validates Vietnamese mobile numbers consistently for orders, suppliers and personnel', async () => {
+    const types: (new () => object)[] = [
+      CreateStoreOrderDto,
+      CreateSupplierDto,
+      UpdateSupplierDto,
+      WorkProfileDto,
+    ];
+    for (const Type of types) {
+      for (const [phone, valid] of [
+        ['0912345678', true],
+        [' 0351234567 ', true],
+        ['091234567', false],
+        ['09123456789', false],
+        ['0212345678', false],
+        ['+84912345678', false],
+        ['abcdefghij', false],
+      ] as const) {
+        const errors = await validate(plainToInstance(Type, { phone }));
+        expect(errors.some((error) => error.property === 'phone')).toBe(!valid);
+      }
+    }
+    for (const Type of types.slice(1)) {
+      for (const phone of [undefined, null, '']) {
+        const errors = await validate(plainToInstance(Type, { phone }));
+        expect(errors.some((error) => error.property === 'phone')).toBe(false);
+      }
+    }
+  });
   it('keeps fractional stock steps exact without changing the sale price unit', () => {
     expect(stockQuantity(quantityMillis('0.125') * 3n)).toBe('0.375');
     expect(checkedMoney(185000n * 3n)).toBe('555000');

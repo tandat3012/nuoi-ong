@@ -1,7 +1,8 @@
 'use client';
 
 import Link from 'next/link';
-import { startTransition, useEffect, useState, useMemo } from 'react';
+import { useRouter } from 'next/navigation';
+import { startTransition, useEffect, useState } from 'react';
 
 import { useAuthenticatedRequest, useAuthContext, useFarmMembership } from '@/features/auth';
 import { ApiError } from '@/shared/api/client';
@@ -10,12 +11,11 @@ import type { PaginatedResponse } from '@/shared/api/contracts';
 import { Select } from '@/shared/components/ui/select';
 import { Input } from '@/shared/components/ui/input';
 import { Button } from '@/shared/components/ui/button';
+import { managementPrimaryActionClassName } from '@/shared/lib/management-ui';
 import { WarehouseLotSelect } from '@/features/inventory';
 import {
   canCreateStockDocuments,
   StockDocumentLines,
-  StockDocumentReview,
-  stockDocumentActions,
   useStockDocumentLock,
   useStockDocumentQuery,
   DOCUMENT_CODE_HINT,
@@ -26,9 +26,11 @@ import {
   numberingOptionsPayload,
   NumberingOptionsFields,
 } from '@/features/stock-documents';
-import { shouldReloadAfterFailure, stockDocumentErrorMessage } from '@/features/stock-documents/stock-document.logic';
+import { stockDocumentErrorMessage } from '@/features/stock-documents/stock-document.logic';
 import { useNotificationRefresh } from '@/features/notifications';
 import { BeeLoader } from '@/shared/components/ui/bee-loader';
+import { DateRangeFilter } from '@/shared/components/ui/date-range-filter';
+import { StockDocumentStatusBadge } from '@/features/stock-documents/stock-document-status-badge';
 import { CountAssetFields, type CountAssetValue } from './count-asset-fields';
 import { CountSummaryBar } from './count-summary-bar';
 import {
@@ -37,10 +39,12 @@ import {
   Search,
   RotateCcw,
   ClipboardCheck,
-  Eye,
-  Check,
   AlertTriangle,
   Info,
+  RefreshCw,
+  ArrowRight,
+  CalendarDays,
+  Warehouse as WarehouseIcon,
 } from 'lucide-react';
 
 type Warehouse = { id: string; code: string; name: string };
@@ -51,6 +55,7 @@ type Count = {
   externalReference?: string | null;
   requestedCode?: string | null;
   warehouseId: string;
+  countDate?: string;
   status: 'DRAFT' | 'COUNTING' | 'PENDING_APPROVAL' | 'CONFIRMED' | 'REJECTED' | 'CANCELLED';
   note: string | null;
   createdByMemberId: string | null;
@@ -62,48 +67,12 @@ type CountResponse = {
 };
 
 const STATUS_LABELS: Record<Count['status'], string> = {
-  DRAFT: 'Nháp',
+  DRAFT: 'Bản nháp',
   COUNTING: 'Đang kiểm',
   PENDING_APPROVAL: 'Chờ duyệt',
   CONFIRMED: 'Đã xác nhận',
   REJECTED: 'Đã từ chối',
   CANCELLED: 'Đã hủy',
-};
-
-const STATUS_CONFIG: Record<
-  Count['status'],
-  { label: string; dotClass: string; badgeClass: string }
-> = {
-  CONFIRMED: {
-    label: 'Đã xác nhận',
-    dotClass: 'bg-emerald-500',
-    badgeClass: 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/20',
-  },
-  COUNTING: {
-    label: 'Đang kiểm',
-    dotClass: 'bg-violet-500',
-    badgeClass: 'bg-violet-500/10 text-violet-700 dark:text-violet-400 border-violet-500/20',
-  },
-  PENDING_APPROVAL: {
-    label: 'Chờ duyệt',
-    dotClass: 'bg-sky-500',
-    badgeClass: 'bg-sky-500/10 text-sky-700 dark:text-sky-400 border-sky-500/20',
-  },
-  DRAFT: {
-    label: 'Nháp',
-    dotClass: 'bg-amber-500',
-    badgeClass: 'bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-500/20',
-  },
-  REJECTED: {
-    label: 'Đã từ chối',
-    dotClass: 'bg-rose-500',
-    badgeClass: 'bg-rose-500/10 text-rose-700 dark:text-rose-400 border-rose-500/20',
-  },
-  CANCELLED: {
-    label: 'Đã hủy',
-    dotClass: 'bg-zinc-400',
-    badgeClass: 'bg-muted text-muted-foreground border-border',
-  },
 };
 
 const warehouseName = (warehouses: Warehouse[], id: string) =>
@@ -124,6 +93,7 @@ export function CountsScreen() {
 
 function FarmCountsScreen() {
   const request = useAuthenticatedRequest();
+  const router = useRouter();
   const { selectedFarmId, isLoading: authLoading, error: authError } = useAuthContext();
   const { membership } = useFarmMembership();
   const viewer = { roles: membership?.roles ?? [], memberId: membership?.memberId };
@@ -166,20 +136,31 @@ function FarmCountsScreen() {
     return () => { cancelled = true; };
   }, [request, selectedFarmId]);
 
+  // Keep after the other state hooks: stock-document-interaction.test.mjs seeds state by call order.
+  const [numbering, setNumbering] = useState(numberingDraft);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
+  const [dateRange, setDateRange] = useState({ dateFrom: '', dateTo: '' });
+  const [dateFilterResetKey, setDateFilterResetKey] = useState(0);
+
+  useEffect(() => {
+    const timeout = window.setTimeout(() => {
+      setPage(1);
+      setDebouncedSearch(searchQuery.trim());
+    }, 300);
+    return () => window.clearTimeout(timeout);
+  }, [searchQuery]);
+
   useEffect(() => {
     if (!selectedFarmId) return;
     let cancelled = false;
     startTransition(() => { setLoading(true); setError(null); });
-    void request<PaginatedResponse<Count>>('/stock-counts', { params: { farmId: selectedFarmId, page, pageSize: 20, status: status === 'ALL' ? undefined : status } })
+    void request<PaginatedResponse<Count>>('/stock-counts', { params: { farmId: selectedFarmId, page, pageSize: 20, status: status === 'ALL' ? undefined : status, search: debouncedSearch || undefined, dateFrom: dateRange.dateFrom || undefined, dateTo: dateRange.dateTo || undefined } })
       .then((response) => { if (!cancelled) { setCounts(response.data); setLoadedFarmId(selectedFarmId); setTotalPages(response.page.totalPages); setTotalItems(response.page.totalItems); } })
       .catch((requestError: unknown) => { if (!cancelled) { setCounts([]); setError(errorMessage(requestError)); } })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
-  }, [page, request, selectedFarmId, status, revision]);
-
-  // Keep after the other state hooks: stock-document-interaction.test.mjs seeds state by call order.
-  const [numbering, setNumbering] = useState(numberingDraft);
-  const [searchQuery, setSearchQuery] = useState('');
+  }, [page, request, selectedFarmId, status, revision, debouncedSearch, dateRange.dateFrom, dateRange.dateTo]);
 
   const selectedItem = items.find((item) => item.id === form.itemId);
 
@@ -200,88 +181,43 @@ function FarmCountsScreen() {
     } catch (requestError) { setError(errorMessage(requestError)); } finally { setSaving(false); lock.release(); }
   }
 
-  async function changeCount(id: string, action: 'confirm' | 'cancel') {
-    if (!selectedFarmId || !lock.acquire()) return;
-    setActionError(null);
-    try {
-      await request<CountResponse>(`/stock-counts/${id}/${action}`, { method: 'POST', params: { farmId: selectedFarmId } });
-      setLoadedFarmId(null);
-      setRevision((value) => value + 1);
-      setPage(1);
-    } catch (requestError) {
-      setActionError(errorMessage(requestError));
-      if (shouldReloadAfterFailure(requestError instanceof ApiError ? requestError.status : null)) reloadList();
-    } finally {
-      lock.release();
-    }
-  }
-
   const visibleCounts = loadedFarmId === selectedFarmId ? counts : [];
 
-  const displayedCounts = useMemo(() => {
-    if (!searchQuery.trim()) return visibleCounts;
-    const query = searchQuery.trim().toLowerCase();
-    return visibleCounts.filter((c) => {
-      const code = (c.countCode ?? '').toLowerCase();
-      const whName = warehouseName(warehouses, c.warehouseId).toLowerCase();
-      const note = (c.note ?? '').toLowerCase();
-      const ref = (c.externalReference ?? '').toLowerCase();
-      return (
-        code.includes(query) ||
-        whName.includes(query) ||
-        note.includes(query) ||
-        ref.includes(query)
-      );
-    });
-  }, [visibleCounts, warehouses, searchQuery]);
+  const displayedCounts = visibleCounts;
 
   if (authLoading) return <BeeLoader label="Đang tải trang trại..." />;
   if (authError) return <p role="alert">{authError.message}</p>;
   if (!selectedFarmId) return <p>Vui lòng chọn trang trại để xem phiếu kiểm kê.</p>;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <PageHeader
         title="Kiểm kê kho"
         description="Nhập số thực tế, đối chiếu snapshot và xác nhận chênh lệch tồn kho."
+        actions={(
+          <div className="flex items-center gap-2">
+            {canWrite && (
+              <Button
+                onClick={() => setShowForm((value) => !value)}
+                className={`h-9 gap-1.5 text-sm font-semibold ${showForm ? '' : managementPrimaryActionClassName}`}
+              >
+                {showForm ? <><X className="size-4" aria-hidden="true" /><span>Đóng biểu mẫu</span></> : <><Plus className="size-4" aria-hidden="true" /><span>Tạo phiếu mới</span></>}
+              </Button>
+            )}
+            <Button variant="outline" size="sm" onClick={reloadList} disabled={loading} className="h-9 gap-1.5 text-sm font-medium">
+              <RefreshCw className={`size-3.5 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />
+              <span>Tải lại</span>
+            </Button>
+          </div>
+        )}
       />
 
       {/* Summary KPI Bar */}
       <CountSummaryBar counts={visibleCounts} totalItems={totalItems} />
 
-      {/* Collapsible Count Creation Card */}
-      {canWrite && (
-        <section className="rounded-xl border border-border bg-card shadow-2xs transition-colors">
-          <div className="flex items-center justify-between p-4 sm:p-5">
-            <div>
-              <h2 className="text-sm font-semibold text-foreground">Tạo phiếu kiểm kê</h2>
-              <p className="text-xs text-muted-foreground">
-                Lập phiếu đối chiếu số lượng thực tế với tồn hệ thống
-              </p>
-            </div>
-            <Button
-              variant={showForm ? 'outline' : 'default'}
-              size="sm"
-              onClick={() => setShowForm((value) => !value)}
-              className="h-8 gap-1.5 text-xs font-semibold shadow-xs"
-            >
-              {showForm ? (
-                <>
-                  <X className="size-3.5" aria-hidden="true" />
-                  <span>Đóng form</span>
-                </>
-              ) : (
-                <>
-                  <Plus className="size-3.5" aria-hidden="true" />
-                  <span>Tạo phiếu mới</span>
-                </>
-              )}
-            </Button>
-          </div>
-
-          {showForm && (
-            <form onSubmit={createCount} className="space-y-4 border-t border-border p-4 sm:p-5">
-              <p className="font-mono text-xs text-muted-foreground">
+      {canWrite && showForm && (
+            <form onSubmit={createCount} className="space-y-4 rounded-2xl border border-border bg-card p-4 shadow-2xs sm:p-5">
+              <p className="font-mono text-sm text-muted-foreground">
                 {DOCUMENT_CODE_HINT}
               </p>
 
@@ -291,7 +227,7 @@ function FarmCountsScreen() {
 
               <div className="grid gap-4 sm:grid-cols-2">
                 <div>
-                  <label className="mb-1 block text-xs font-semibold text-foreground">
+                  <label className="mb-1 block text-sm font-semibold text-foreground">
                     Kho kiểm kê *
                   </label>
                   <Select
@@ -302,7 +238,7 @@ function FarmCountsScreen() {
                       setForm({ ...form, warehouseId: event.target.value, lotId: '' });
                       setAssetLine({ assetId: '', result: 'GOOD', foundLocation: null });
                     }}
-                    className="h-9 text-xs"
+                    className="h-9 text-sm"
                   >
                     <option value="">Chọn kho kiểm kê</option>
                     {warehouses.map((warehouse) => (
@@ -314,7 +250,7 @@ function FarmCountsScreen() {
                 </div>
 
                 <div>
-                  <label className="mb-1 block text-xs font-semibold text-foreground">
+                  <label className="mb-1 block text-sm font-semibold text-foreground">
                     Vật tư / Thiết bị *
                   </label>
                   <Select
@@ -325,7 +261,7 @@ function FarmCountsScreen() {
                       setForm({ ...form, itemId: event.target.value, lotId: '' });
                       setAssetLine({ assetId: '', result: 'GOOD', foundLocation: null });
                     }}
-                    className="h-9 text-xs"
+                    className="h-9 text-sm"
                   >
                     <option value="">Chọn vật tư / thiết bị</option>
                     {items.map((item) => (
@@ -338,7 +274,7 @@ function FarmCountsScreen() {
 
                 {selectedItem?.trackingMode === 'LOT' && (
                   <div>
-                    <label className="mb-1 block text-xs font-semibold text-foreground">
+                    <label className="mb-1 block text-sm font-semibold text-foreground">
                       Lô hàng kiểm kê *
                     </label>
                     <WarehouseLotSelect
@@ -363,7 +299,7 @@ function FarmCountsScreen() {
                   </div>
                 ) : (
                   <div>
-                    <label className="mb-1 block text-xs font-semibold text-foreground">
+                    <label className="mb-1 block text-sm font-semibold text-foreground">
                       Số lượng thực tế *
                     </label>
                     <Input
@@ -374,13 +310,13 @@ function FarmCountsScreen() {
                       onChange={(event) => setForm({ ...form, actualQuantity: event.target.value })}
                       aria-label="Số lượng thực tế"
                       placeholder="Nhập số lượng đếm được"
-                      className="h-9 text-xs tabular-nums font-medium"
+                      className="h-9 text-sm tabular-nums font-medium"
                     />
                   </div>
                 )}
 
                 <div className="sm:col-span-2">
-                  <label className="mb-1 block text-xs font-semibold text-foreground">
+                  <label className="mb-1 block text-sm font-semibold text-foreground">
                     Ghi chú chênh lệch
                   </label>
                   <Input
@@ -388,13 +324,13 @@ function FarmCountsScreen() {
                     onChange={(event) => setForm({ ...form, note: event.target.value })}
                     aria-label="Ghi chú chênh lệch"
                     placeholder="Lý do chênh lệch hoặc mô tả tình trạng..."
-                    className="h-9 text-xs"
+                    className="h-9 text-sm"
                   />
                 </div>
               </div>
 
               <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between border-t border-border pt-3">
-                <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                <div className="flex items-center gap-1.5 text-sm text-muted-foreground">
                   <Info className="size-4 shrink-0 text-primary" aria-hidden="true" />
                   <span>
                     Thiết bị/dụng cụ (ASSET) kiểm từng tài sản. Thiếu sẽ trừ tồn, hỏng thành chưa dùng được.{" "}
@@ -414,20 +350,18 @@ function FarmCountsScreen() {
                     (selectedItem?.trackingMode === 'ASSET' && !assetLine.assetId)
                   }
                   type="submit"
-                  className="h-9 self-end px-5 text-xs font-semibold shadow-xs"
+                  className={`h-9 self-end px-5 text-sm font-semibold ${managementPrimaryActionClassName}`}
                 >
                   {saving ? 'Đang tạo...' : 'Tạo phiếu nháp'}
                 </Button>
               </div>
             </form>
-          )}
-        </section>
       )}
 
       {error && (
         <div
           role="alert"
-          className="flex items-center gap-2 rounded-xl border border-destructive/30 bg-destructive/10 p-4 text-xs font-medium text-destructive"
+          className="flex items-center gap-2 rounded-xl border border-destructive/30 bg-destructive/10 p-4 text-sm font-medium text-destructive"
         >
           <AlertTriangle className="size-4 shrink-0" aria-hidden="true" />
           <span>{error}</span>
@@ -437,7 +371,7 @@ function FarmCountsScreen() {
       {actionError && (
         <div
           role="alert"
-          className="flex items-center gap-2 rounded-xl border border-destructive/30 bg-destructive/10 p-4 text-xs font-medium text-destructive"
+          className="flex items-center gap-2 rounded-xl border border-destructive/30 bg-destructive/10 p-4 text-sm font-medium text-destructive"
         >
           <AlertTriangle className="size-4 shrink-0" aria-hidden="true" />
           <span>{actionError}</span>
@@ -461,212 +395,197 @@ function FarmCountsScreen() {
         />
       )}
 
-      {/* Counts List Section */}
-      <section className="overflow-hidden rounded-xl border border-border bg-card shadow-2xs">
-        {/* Header & Filter Controls */}
-        <div className="flex flex-col gap-3 border-b border-border p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
-          <div>
-            <h2 className="text-sm font-semibold text-foreground">Danh sách phiếu kiểm kê</h2>
-            <p className="text-xs text-muted-foreground">{totalItems} phiếu trong hệ thống</p>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2.5">
-            {/* Quick Search */}
-            <div className="relative min-w-[14rem]">
-              <Search className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+      {/* Filters and search follow the receipt list's shared visual pattern. */}
+      <section
+        aria-label="Lọc danh sách phiếu kiểm kê"
+        className="space-y-4 rounded-2xl border border-border bg-card p-4 shadow-2xs sm:p-5"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/60 pb-3">
+          <span className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">
+            Bộ lọc &amp; Tìm kiếm chứng từ
+          </span>
+          {(status !== 'ALL' || searchQuery.trim() || dateRange.dateFrom || dateRange.dateTo) && (
+            <button
+              type="button"
+              onClick={() => {
+                setStatus('ALL');
+                setSearchQuery('');
+                setDateRange({ dateFrom: '', dateTo: '' });
+                setPage(1);
+                setDateFilterResetKey((value) => value + 1);
+              }}
+              className="inline-flex min-h-9 items-center gap-1.5 rounded-lg px-2 text-sm font-semibold text-primary hover:bg-primary/5 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            >
+              <RotateCcw className="size-4" aria-hidden="true" />
+              <span>Đặt lại bộ lọc</span>
+            </button>
+          )}
+        </div>
+        <div className="grid gap-3 md:grid-cols-[minmax(0,1.4fr)_minmax(12rem,0.8fr)]">
+          <label className="grid min-w-0 gap-1.5 text-sm font-medium text-foreground">
+            Tìm kiếm phiếu kiểm kê
+            <span className="relative block">
+              <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
               <input
+                aria-label="Tìm phiếu kiểm kê theo mã phiếu, kho hoặc ghi chú"
                 type="text"
-                placeholder="Tìm mã, kho kiểm kê..."
+                placeholder="Mã phiếu, kho kiểm kê hoặc ghi chú..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="h-8.5 w-full rounded-lg border border-input bg-card pl-8.5 pr-8 text-xs font-normal text-foreground placeholder:text-muted-foreground focus-visible:border-primary focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                className="h-10 w-full rounded-lg border border-input bg-background pl-9 pr-9 text-sm font-normal text-foreground placeholder:text-muted-foreground focus-visible:border-primary focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
               />
               {searchQuery && (
                 <button
                   type="button"
                   onClick={() => setSearchQuery('')}
                   aria-label="Xóa tìm kiếm"
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 rounded-sm text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                 >
-                  <X className="size-3" aria-hidden="true" />
+                  <X className="size-4" aria-hidden="true" />
                 </button>
               )}
-            </div>
-
-            {/* Status Selector */}
-            <div className="w-40">
-              <Select
-                aria-label="Trạng thái phiếu"
-                value={status}
-                onChange={(event) => {
-                  setPage(1);
-                  setStatus(event.target.value as typeof status);
-                }}
-                className="h-8.5 text-xs font-medium"
-              >
-                <option value="ALL">Tất cả trạng thái</option>
-                {Object.entries(STATUS_LABELS).map(([value, label]) => (
-                  <option key={value} value={value}>
-                    {label}
-                  </option>
-                ))}
-              </Select>
-            </div>
-
-            {(status !== 'ALL' || searchQuery) && (
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => {
-                  setStatus('ALL');
-                  setSearchQuery('');
-                }}
-                className="h-8.5 gap-1 px-2 text-xs text-muted-foreground hover:text-foreground"
-              >
-                <RotateCcw className="size-3" aria-hidden="true" />
-                <span>Đặt lại</span>
-              </Button>
-            )}
-          </div>
+            </span>
+          </label>
+          <label className="grid min-w-0 gap-1.5 text-sm font-medium text-foreground">
+            Trạng thái phiếu
+            <Select
+              aria-label="Trạng thái phiếu"
+              value={status}
+              onChange={(event) => {
+                setPage(1);
+                setStatus(event.target.value as typeof status);
+              }}
+              className="h-10 text-sm font-normal"
+            >
+              <option value="ALL">Tất cả trạng thái</option>
+              {Object.entries(STATUS_LABELS).map(([value, label]) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
+            </Select>
+          </label>
         </div>
+        <div className="border-t border-border/60 pt-4">
+          <DateRangeFilter
+            key={dateFilterResetKey}
+            layout="expanded"
+            onApply={(range) => {
+              setPage(1);
+              setDateRange(range);
+            }}
+          />
+        </div>
+      </section>
 
+      {/* Counts List Section */}
+      <section aria-label="Danh sách phiếu kiểm kê" className="overflow-hidden rounded-2xl border border-border bg-card shadow-2xs">
         {loading || (!error && loadedFarmId !== selectedFarmId) ? (
           <BeeLoader label="Đang tải danh sách phiếu kiểm kê..." />
         ) : displayedCounts.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-12 text-center">
             <ClipboardCheck className="size-10 text-muted-foreground/40" aria-hidden="true" />
-            <p className="mt-3 text-xs font-medium text-muted-foreground">
-              {searchQuery || status !== 'ALL'
+            <p className="mt-3 text-sm font-medium text-muted-foreground">
+              {searchQuery || status !== 'ALL' || dateRange.dateFrom || dateRange.dateTo
                 ? 'Không tìm thấy phiếu kiểm kê phù hợp với bộ lọc.'
                 : 'Chưa có phiếu kiểm kê nào trong trang trại.'}
             </p>
           </div>
         ) : (
-          <div className="divide-y divide-border">
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[1050px] text-left text-base">
+              <caption className="sr-only">Danh sách phiếu kiểm kê</caption>
+              <thead className="border-b border-border bg-muted/60 text-sm font-semibold uppercase tracking-wider whitespace-nowrap text-muted-foreground">
+                <tr>
+                  <th scope="col" className="px-4 py-3.5">Mã phiếu</th>
+                  <th scope="col" className="px-4 py-3.5">Ngày kiểm kê</th>
+                  <th scope="col" className="px-4 py-3.5">Kho kiểm kê</th>
+                  <th scope="col" className="px-4 py-3.5">Trạng thái</th>
+                  <th scope="col" className="px-4 py-3.5">Ghi chú</th>
+                  <th scope="col" className="w-28 px-4 py-3.5 text-center">Thao tác</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border/50">
             {displayedCounts.map((count) => {
-              const actions = stockDocumentActions(viewer, count);
-              const statusCfg = STATUS_CONFIG[count.status] ?? {
-                label: STATUS_LABELS[count.status] ?? count.status,
-                dotClass: 'bg-zinc-400',
-                badgeClass: 'bg-muted text-muted-foreground border-border',
-              };
               const code = documentCodeLabel(count.countCode, count.id, 'KK');
 
               return (
-                <article
+                <tr
                   key={count.id}
-                  className="flex flex-col gap-3 p-4 transition-colors hover:bg-muted/20 sm:p-5 lg:flex-row lg:items-center lg:justify-between"
+                  tabIndex={0}
+                  aria-label={`Mở chi tiết phiếu kiểm kê ${code}`}
+                  onClick={() => router.push(`/counts/${count.id}`)}
+                  onKeyDown={(event) => {
+                    if (event.target !== event.currentTarget) return;
+                    if (event.key === 'Enter' || event.key === ' ') {
+                      event.preventDefault();
+                      router.push(`/counts/${count.id}`);
+                    }
+                  }}
+                  className="group cursor-pointer transition-colors hover:bg-muted/40 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-primary"
                 >
-                  <div className="space-y-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-mono text-xs font-bold text-foreground">
+                  <td className="whitespace-nowrap px-4 py-3">
+                    <span className="rounded-md border border-border/80 bg-muted px-2.5 py-1 font-mono text-sm font-semibold text-foreground transition-colors group-hover:border-primary/40 group-hover:text-primary">
                         {code}
-                      </span>
-                      <span
-                        className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[0.6875rem] font-medium ${statusCfg.badgeClass}`}
-                      >
-                        <span
-                          className={`size-1.5 shrink-0 rounded-full ${statusCfg.dotClass}`}
-                          aria-hidden="true"
-                        />
-                        {statusCfg.label}
-                      </span>
+                    </span>
+                  </td>
+                  <td className="whitespace-nowrap px-4 py-3">
+                    <div className="flex items-center gap-1.5 text-sm font-medium text-foreground">
+                      <CalendarDays className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                      <span className="tabular-nums">{count.countDate ? count.countDate.split('-').reverse().join('/') : '—'}</span>
                     </div>
-
-                    <div className="flex flex-wrap items-center gap-1.5 text-xs text-foreground">
-                      <span className="font-medium text-foreground">
-                        Kho {warehouseName(warehouses, count.warehouseId)}
-                      </span>
-                      {count.note && (
-                        <>
-                          <span className="text-muted-foreground">·</span>
-                          <span className="text-muted-foreground italic">&quot;{count.note}&quot;</span>
-                        </>
-                      )}
+                  </td>
+                  <td className="px-4 py-3">
+                    <div className="flex items-center gap-1.5 text-sm font-semibold text-foreground">
+                      <WarehouseIcon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+                      <span>{warehouseName(warehouses, count.warehouseId)}</span>
                     </div>
-
-                    {count.externalReference && (
-                      <p className="text-[0.6875rem] text-muted-foreground">
-                        Chứng từ giấy: <span className="font-mono">{count.externalReference}</span>
-                      </p>
-                    )}
-                    {count.requestedCode && !count.countCode && (
-                      <p className="text-[0.6875rem] text-muted-foreground">
-                        Mã yêu cầu: <span className="font-mono">{count.requestedCode}</span>
-                      </p>
+                    <div className="pl-5 font-mono text-[0.8125rem] text-muted-foreground">
+                      {warehouses.find((warehouse) => warehouse.id === count.warehouseId)?.code ?? count.warehouseId}
+                    </div>
+                  </td>
+                  <td className="whitespace-nowrap px-4 py-3">
+                    <StockDocumentStatusBadge status={count.status} label={STATUS_LABELS[count.status] ?? count.status} size="medium" />
+                  </td>
+                  <td className="max-w-xs px-4 py-3 text-sm text-muted-foreground">
+                    <span className="line-clamp-2" title={count.note ?? undefined}>{count.note || '—'}</span>
+                    {(count.externalReference || (count.requestedCode && !count.countCode)) && (
+                      <span className="mt-1 block font-mono text-xs">
+                        {count.externalReference ? `Chứng từ: ${count.externalReference}` : `Mã yêu cầu: ${count.requestedCode}`}
+                      </span>
                     )}
                     {count.status === 'REJECTED' && count.rejectionReason && (
-                      <p className="text-xs font-medium text-destructive">
-                        Lý do từ chối: {count.rejectionReason}
-                      </p>
+                      <span className="mt-1 block line-clamp-2 font-medium text-destructive" title={count.rejectionReason}>Lý do từ chối: {count.rejectionReason}</span>
                     )}
-                  </div>
+                  </td>
 
-                  {/* Actions Group */}
-                  <div className="flex flex-wrap items-center gap-2">
+                  <td className="px-4 py-3" onClick={(event) => event.stopPropagation()}>
                     <Button
-                      variant="outline"
+                      variant="ghost"
                       size="sm"
-                      disabled={lock.locked}
-                      onClick={() => {
-                        if (!lock.locked) setOpenId(count.id);
-                      }}
-                      className="h-8 gap-1 text-xs font-medium"
+                      onClick={() => router.push(`/counts/${count.id}`)}
+                      className="mx-auto h-9 gap-1 whitespace-nowrap text-sm font-medium text-primary hover:bg-secondary/60"
                     >
-                      <Eye className="size-3.5" aria-hidden="true" />
-                      <span>Chi tiết phiếu</span>
+                      <span>Chi tiết</span>
+                      <ArrowRight className="size-3.5 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
                     </Button>
-
-                    {actions.confirm && (
-                      <Button
-                        size="sm"
-                        disabled={lock.locked}
-                        onClick={() => void changeCount(count.id, 'confirm')}
-                        className="h-8 gap-1 text-xs font-medium shadow-xs"
-                      >
-                        <Check className="size-3.5" aria-hidden="true" />
-                        <span>Xác nhận</span>
-                      </Button>
-                    )}
-
-                    {actions.cancel && (
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        disabled={lock.locked}
-                        onClick={() => void changeCount(count.id, 'cancel')}
-                        className="h-8 text-xs font-medium text-muted-foreground hover:text-destructive"
-                      >
-                        Hủy
-                      </Button>
-                    )}
-
-                    <StockDocumentReview
-                      kind="stock-counts"
-                      farmId={selectedFarmId}
-                      id={count.id}
-                      code={code}
-                      canSubmit={actions.submit}
-                      canReject={actions.reject}
-                      lock={lock}
-                      onChanged={reloadList}
-                      onError={setActionError}
-                    />
-                  </div>
-                </article>
+                  </td>
+                </tr>
               );
             })}
+              </tbody>
+            </table>
           </div>
         )}
 
         {/* Pagination Navigation */}
-        <div className="flex items-center justify-between border-t border-border p-4 text-xs font-medium sm:p-5">
+        <div className="flex items-center justify-between border-t border-border p-4 text-sm font-medium sm:p-5">
           <Button
             variant="outline"
             size="sm"
             disabled={page <= 1 || loading}
             onClick={() => setPage((value) => value - 1)}
-            className="h-8 text-xs"
+            className="h-9 text-sm"
           >
             Trang trước
           </Button>
@@ -678,7 +597,7 @@ function FarmCountsScreen() {
             size="sm"
             disabled={page >= totalPages || loading}
             onClick={() => setPage((value) => value + 1)}
-            className="h-8 text-xs"
+            className="h-9 text-sm"
           >
             Trang sau
           </Button>

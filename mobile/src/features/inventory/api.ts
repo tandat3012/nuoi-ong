@@ -327,6 +327,7 @@ export type MaintenanceRecord = {
   resultNote: string | null;
   performedByMemberId: string | null;
   supplierId: string | null;
+  supplierName?: string | null;
   laborCost: string;
   materialCost: string;
   otherCost: string;

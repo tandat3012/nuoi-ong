@@ -2,6 +2,7 @@
 
 import * as React from 'react';
 import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import { Menu } from 'lucide-react';
 import { Show, SignInButton, UserButton } from '@clerk/nextjs';
 import { FarmSwitcher } from '@/features/auth/components/farm-switcher';
@@ -13,10 +14,12 @@ import { BrandMark } from './brand-mark';
 import { SidebarNavigation } from './sidebar-navigation';
 
 export function HeaderBar() {
+  const pathname = usePathname();
+  const isDashboard = pathname === '/dashboard' || pathname === '/';
   const [drawerOpen, setDrawerOpen] = React.useState(false);
 
   return (
-    <header className="sticky top-0 z-40 flex h-14 items-center justify-between border-b border-border bg-card/95 px-4 backdrop-blur-xs sm:px-6 lg:px-8">
+    <header className={`sticky top-0 z-40 flex h-14 items-center justify-between border-b border-border bg-background/95 px-4 backdrop-blur-xs sm:px-6 lg:px-8 ${isDashboard ? 'lg:hidden' : ''}`}>
       {/* Mobile left: Hamburger trigger + Brand */}
       <div className="flex shrink-0 items-center gap-3 lg:hidden">
         <Sheet open={drawerOpen} onOpenChange={setDrawerOpen}>
@@ -30,8 +33,8 @@ export function HeaderBar() {
               <Menu className="size-4" />
             </Button>
           </SheetTrigger>
-          <SheetContent side="left" className="w-72 p-0 flex flex-col">
-            <SheetHeader className="border-b border-border p-4 text-left">
+          <SheetContent side="left" className="management-shell flex w-72 flex-col bg-background p-0">
+            <SheetHeader className="border-b border-border bg-background p-4 text-left">
               <SheetTitle className="flex items-center gap-2.5">
                 <BrandMark />
                 <div>

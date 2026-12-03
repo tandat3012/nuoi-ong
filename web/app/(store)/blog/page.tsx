@@ -19,7 +19,7 @@ export default function BlogPage() {
         Cẩm nang kỹ thuật thực tế từ đội ngũ kỹ sư và chủ trại Mộc Ong qua từng mùa hoa cà phê, hoa nhãn và mật rừng Tây Nguyên.
       </p>
       <div className="relative mt-8 aspect-[15/8] overflow-hidden rounded-2xl border border-border">
-        <Image src="/assets/bee-farm-hero.jpg" alt="Người nuôi ong kiểm tra cầu ong" fill sizes="(max-width: 1024px) 100vw, 960px" className="object-cover" />
+        <Image src="/assets/beekeeping-guide.png" alt="Bàn tay người nuôi ong kiểm tra cầu ong" fill sizes="(max-width: 1024px) 100vw, 960px" className="object-cover" />
       </div>
       <div className="mx-auto mt-10 max-w-3xl space-y-10 text-base leading-8 text-foreground/85">
         <article id="chuan-bi-truoc-mua-mat-moi" className="scroll-mt-24 space-y-4 rounded-2xl border border-border bg-card p-6 sm:p-8 shadow-2xs">
@@ -31,11 +31,11 @@ export default function BlogPage() {
             <li>Vệ sinh, khử trùng thùng ong, cầu ong và thay chân tầng sáp mới để ong xây tổ đều.</li>
             <li>Khảo sát bán kính nguồn hoa 1,5 – 2km quanh điểm đặt trại và nguồn nước sạch.</li>
             <li>Bảo dưỡng máy quay mật inox, lưới lọc mật và kiểm tra đồ bảo hộ trước ngày thu hoạch.</li>
-            <li>Chỉ sử dụng vật tư, thức ăn còn hạn sử dụng rõ ràng theo nguyên tắc FEFO.</li>
+            <li>Kiểm tra hạn sử dụng của vật tư, thức ăn và ưu tiên dùng những sản phẩm hết hạn sớm hơn.</li>
           </ol>
           <div className="pt-2">
             <Link
-              href="/products?category=vat-tu"
+              href="/products?kind=stock"
               className="inline-flex items-center gap-1.5 text-sm font-semibold text-primary hover:underline"
             >
               <span>Xem danh mục Vật tư chăm sóc đàn ong</span>
@@ -52,14 +52,14 @@ export default function BlogPage() {
           </p>
           <div className="pt-2 flex flex-wrap gap-4">
             <Link
-              href="/products?category=tai-san"
+              href="/products?kind=asset"
               className="inline-flex items-center gap-1.5 text-sm font-semibold text-primary hover:underline"
             >
               <span>Tham khảo Thùng nuôi ong</span>
               <ArrowRight className="size-4" aria-hidden="true" />
             </Link>
             <Link
-              href="/products?category=thiet-bi"
+              href="/products?kind=asset"
               className="inline-flex items-center gap-1.5 text-sm font-semibold text-primary hover:underline"
             >
               <span>Tham khảo Thiết bị & Máy quay mật</span>
@@ -76,10 +76,10 @@ export default function BlogPage() {
           </p>
           <div className="pt-2">
             <Link
-              href="/products?category=mat-ong"
+              href="/products?category=bao-bi-mat-ong"
               className="inline-flex items-center gap-1.5 text-sm font-semibold text-primary hover:underline"
             >
-              <span>Khám phá Mật ong tự nhiên Mộc Ong</span>
+              <span>Xem chai và hũ đựng mật</span>
               <ArrowRight className="size-4" aria-hidden="true" />
             </Link>
           </div>

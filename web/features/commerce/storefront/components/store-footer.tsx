@@ -28,10 +28,11 @@ export async function StoreFooter() {
               {footer.socialLinks.map((social) => (
                 <a
                   key={social.platform}
-                  href={social.href}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  aria-label={social.label}
+                  href={social.href || undefined}
+                  target={social.href ? '_blank' : undefined}
+                  rel={social.href ? 'noopener noreferrer' : undefined}
+                  aria-label={social.href ? social.label : `${social.label} (đang cập nhật)`}
+                  title={social.href ? social.label : 'Liên kết đang được cập nhật'}
                   className="inline-flex size-9 items-center justify-center rounded-full border border-border bg-card text-muted-foreground hover:bg-accent hover:text-accent-foreground transition-colors focus-visible:outline-2 focus-visible:outline-primary"
                 >
                   {social.platform === 'facebook' && (
@@ -88,7 +89,7 @@ export async function StoreFooter() {
             </h3>
 
             <div className="flex flex-col gap-3 text-sm text-muted-foreground">
-              <div className="flex items-start gap-2.5">
+              {footer.contact.hotline && <div className="flex items-start gap-2.5">
                 <Phone className="size-4 shrink-0 text-primary mt-0.5" aria-hidden="true" />
                 <span>
                   Hotline:{' '}
@@ -96,22 +97,25 @@ export async function StoreFooter() {
                     {footer.contact.hotline}
                   </strong>
                 </span>
-              </div>
+              </div>}
 
-              <div className="flex items-start gap-2.5">
+              {footer.contact.email && <div className="flex items-start gap-2.5">
                 <Mail className="size-4 shrink-0 text-primary mt-0.5" aria-hidden="true" />
                 <span>{footer.contact.email}</span>
-              </div>
+              </div>}
 
-              <div className="flex items-start gap-2.5">
+              {footer.contact.address && <div className="flex items-start gap-2.5">
                 <MapPin className="size-4 shrink-0 text-primary mt-0.5" aria-hidden="true" />
                 <span>{footer.contact.address}</span>
-              </div>
+              </div>}
 
-              <div className="flex items-start gap-2.5">
+              {footer.contact.workingHours && <div className="flex items-start gap-2.5">
                 <Clock className="size-4 shrink-0 text-primary mt-0.5" aria-hidden="true" />
                 <span>{footer.contact.workingHours}</span>
-              </div>
+              </div>}
+              {!footer.contact.hotline && !footer.contact.email && !footer.contact.address && (
+                <Link href="/contact" className="hover:text-foreground">Thông tin liên hệ đang được cập nhật</Link>
+              )}
             </div>
           </div>
         </div>

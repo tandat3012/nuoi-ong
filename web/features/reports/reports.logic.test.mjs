@@ -56,7 +56,7 @@ test("labels and series follow the granularity and mode", () => {
 
 test("axis ticks are short", () => {
   assert.equal(formatCompactVnd(1_250_000), "1.3 tr");
-  assert.equal(formatCompactVnd(350_000), "350 N");
+  assert.equal(formatCompactVnd(350_000), "350 nghìn");
   assert.equal(formatCompactVnd(2_000_000_000), "2 tỷ");
   assert.equal(formatCompactVnd(0), "0");
 });

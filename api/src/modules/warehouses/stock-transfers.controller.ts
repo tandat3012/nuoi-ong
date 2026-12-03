@@ -35,6 +35,7 @@ import {
   parsePagination,
   requireUuid,
 } from '../../common/query-params';
+import { parseDateRange } from '../../common/date-range';
 import { documentStatus } from '../../db/schema';
 import { CurrentAuth } from '../auth/clerk/current-auth.decorator';
 import { RejectStockDocumentDto } from './dto/reject-stock-document.dto';
@@ -170,6 +171,8 @@ export class StockTransfersController {
     @Query('pageSize') pageSize?: string,
     @Query('status') status?: string,
     @Query('search') search?: string,
+    @Query('dateFrom') dateFrom?: string,
+    @Query('dateTo') dateTo?: string,
   ) {
     const normalizedSearch = normalizeSearch(search);
     return this.service.list({
@@ -177,6 +180,7 @@ export class StockTransfersController {
       farmId: requireUuid(farmId, 'farmId'),
       ...parsePagination(page, pageSize),
       status: parseOptionalEnum(status, documentStatus.enumValues, 'status'),
+      ...parseDateRange(dateFrom, dateTo),
       ...(normalizedSearch ? { search: normalizedSearch } : {}),
     });
   }

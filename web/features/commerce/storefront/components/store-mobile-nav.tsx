@@ -3,7 +3,7 @@
 import * as React from 'react';
 import Link from 'next/link';
 import { Show, SignInButton, UserButton } from '@clerk/nextjs';
-import { usePathname } from 'next/navigation';
+import { usePathname, useSearchParams } from 'next/navigation';
 import { Menu, User, ShoppingBag, ClipboardList } from 'lucide-react';
 import { cn } from '@/shared/lib/utils';
 import { Button } from '@/shared/components/ui/button';
@@ -18,12 +18,14 @@ import { STOREFRONT_CONFIG } from '../config/storefront-config';
 import { StoreBrand } from './store-brand';
 import { StoreSearchBar } from './store-search-bar';
 import { useCart } from '@/features/commerce/cart/hooks/use-cart';
+import { isStoreNavItemActive } from './store-nav-active';
 
 export function StoreMobileNav() {
   const [open, setOpen] = React.useState(false);
   const menuTrigger = React.useRef<HTMLButtonElement>(null);
   const cartAfterClose = React.useRef(false);
   const pathname = usePathname();
+  const searchParams = useSearchParams();
   const { totalUnits, openDrawer, isHydrated } = useCart();
 
   return (
@@ -79,7 +81,13 @@ export function StoreMobileNav() {
             </p>
             <nav aria-label="Menu di động" className="flex flex-col gap-1">
               {STOREFRONT_CONFIG.navigation.map((item) => {
-                const isActive = item.isImplemented && item.href === pathname;
+                const isActive =
+                  item.isImplemented &&
+                  isStoreNavItemActive(
+                    item.href,
+                    pathname,
+                    new URLSearchParams(searchParams.toString()),
+                  );
 
                 return (
                   <div key={item.label}>

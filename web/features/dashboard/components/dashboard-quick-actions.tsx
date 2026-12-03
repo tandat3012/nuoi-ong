@@ -9,8 +9,8 @@ import {
   ClipboardCheck,
   ScanLine,
   ChartColumnBig,
-  Sparkles,
 } from 'lucide-react';
+import { managementPrimaryActionClassName } from '@/shared/lib/management-ui';
 
 interface QuickActionsProps {
   canManageWarehouse?: boolean;
@@ -21,82 +21,71 @@ export function DashboardQuickActions({ canManageWarehouse = true }: QuickAction
 
   const actions = [
     {
-      title: 'Lập phiếu nhập kho',
+      title: 'Phiếu nhập',
       description: 'Nhập vật tư, mật ong hoặc thiết bị',
       href: '/receipts',
       icon: ArrowDownToLine,
-      color: 'text-emerald-600 dark:text-emerald-400',
-      bg: 'bg-emerald-500/10 hover:bg-emerald-500/15',
+      color: 'text-primary',
+      bg: 'bg-secondary group-hover:bg-primary group-hover:text-primary-foreground',
     },
     {
-      title: 'Lập phiếu xuất kho',
+      title: 'Phiếu xuất',
       description: 'Xuất sử dụng tại trại hoặc xuất bán',
       href: '/issues',
       icon: ArrowUpFromLine,
-      color: 'text-amber-600 dark:text-amber-400',
-      bg: 'bg-amber-500/10 hover:bg-amber-500/15',
+      color: 'text-primary',
+      bg: 'bg-secondary group-hover:bg-primary group-hover:text-primary-foreground',
     },
     {
-      title: 'Điều chuyển giữa các kho',
+      title: 'Điều chuyển',
       description: 'Chuyển hàng giữa các kho trang trại',
       href: '/transfers',
       icon: ArrowRightLeft,
-      color: 'text-blue-600 dark:text-blue-400',
-      bg: 'bg-blue-500/10 hover:bg-blue-500/15',
+      color: 'text-primary',
+      bg: 'bg-secondary group-hover:bg-primary group-hover:text-primary-foreground',
     },
     {
-      title: 'Phiếu kiểm kê kho',
+      title: 'Kiểm kê',
       description: 'Đối chiếu số lượng thực tế với hệ thống',
       href: '/counts',
       icon: ClipboardCheck,
-      color: 'text-indigo-600 dark:text-indigo-400',
-      bg: 'bg-indigo-500/10 hover:bg-indigo-500/15',
+      color: 'text-primary',
+      bg: 'bg-secondary group-hover:bg-primary group-hover:text-primary-foreground',
     },
     {
-      title: 'Quét nhãn QR hiện trường',
+      title: 'Quét QR',
       description: 'Tra cứu nhanh thùng ong, thiết bị, lô hàng',
       href: '/scan',
       icon: ScanLine,
-      color: 'text-purple-600 dark:text-purple-400',
-      bg: 'bg-purple-500/10 hover:bg-purple-500/15',
+      color: 'text-primary',
+      bg: 'bg-secondary group-hover:bg-primary group-hover:text-primary-foreground',
     },
     {
-      title: 'Báo cáo Nhập - Xuất - Tồn',
+      title: 'Báo cáo',
       description: 'Chi tiết biến động và giá trị theo kỳ',
       href: '/reports',
       icon: ChartColumnBig,
-      color: 'text-rose-600 dark:text-rose-400',
-      bg: 'bg-rose-500/10 hover:bg-rose-500/15',
+      color: 'text-primary',
+      bg: 'bg-secondary group-hover:bg-primary group-hover:text-primary-foreground',
     },
   ];
 
   return (
-    <section aria-label="Thao tác nghiệp vụ nhanh" className="space-y-2.5">
-      <div className="flex items-center justify-between">
-        <h2 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
-          <Sparkles className="size-3.5 text-primary" />
-          <span>Thao tác nghiệp vụ nhanh</span>
-        </h2>
-      </div>
-
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        {actions.map((action) => {
+    <section aria-label="Thao tác nghiệp vụ nhanh">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
+        {actions.map((action, index) => {
           const Icon = action.icon;
           return (
             <Link
               key={action.title}
               href={action.href}
-              className="group flex items-center gap-3 rounded-xl border border-border bg-card p-3.5 shadow-2xs transition-all hover:border-primary/40 hover:bg-secondary/20"
+              title={`${action.title}: ${action.description}`}
+              className={`group flex min-h-[4.5rem] items-center justify-center gap-2.5 rounded-xl border px-3 py-3 text-center transition-all hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d97706] ${index === 0 ? managementPrimaryActionClassName : 'border-[#ead8c4] bg-[#fffefd] text-[#512d18] hover:border-[#dfa85f] hover:bg-[#fff3df]'}`}
             >
-              <span className={`grid size-9 shrink-0 place-items-center rounded-lg ${action.bg} ${action.color} transition-colors`}>
-                <Icon className="size-4.5" />
-              </span>
+              <Icon className={`size-7 shrink-0 ${index === 0 ? 'text-white' : 'text-[#e27600]'}`} aria-hidden="true" />
               <div className="min-w-0 flex-1">
-                <span className="block text-xs font-semibold text-foreground group-hover:text-primary transition-colors">
+                <span className={`block text-sm font-semibold leading-tight ${index === 0 ? 'text-white' : 'text-[#512d18] group-hover:text-[#a6530c]'}`}>
                   {action.title}
-                </span>
-                <span className="block text-[0.7rem] text-muted-foreground truncate">
-                  {action.description}
                 </span>
               </div>
             </Link>

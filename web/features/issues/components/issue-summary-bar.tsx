@@ -57,53 +57,58 @@ export function IssueSummaryBar({
   return (
     <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
       {/* Total Issues */}
-      <div className="rounded-xl border border-border bg-card p-3.5 shadow-2xs transition-colors">
-        <div className="flex items-center justify-between text-muted-foreground">
-          <span className="text-xs font-medium">Tổng phiếu xuất</span>
-          <FileSpreadsheet className="size-4 text-primary" aria-hidden="true" />
-        </div>
-        <p className="mt-1.5 text-xl font-bold tracking-tight text-foreground tabular-nums">
+      <div className="flex items-center gap-3 rounded-xl border border-border bg-card p-3 shadow-2xs">
+        <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary">
+          <FileSpreadsheet className="size-4.5" aria-hidden="true" />
+        </span>
+        <div className="min-w-0">
+        <p className="text-[0.7rem] font-medium uppercase tracking-wider text-muted-foreground">Tổng phiếu xuất</p>
+        <p className="text-lg font-bold tabular-nums text-foreground">
           {summary.total}
         </p>
-        <p className="mt-0.5 text-[0.6875rem] text-muted-foreground">Toàn bộ phiếu trong hệ thống</p>
+        </div>
       </div>
 
       {/* Pending / Drafts */}
-      <div className="rounded-xl border border-border bg-card p-3.5 shadow-2xs transition-colors">
-        <div className="flex items-center justify-between text-muted-foreground">
-          <span className="text-xs font-medium">Chờ xuất / Nháp</span>
-          <Clock className="size-4 text-amber-500" aria-hidden="true" />
-        </div>
-        <p className="mt-1.5 text-xl font-bold tracking-tight text-amber-600 dark:text-amber-400 tabular-nums">
+      <div className="flex items-center gap-3 rounded-xl border border-border bg-card p-3 shadow-2xs">
+        <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-amber-500/10 text-amber-600 dark:text-amber-400">
+          <Clock className="size-4.5" aria-hidden="true" />
+        </span>
+        <div className="min-w-0">
+        <p className="text-[0.7rem] font-medium uppercase tracking-wider text-muted-foreground">Chờ xuất / Bản nháp</p>
+        <p className="text-lg font-bold tabular-nums text-amber-700 dark:text-amber-400">
           {summary.draftCount}
         </p>
-        <p className="mt-0.5 text-[0.6875rem] text-muted-foreground">Cần kiểm tra hoặc xác nhận</p>
+        </div>
       </div>
 
       {/* Confirmed */}
-      <div className="rounded-xl border border-border bg-card p-3.5 shadow-2xs transition-colors">
-        <div className="flex items-center justify-between text-muted-foreground">
-          <span className="text-xs font-medium">Đã xuất kho</span>
-          <CheckCircle2 className="size-4 text-emerald-500" aria-hidden="true" />
-        </div>
-        <p className="mt-1.5 text-xl font-bold tracking-tight text-emerald-600 dark:text-emerald-400 tabular-nums">
+      <div className="flex items-center gap-3 rounded-xl border border-border bg-card p-3 shadow-2xs">
+        <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
+          <CheckCircle2 className="size-4.5" aria-hidden="true" />
+        </span>
+        <div className="min-w-0">
+        <p className="text-[0.7rem] font-medium uppercase tracking-wider text-muted-foreground">Đã xuất kho</p>
+        <p className="text-lg font-bold tabular-nums text-emerald-700 dark:text-emerald-400">
           {summary.confirmedCount}
         </p>
-        <p className="mt-0.5 text-[0.6875rem] text-muted-foreground">Đã trừ tồn kho thành công</p>
+        </div>
       </div>
 
       {/* Top Issue Type */}
-      <div className="rounded-xl border border-border bg-card p-3.5 shadow-2xs transition-colors">
-        <div className="flex items-center justify-between text-muted-foreground">
-          <span className="text-xs font-medium">Loại xuất chính</span>
-          <Layers className="size-4 text-indigo-500" aria-hidden="true" />
-        </div>
-        <p className="mt-1.5 truncate text-base font-bold tracking-tight text-foreground">
+      <div className="flex items-center gap-3 rounded-xl border border-border bg-card p-3 shadow-2xs">
+        <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-indigo-500/10 text-indigo-600 dark:text-indigo-400">
+          <Layers className="size-4.5" aria-hidden="true" />
+        </span>
+        <div className="min-w-0">
+        <p className="text-[0.7rem] font-medium uppercase tracking-wider text-muted-foreground">Loại xuất chính</p>
+        <p className="truncate text-lg font-bold text-foreground">
           {summary.topTypeName}
         </p>
-        <p className="mt-0.5 text-[0.6875rem] text-muted-foreground">
+        <p className="text-[0.6875rem] text-muted-foreground">
           {summary.topTypeCount > 0 ? `${summary.topTypeCount} phiếu gần đây` : 'Chưa có phân loại'}
         </p>
+        </div>
       </div>
     </div>
   );

@@ -43,7 +43,7 @@ export function SidebarNavigation({ onNavigate }: { onNavigate?: () => void }) {
                       'relative flex min-h-10 items-center gap-3 rounded-md px-3 text-sm font-medium transition-colors',
                       isCurrent
                         ? 'bg-secondary font-semibold text-secondary-foreground before:absolute before:inset-y-2 before:left-0 before:w-0.5 before:rounded-full before:bg-primary'
-                        : 'text-muted-foreground hover:bg-muted hover:text-foreground',
+                        : 'text-muted-foreground hover:bg-accent hover:text-accent-foreground',
                     )}
                   >
                     <Icon

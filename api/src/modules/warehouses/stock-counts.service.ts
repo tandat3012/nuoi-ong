@@ -11,8 +11,11 @@ import {
   count,
   desc,
   eq,
+  gte,
   ilike,
+  inArray,
   isNull,
+  lte,
   or,
   SQL,
   getTableColumns,
@@ -63,6 +66,8 @@ type Filters = {
   offset: number;
   status?: typeof stockCounts.$inferSelect.status;
   search?: string;
+  dateFrom?: string;
+  dateTo?: string;
 };
 type SnapshotLine = {
   itemId: string;
@@ -108,12 +113,23 @@ export class StockCountsService {
     if (readMemberId)
       conditions.push(eq(stockCounts.createdByMemberId, readMemberId));
     if (f.status) conditions.push(eq(stockCounts.status, f.status));
+    if (f.dateFrom) conditions.push(gte(stockCounts.countDate, f.dateFrom));
+    if (f.dateTo) conditions.push(lte(stockCounts.countDate, f.dateTo));
     if (f.search) {
       const pattern = `%${f.search.replace(/[\\%_]/g, '\\$&')}%`;
+      const matchingWarehouses = await this.dbService.db
+        .select({ id: warehouses.id })
+        .from(warehouses)
+        .where(and(eq(warehouses.farmId, f.farmId), ilike(warehouses.name, pattern)));
       conditions.push(
         or(
           ilike(stockCounts.countCode, pattern),
+          ilike(stockCounts.externalReference, pattern),
+          ilike(stockCounts.requestedCode, pattern),
           ilike(stockCounts.note, pattern),
+          ...(matchingWarehouses.length
+            ? [inArray(stockCounts.warehouseId, matchingWarehouses.map(({ id }) => id))]
+            : []),
         )!,
       );
     }

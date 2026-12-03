@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { startTransition, useEffect, useState, useMemo } from "react";
+import { startTransition, useEffect, useState } from "react";
 
 import {
   useAuthenticatedRequest,
@@ -14,12 +14,14 @@ import type { PaginatedResponse } from "@/shared/api/contracts";
 import { Select } from "@/shared/components/ui/select";
 import { Input } from "@/shared/components/ui/input";
 import { Button } from "@/shared/components/ui/button";
+import { managementPrimaryActionClassName } from "@/shared/lib/management-ui";
 import { WarehouseLotSelect } from "@/features/inventory";
 import {
   canCreateRestock,
   isSalesRestockOnly,
   StockDocumentLines,
   StockDocumentReview,
+  StockDocumentActionPanel,
   stockDocumentActions,
   useStockDocumentLock,
   useStockDocumentQuery,
@@ -34,6 +36,8 @@ import {
 import { shouldReloadAfterFailure } from "@/features/stock-documents/stock-document.logic";
 import { useNotificationRefresh } from "@/features/notifications";
 import { BeeLoader } from "@/shared/components/ui/bee-loader";
+import { DateRangeFilter } from "@/shared/components/ui/date-range-filter";
+import { StockDocumentStatusBadge } from "@/features/stock-documents/stock-document-status-badge";
 import { canReceiveTransfer, canResolveTransfer } from "../transfer-receive.logic";
 import { TransferReceivePanel } from "./transfer-receive-panel";
 import { TransferResolvePanel } from "./transfer-resolve-panel";
@@ -42,14 +46,18 @@ import {
   Plus,
   X,
   Search,
+  RefreshCw,
   RotateCcw,
   ArrowRight,
   Truck,
-  Eye,
   Check,
   PackageCheck,
   AlertTriangle,
   Info,
+  ArrowLeft,
+  CalendarDays,
+  Warehouse as WarehouseIcon,
+  ArrowLeftRight,
 } from "lucide-react";
 
 type Warehouse = { id: string; code: string; name: string };
@@ -78,6 +86,8 @@ type Transfer = {
   note: string | null;
   createdByMemberId: string | null;
   rejectionReason?: string | null;
+  createdAt?: string;
+  updatedAt?: string;
 };
 type TransferResponse = {
   transfer: Transfer;
@@ -85,7 +95,7 @@ type TransferResponse = {
 };
 
 const STATUS_LABELS: Record<Transfer["status"], string> = {
-  DRAFT: "Nháp",
+  DRAFT: "Bản nháp",
   PENDING_APPROVAL: "Chờ duyệt",
   IN_TRANSIT: "Đang chuyển",
   DISCREPANCY: "Nhận thiếu, chờ xử lý",
@@ -94,49 +104,10 @@ const STATUS_LABELS: Record<Transfer["status"], string> = {
   CANCELLED: "Đã hủy",
 };
 
-const STATUS_CONFIG: Record<
-  Transfer["status"],
-  { label: string; dotClass: string; badgeClass: string }
-> = {
-  CONFIRMED: {
-    label: "Đã nhận hàng",
-    dotClass: "bg-emerald-500",
-    badgeClass: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/20",
-  },
-  IN_TRANSIT: {
-    label: "Đang chuyển",
-    dotClass: "bg-sky-500",
-    badgeClass: "bg-sky-500/10 text-sky-700 dark:text-sky-400 border-sky-500/20",
-  },
-  DISCREPANCY: {
-    label: "Nhận thiếu, chờ xử lý",
-    dotClass: "bg-amber-500",
-    badgeClass: "bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-500/20",
-  },
-  DRAFT: {
-    label: "Nháp",
-    dotClass: "bg-amber-500",
-    badgeClass: "bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-500/20",
-  },
-  PENDING_APPROVAL: {
-    label: "Chờ duyệt",
-    dotClass: "bg-sky-500",
-    badgeClass: "bg-sky-500/10 text-sky-700 dark:text-sky-400 border-sky-500/20",
-  },
-  REJECTED: {
-    label: "Đã từ chối",
-    dotClass: "bg-rose-500",
-    badgeClass: "bg-rose-500/10 text-rose-700 dark:text-rose-400 border-rose-500/20",
-  },
-  CANCELLED: {
-    label: "Đã hủy",
-    dotClass: "bg-zinc-400",
-    badgeClass: "bg-muted text-muted-foreground border-border",
-  },
-};
-
 const warehouseName = (warehouses: Warehouse[], id: string) =>
   warehouses.find((warehouse) => warehouse.id === id)?.name ?? id;
+const warehouseCode = (warehouses: Warehouse[], id: string) =>
+  warehouses.find((warehouse) => warehouse.id === id)?.code ?? id;
 
 function errorMessage(error: unknown) {
   if (!(error instanceof ApiError)) return "Có lỗi xảy ra, vui lòng thử lại.";
@@ -206,6 +177,8 @@ function FarmTransfersScreen() {
   // Action failures live apart from `error`, which every list reload clears.
   const [actionError, setActionError] = useState<string | null>(null);
   const [openId, setOpenId] = useStockDocumentQuery();
+  const [detailTransfer, setDetailTransfer] = useState<{ id: string; transfer: Transfer } | null>(null);
+  const [detailError, setDetailError] = useState<{ id: string; message: string } | null>(null);
   const [showForm, setShowForm] = useState(false);
   const [form, setForm] = useState({
     fromWarehouseId: "",
@@ -278,6 +251,23 @@ function FarmTransfersScreen() {
     };
   }, [request, selectedFarmId, salesOnly]);
 
+  // Keep after the other state hooks: stock-document-interaction.test.mjs seeds state by call order.
+  const [numbering, setNumbering] = useState(numberingDraft);
+  const [receiving, setReceiving] = useState<Transfer | null>(null);
+  const [resolving, setResolving] = useState<Transfer | null>(null);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
+  const [dateRange, setDateRange] = useState({ dateFrom: "", dateTo: "" });
+  const [dateFilterResetKey, setDateFilterResetKey] = useState(0);
+
+  useEffect(() => {
+    const timeout = window.setTimeout(() => {
+      setPage(1);
+      setDebouncedSearch(searchQuery.trim());
+    }, 300);
+    return () => window.clearTimeout(timeout);
+  }, [searchQuery]);
+
   useEffect(() => {
     if (!selectedFarmId) return;
     let cancelled = false;
@@ -291,6 +281,9 @@ function FarmTransfersScreen() {
         page,
         pageSize: 20,
         status: status === "ALL" ? undefined : status,
+        search: debouncedSearch || undefined,
+        dateFrom: dateRange.dateFrom || undefined,
+        dateTo: dateRange.dateTo || undefined,
       },
     })
       .then((response) => {
@@ -313,13 +306,27 @@ function FarmTransfersScreen() {
     return () => {
       cancelled = true;
     };
-  }, [page, request, selectedFarmId, status, revision]);
+  }, [page, request, selectedFarmId, status, revision, debouncedSearch, dateRange.dateFrom, dateRange.dateTo]);
 
-  // Keep after the other state hooks: stock-document-interaction.test.mjs seeds state by call order.
-  const [numbering, setNumbering] = useState(numberingDraft);
-  const [receiving, setReceiving] = useState<Transfer | null>(null);
-  const [resolving, setResolving] = useState<Transfer | null>(null);
-  const [searchQuery, setSearchQuery] = useState("");
+  useEffect(() => {
+    if (!openId || !selectedFarmId) return;
+    let cancelled = false;
+    void request<{ data: TransferResponse }>(`/stock-transfers/${openId}`, {
+      params: { farmId: selectedFarmId },
+    })
+      .then(({ data }) => {
+        if (!cancelled) {
+          setDetailTransfer({ id: openId, transfer: data.transfer });
+          setDetailError(null);
+        }
+      })
+      .catch((requestError: unknown) => {
+        if (!cancelled) setDetailError({ id: openId, message: errorMessage(requestError) });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [request, openId, selectedFarmId, revision]);
 
   const selectedItem = items.find((item) => item.id === form.itemId);
 
@@ -393,76 +400,207 @@ function FarmTransfersScreen() {
 
   const visibleTransfers = loadedFarmId === selectedFarmId ? transfers : [];
 
-  const displayedTransfers = useMemo(() => {
-    if (!searchQuery.trim()) return visibleTransfers;
-    const query = searchQuery.trim().toLowerCase();
-    return visibleTransfers.filter((t) => {
-      const code = (t.transferCode ?? "").toLowerCase();
-      const fromName = warehouseName(labelled, t.fromWarehouseId).toLowerCase();
-      const toName = warehouseName(labelled, t.toWarehouseId).toLowerCase();
-      const note = (t.note ?? "").toLowerCase();
-      const ref = (t.externalReference ?? "").toLowerCase();
-      return (
-        code.includes(query) ||
-        fromName.includes(query) ||
-        toName.includes(query) ||
-        note.includes(query) ||
-        ref.includes(query)
-      );
-    });
-  }, [visibleTransfers, labelled, searchQuery]);
+  const displayedTransfers = visibleTransfers;
 
   if (authLoading) return <BeeLoader label="Đang tải trang trại..." />;
   if (authError) return <p role="alert">{authError.message}</p>;
   if (!selectedFarmId)
     return <p>Vui lòng chọn trang trại để xem điều chuyển kho.</p>;
 
+  if (openId) {
+    const transfer = detailTransfer?.id === openId ? detailTransfer.transfer : null;
+    const detailErrorMessage = detailError?.id === openId ? detailError.message : null;
+    const actions = transfer
+      ? stockDocumentActions(viewer, transfer, canWrite)
+      : null;
+    const code = transfer
+      ? documentCodeLabel(transfer.transferCode, transfer.id, "CK")
+      : "";
+    return (
+      <div className="space-y-5" aria-label="Chi tiết phiếu điều chuyển">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <Button variant="outline" onClick={() => setOpenId(null)} className="gap-2">
+            <ArrowLeft className="size-4" aria-hidden="true" />
+            Danh sách phiếu điều chuyển
+          </Button>
+          <Button variant="outline" onClick={() => { if (!lock.locked) reloadList(); }} disabled={loading || lock.locked} className="gap-2">
+            <RefreshCw className={`size-4 ${loading ? "animate-spin" : ""}`} aria-hidden="true" />
+            Làm mới
+          </Button>
+        </div>
+
+        {detailErrorMessage && (
+          <div role="alert" className="rounded-xl border border-destructive/30 bg-destructive/10 p-4 text-sm text-destructive">
+            <p>{detailErrorMessage}</p>
+            <Button variant="outline" size="sm" onClick={reloadList} className="mt-2">Thử lại</Button>
+          </div>
+        )}
+
+        {transfer && actions ? (
+          <>
+            <header className="flex flex-wrap items-end justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-3">
+                <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-[1.75rem]">
+                  Phiếu điều chuyển {code}
+                </h1>
+                <StockDocumentStatusBadge status={transfer.status} label={STATUS_LABELS[transfer.status]} size="large" />
+              </div>
+              {transfer.updatedAt && (
+                <p className="text-sm text-muted-foreground">
+                  Cập nhật: {new Date(transfer.updatedAt).toLocaleString("vi-VN")}
+                </p>
+              )}
+            </header>
+
+            {(actions.confirm || actions.submit || actions.reject || actions.cancel ||
+              canReceiveTransfer(viewer.roles, transfer) || canResolveTransfer(viewer.roles, transfer)) && (
+              <StockDocumentActionPanel>
+                {actions.confirm ? (
+                  <Button disabled={lock.locked} onClick={() => void changeTransfer(transfer.id, "confirm")} className={managementPrimaryActionClassName}>
+                    <Check className="size-4" aria-hidden="true" /> Xác nhận xuất
+                  </Button>
+                ) : canReceiveTransfer(viewer.roles, transfer) ? (
+                  <Button disabled={lock.locked} onClick={() => setReceiving(transfer)} className="bg-sky-600 text-white hover:bg-sky-700">
+                    <PackageCheck className="size-4" aria-hidden="true" /> Nhận hàng
+                  </Button>
+                ) : canResolveTransfer(viewer.roles, transfer) ? (
+                  <Button variant="outline" disabled={lock.locked} onClick={() => setResolving(transfer)}>
+                    <AlertTriangle className="size-4" aria-hidden="true" /> Xử lý chênh lệch
+                  </Button>
+                ) : actions.submit ? (
+                  <StockDocumentReview kind="stock-transfers" farmId={selectedFarmId} id={transfer.id} code={code} canSubmit canReject={false} lock={lock} onChanged={reloadList} onError={setActionError} />
+                ) : null}
+                {actions.cancel ? (
+                  <Button variant="outline" disabled={lock.locked} onClick={() => void changeTransfer(transfer.id, "cancel")}>Hủy phiếu</Button>
+                ) : actions.reject ? (
+                  <StockDocumentReview kind="stock-transfers" farmId={selectedFarmId} id={transfer.id} code={code} canSubmit={false} canReject lock={lock} onChanged={reloadList} onError={setActionError} />
+                ) : null}
+              </StockDocumentActionPanel>
+            )}
+
+            {actionError && (
+              <p role="alert" className="rounded-xl border border-destructive/30 bg-destructive/10 p-4 text-sm text-destructive">{actionError}</p>
+            )}
+
+            <section className="space-y-4 rounded-2xl border border-border bg-card p-4 shadow-2xs sm:p-5" aria-labelledby="transfer-route-heading">
+              <h2 id="transfer-route-heading" className="text-lg font-semibold">Thông tin điều chuyển</h2>
+              <div className="grid gap-4 md:grid-cols-[1fr_auto_1fr_auto] md:items-center">
+                <div className="flex items-center gap-4 rounded-xl border border-border/70 bg-background/50 p-4">
+                  <WarehouseIcon className="size-7 shrink-0 text-[#e67a08]" aria-hidden="true" />
+                  <div className="min-w-0">
+                    <p className="text-sm text-muted-foreground">Kho nguồn</p>
+                    <p className="mt-1 font-semibold">{warehouseName(labelled, transfer.fromWarehouseId)}</p>
+                    <p className="font-mono text-[0.8125rem] text-muted-foreground">{warehouseCode(labelled, transfer.fromWarehouseId)}</p>
+                  </div>
+                </div>
+                <ArrowRight className="hidden size-5 text-primary md:block" aria-hidden="true" />
+                <div className="flex items-center gap-4 rounded-xl border border-border/70 bg-background/50 p-4">
+                  <WarehouseIcon className="size-7 shrink-0 text-[#e67a08]" aria-hidden="true" />
+                  <div className="min-w-0">
+                    <p className="text-sm text-muted-foreground">Kho đích</p>
+                    <p className="mt-1 font-semibold">{warehouseName(labelled, transfer.toWarehouseId)}</p>
+                    <p className="font-mono text-[0.8125rem] text-muted-foreground">{warehouseCode(labelled, transfer.toWarehouseId)}</p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-3 md:border-l md:border-border md:pl-5">
+                  <CalendarDays className="size-5 shrink-0 text-primary" aria-hidden="true" />
+                  <div><p className="text-sm text-muted-foreground">Ngày điều chuyển</p><p className="font-semibold">{transfer.transferDate?.split("-").reverse().join("/") ?? "—"}</p></div>
+                </div>
+              </div>
+            </section>
+
+            <section className="space-y-4 rounded-2xl border border-border bg-card p-4 shadow-2xs sm:p-5" aria-labelledby="transfer-general-heading">
+              <h2 id="transfer-general-heading" className="text-lg font-semibold">Thông tin chung</h2>
+              <dl className="grid gap-x-8 gap-y-3 sm:grid-cols-2 [&>div]:grid [&>div]:grid-cols-[minmax(7rem,0.7fr)_minmax(0,1.3fr)] [&_dt]:text-muted-foreground [&_dd]:break-words [&_dd]:font-medium">
+                <div><dt>Mã phiếu</dt><dd className="font-mono">{code}</dd></div>
+                <div><dt>Loại phiếu</dt><dd className="flex items-center gap-2"><ArrowLeftRight className="size-4 shrink-0 text-[#e67a08]" aria-hidden="true" />Điều chuyển kho</dd></div>
+                <div><dt>Trạng thái</dt><dd><StockDocumentStatusBadge status={transfer.status} label={STATUS_LABELS[transfer.status]} size="medium" /></dd></div>
+                <div><dt>Từ kho</dt><dd className="flex items-center gap-2"><WarehouseIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />{warehouseName(labelled, transfer.fromWarehouseId)}</dd></div>
+                <div><dt>Đến kho</dt><dd className="flex items-center gap-2"><WarehouseIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />{warehouseName(labelled, transfer.toWarehouseId)}</dd></div>
+                <div className="sm:col-span-2"><dt>Ghi chú</dt><dd className="whitespace-pre-wrap">{transfer.note || "—"}</dd></div>
+                {transfer.rejectionReason && <div className="sm:col-span-2"><dt>Lý do từ chối</dt><dd className="text-destructive">{transfer.rejectionReason}</dd></div>}
+              </dl>
+            </section>
+
+            <StockDocumentLines
+              key={`lines-${openId}`}
+              revision={revision}
+              kind="stock-transfers"
+              farmId={selectedFarmId}
+              id={openId}
+              viewer={viewer}
+              items={items}
+              lock={lock}
+              onChanged={reloadList}
+              onError={setActionError}
+              onClose={() => setOpenId(null)}
+              title="Hàng hóa điều chuyển"
+            />
+          </>
+        ) : !detailErrorMessage ? (
+          <BeeLoader label="Đang tải chi tiết phiếu điều chuyển..." />
+        ) : null}
+
+        {receiving && (
+          <TransferReceivePanel key={`receive-${receiving.id}`} farmId={selectedFarmId} id={receiving.id} code={documentCodeLabel(receiving.transferCode, receiving.id, "CK")} lock={lock} onReceived={() => { setReceiving(null); reloadList(); }} onClose={() => setReceiving(null)} />
+        )}
+        {resolving && (
+          <TransferResolvePanel key={resolving.id} farmId={selectedFarmId} id={resolving.id} code={documentCodeLabel(resolving.transferCode, resolving.id, "CK")} lock={lock} onResolved={() => { setResolving(null); reloadList(); }} onClose={() => setResolving(null)} />
+        )}
+      </div>
+    );
+  }
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <PageHeader
         title="Điều chuyển kho"
         description="Kho nguồn xác nhận xuất (trừ tồn nguồn, hàng sang Đang chuyển); kho đích nhập số thực nhận mới được cộng tồn."
+        className="pt-2"
+        actions={
+          <div className="flex items-center gap-2">
+            {canWrite && (
+              <Button
+                onClick={() => setShowForm((value) => !value)}
+                className={`h-9 gap-1.5 text-sm font-semibold ${showForm ? "" : managementPrimaryActionClassName}`}
+              >
+                {showForm ? (
+                  <>
+                    <X className="size-4" aria-hidden="true" />
+                    <span>Đóng biểu mẫu</span>
+                  </>
+                ) : (
+                  <>
+                    <Plus className="size-4" aria-hidden="true" />
+                    <span>Tạo phiếu điều chuyển</span>
+                  </>
+                )}
+              </Button>
+            )}
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={reloadList}
+              disabled={loading}
+              className="h-9 gap-1.5 text-sm font-medium"
+            >
+              <RefreshCw className={`size-3.5 ${loading ? "animate-spin" : ""}`} aria-hidden="true" />
+              <span>Tải lại</span>
+            </Button>
+          </div>
+        }
       />
 
       {/* Summary KPI Bar */}
       <TransferSummaryBar transfers={visibleTransfers} totalItems={totalItems} />
 
-      {/* Collapsible Transfer Creation Card */}
-      {canWrite && (
-        <section className="rounded-xl border border-border bg-card shadow-2xs transition-colors">
-          <div className="flex items-center justify-between p-4 sm:p-5">
-            <div>
-              <h2 className="text-sm font-semibold text-foreground">Tạo phiếu điều chuyển</h2>
-              <p className="text-xs text-muted-foreground">
-                Lập phiếu điều chuyển vật tư nội bộ giữa các kho
-              </p>
-            </div>
-            <Button
-              variant={showForm ? "outline" : "default"}
-              size="sm"
-              onClick={() => setShowForm((value) => !value)}
-              className="h-8 gap-1.5 text-xs font-semibold shadow-xs"
-            >
-              {showForm ? (
-                <>
-                  <X className="size-3.5" aria-hidden="true" />
-                  <span>Đóng form</span>
-                </>
-              ) : (
-                <>
-                  <Plus className="size-3.5" aria-hidden="true" />
-                  <span>Tạo phiếu mới</span>
-                </>
-              )}
-            </Button>
-          </div>
-
-          {showForm && (
-            <form
-              onSubmit={createTransfer}
-              className="space-y-4 border-t border-border p-4 sm:p-5"
-            >
-              <p className="font-mono text-xs text-muted-foreground">
+      {canWrite && showForm && (
+        <section className="overflow-hidden rounded-2xl border border-border bg-card shadow-2xs">
+          <form
+            onSubmit={createTransfer}
+            className="space-y-4 p-4 sm:p-5"
+          >
+              <p className="font-mono text-sm text-muted-foreground">
                 {DOCUMENT_CODE_HINT}
               </p>
 
@@ -475,7 +613,7 @@ function FarmTransfersScreen() {
 
               <div className="grid gap-4 sm:grid-cols-2">
                 <div>
-                  <label className="mb-1 block text-xs font-semibold text-foreground">
+                  <label className="mb-1 block text-sm font-semibold text-foreground">
                     Kho nguồn *
                   </label>
                   <Select
@@ -489,7 +627,7 @@ function FarmTransfersScreen() {
                         lotId: "",
                       })
                     }
-                    className="h-9 text-xs"
+                    className="h-9 text-sm"
                   >
                     <option value="">Chọn kho xuất</option>
                     {warehouses.map((warehouse) => (
@@ -501,7 +639,7 @@ function FarmTransfersScreen() {
                 </div>
 
                 <div>
-                  <label className="mb-1 block text-xs font-semibold text-foreground">
+                  <label className="mb-1 block text-sm font-semibold text-foreground">
                     Kho đích *
                   </label>
                   <Select
@@ -511,7 +649,7 @@ function FarmTransfersScreen() {
                     onChange={(event) =>
                       setForm({ ...form, toWarehouseId: event.target.value })
                     }
-                    className="h-9 text-xs"
+                    className="h-9 text-sm"
                   >
                     <option value="">Chọn kho nhập</option>
                     {destinations.map((warehouse) => (
@@ -523,7 +661,7 @@ function FarmTransfersScreen() {
                 </div>
 
                 <div>
-                  <label className="mb-1 block text-xs font-semibold text-foreground">
+                  <label className="mb-1 block text-sm font-semibold text-foreground">
                     Vật tư chuyển *
                   </label>
                   <Select
@@ -533,7 +671,7 @@ function FarmTransfersScreen() {
                     onChange={(event) =>
                       setForm({ ...form, itemId: event.target.value, lotId: "" })
                     }
-                    className="h-9 text-xs"
+                    className="h-9 text-sm"
                   >
                     <option value="">Chọn vật tư</option>
                     {items.map((item) => (
@@ -546,7 +684,7 @@ function FarmTransfersScreen() {
 
                 {selectedItem?.trackingMode === "LOT" ? (
                   <div>
-                    <label className="mb-1 block text-xs font-semibold text-foreground">
+                    <label className="mb-1 block text-sm font-semibold text-foreground">
                       Lô hàng xuất *
                     </label>
                     <WarehouseLotSelect
@@ -560,7 +698,7 @@ function FarmTransfersScreen() {
                   </div>
                 ) : (
                   <div>
-                    <label className="mb-1 block text-xs font-semibold text-foreground">
+                    <label className="mb-1 block text-sm font-semibold text-foreground">
                       Số lượng chuyển *
                     </label>
                     <Input
@@ -572,14 +710,14 @@ function FarmTransfersScreen() {
                       }
                       aria-label="Số lượng"
                       placeholder="Số lượng"
-                      className="h-9 text-xs tabular-nums font-medium"
+                      className="h-9 text-sm tabular-nums font-medium"
                     />
                   </div>
                 )}
 
                 {selectedItem?.trackingMode === "LOT" && (
                   <div>
-                    <label className="mb-1 block text-xs font-semibold text-foreground">
+                    <label className="mb-1 block text-sm font-semibold text-foreground">
                       Số lượng chuyển *
                     </label>
                     <Input
@@ -591,13 +729,13 @@ function FarmTransfersScreen() {
                       }
                       aria-label="Số lượng"
                       placeholder="Số lượng"
-                      className="h-9 text-xs tabular-nums font-medium"
+                      className="h-9 text-sm tabular-nums font-medium"
                     />
                   </div>
                 )}
 
                 <div className={selectedItem?.trackingMode === "LOT" ? "sm:col-span-2" : "sm:col-span-2"}>
-                  <label className="mb-1 block text-xs font-semibold text-foreground">
+                  <label className="mb-1 block text-sm font-semibold text-foreground">
                     Ghi chú
                   </label>
                   <Input
@@ -607,13 +745,13 @@ function FarmTransfersScreen() {
                     }
                     aria-label="Ghi chú"
                     placeholder="Lý do điều chuyển, ghi chú tài xế..."
-                    className="h-9 text-xs"
+                    className="h-9 text-sm"
                   />
                 </div>
               </div>
 
               <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between border-t border-border pt-3">
-                <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                <div className="flex items-center gap-1.5 text-sm text-muted-foreground">
                   <Info className="size-4 shrink-0 text-primary" aria-hidden="true" />
                   <span>
                     Tài sản (ASSET) được chuyển kho từ hồ sơ từng tài sản để giữ đúng vị trí.{" "}
@@ -633,20 +771,19 @@ function FarmTransfersScreen() {
                     (selectedItem?.trackingMode === "LOT" && !form.lotId)
                   }
                   type="submit"
-                  className="h-9 self-end px-5 text-xs font-semibold shadow-xs"
+                  className={`h-9 self-end px-5 text-sm font-semibold ${managementPrimaryActionClassName}`}
                 >
                   {saving ? "Đang tạo..." : "Tạo phiếu nháp"}
                 </Button>
               </div>
-            </form>
-          )}
+          </form>
         </section>
       )}
 
       {error && (
         <div
           role="alert"
-          className="flex items-center gap-2 rounded-xl border border-destructive/30 bg-destructive/10 p-4 text-xs font-medium text-destructive"
+          className="flex items-center gap-2 rounded-xl border border-destructive/30 bg-destructive/10 p-4 text-sm font-medium text-destructive"
         >
           <AlertTriangle className="size-4 shrink-0" aria-hidden="true" />
           <span>{error}</span>
@@ -656,7 +793,7 @@ function FarmTransfersScreen() {
       {actionError && (
         <div
           role="alert"
-          className="flex items-center gap-2 rounded-xl border border-destructive/30 bg-destructive/10 p-4 text-xs font-medium text-destructive"
+          className="flex items-center gap-2 rounded-xl border border-destructive/30 bg-destructive/10 p-4 text-sm font-medium text-destructive"
         >
           <AlertTriangle className="size-4 shrink-0" aria-hidden="true" />
           <span>{actionError}</span>
@@ -706,253 +843,210 @@ function FarmTransfersScreen() {
           onChanged={reloadList}
           onError={setActionError}
           onClose={() => setOpenId(null)}
+          title="Hàng hóa điều chuyển"
         />
       )}
 
-      {/* Transfers List Section */}
-      <section className="overflow-hidden rounded-xl border border-border bg-card shadow-2xs">
-        {/* Header & Filter Controls */}
-        <div className="flex flex-col gap-3 border-b border-border p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
-          <div>
-            <h2 className="text-sm font-semibold text-foreground">Danh sách phiếu điều chuyển</h2>
-            <p className="text-xs text-muted-foreground">{totalItems} phiếu trong hệ thống</p>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2.5">
-            {/* Quick Search */}
-            <div className="relative min-w-[14rem]">
-              <Search className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+      {/* Filters and search follow the receipt list's shared visual pattern. */}
+      <section
+        aria-label="Lọc danh sách phiếu điều chuyển"
+        className="space-y-4 rounded-2xl border border-border bg-card p-4 shadow-2xs sm:p-5"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/60 pb-3">
+          <span className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">
+            Bộ lọc &amp; Tìm kiếm chứng từ
+          </span>
+          {(status !== "ALL" || searchQuery.trim() || dateRange.dateFrom || dateRange.dateTo) && (
+            <button
+              type="button"
+              onClick={() => {
+                setStatus("ALL");
+                setSearchQuery("");
+                setDateRange({ dateFrom: "", dateTo: "" });
+                setPage(1);
+                setDateFilterResetKey((value) => value + 1);
+              }}
+              className="inline-flex min-h-9 items-center gap-1.5 rounded-lg px-2 text-sm font-semibold text-primary hover:bg-primary/5 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            >
+              <RotateCcw className="size-4" aria-hidden="true" />
+              <span>Đặt lại bộ lọc</span>
+            </button>
+          )}
+        </div>
+        <div className="grid gap-3 md:grid-cols-[minmax(0,1.4fr)_minmax(12rem,0.8fr)]">
+          <label className="grid min-w-0 gap-1.5 text-sm font-medium text-foreground">
+            Tìm kiếm phiếu điều chuyển
+            <span className="relative block">
+              <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
               <input
+                aria-label="Tìm phiếu điều chuyển theo mã phiếu, kho nguồn, kho đích hoặc ghi chú"
                 type="text"
-                placeholder="Tìm mã, kho nguồn, đích..."
+                placeholder="Mã phiếu, kho nguồn/đích hoặc ghi chú..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="h-8.5 w-full rounded-lg border border-input bg-card pl-8.5 pr-8 text-xs font-normal text-foreground placeholder:text-muted-foreground focus-visible:border-primary focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                className="h-10 w-full rounded-lg border border-input bg-background pl-9 pr-9 text-sm font-normal text-foreground placeholder:text-muted-foreground focus-visible:border-primary focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
               />
               {searchQuery && (
                 <button
                   type="button"
                   onClick={() => setSearchQuery("")}
                   aria-label="Xóa tìm kiếm"
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 rounded-sm text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                 >
-                  <X className="size-3" aria-hidden="true" />
+                  <X className="size-4" aria-hidden="true" />
                 </button>
               )}
-            </div>
-
-            {/* Status Selector */}
-            <div className="w-40">
-              <Select
-                aria-label="Trạng thái phiếu"
-                value={status}
-                onChange={(event) => {
-                  setPage(1);
-                  setStatus(event.target.value as typeof status);
-                }}
-                className="h-8.5 text-xs font-medium"
-              >
-                <option value="ALL">Tất cả trạng thái</option>
-                {Object.entries(STATUS_LABELS).map(([value, label]) => (
-                  <option key={value} value={value}>
-                    {label}
-                  </option>
-                ))}
-              </Select>
-            </div>
-
-            {(status !== "ALL" || searchQuery) && (
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => {
-                  setStatus("ALL");
-                  setSearchQuery("");
-                }}
-                className="h-8.5 gap-1 px-2 text-xs text-muted-foreground hover:text-foreground"
-              >
-                <RotateCcw className="size-3" aria-hidden="true" />
-                <span>Đặt lại</span>
-              </Button>
-            )}
-          </div>
+            </span>
+          </label>
+          <label className="grid min-w-0 gap-1.5 text-sm font-medium text-foreground">
+            Trạng thái phiếu
+            <Select
+              aria-label="Trạng thái phiếu"
+              value={status}
+              onChange={(event) => {
+                setPage(1);
+                setStatus(event.target.value as typeof status);
+              }}
+              className="h-10 text-sm font-normal"
+            >
+              <option value="ALL">Tất cả trạng thái</option>
+              {Object.entries(STATUS_LABELS).map(([value, label]) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
+            </Select>
+          </label>
         </div>
+        <div className="border-t border-border/60 pt-4">
+          <DateRangeFilter
+            key={dateFilterResetKey}
+            layout="expanded"
+            onApply={(range) => {
+              setPage(1);
+              setDateRange(range);
+            }}
+          />
+        </div>
+      </section>
 
+      {/* Transfers List Section */}
+      <section aria-label="Danh sách phiếu điều chuyển" className="overflow-hidden rounded-2xl border border-border bg-card shadow-2xs">
         {loading || (!error && loadedFarmId !== selectedFarmId) ? (
           <BeeLoader label="Đang tải danh sách phiếu điều chuyển..." />
         ) : displayedTransfers.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-12 text-center">
             <Truck className="size-10 text-muted-foreground/40" aria-hidden="true" />
-            <p className="mt-3 text-xs font-medium text-muted-foreground">
-              {searchQuery || status !== "ALL"
+            <p className="mt-3 text-sm font-medium text-muted-foreground">
+              {searchQuery || status !== "ALL" || dateRange.dateFrom || dateRange.dateTo
                 ? "Không tìm thấy phiếu điều chuyển phù hợp với bộ lọc."
                 : "Chưa có phiếu điều chuyển nào trong trang trại."}
             </p>
           </div>
         ) : (
-          <div className="divide-y divide-border">
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[1250px] text-left text-base">
+              <caption className="sr-only">Danh sách phiếu điều chuyển</caption>
+              <thead className="border-b border-border bg-muted/60 text-sm font-semibold uppercase tracking-wider whitespace-nowrap text-muted-foreground">
+                <tr>
+                  <th scope="col" className="px-4 py-3.5">Mã phiếu</th>
+                  <th scope="col" className="px-4 py-3.5">Ngày điều chuyển</th>
+                  <th scope="col" className="px-4 py-3.5">Kho nguồn</th>
+                  <th scope="col" className="px-4 py-3.5">Kho đích</th>
+                  <th scope="col" className="px-4 py-3.5">Trạng thái</th>
+                  <th scope="col" className="px-4 py-3.5">Ghi chú</th>
+                  <th scope="col" className="w-28 px-4 py-3.5 text-center">Thao tác</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border/50">
             {displayedTransfers.map((transfer) => {
-              const actions = stockDocumentActions(viewer, transfer, canWrite);
-              const statusCfg = STATUS_CONFIG[transfer.status] ?? {
-                label: STATUS_LABELS[transfer.status] ?? transfer.status,
-                dotClass: "bg-zinc-400",
-                badgeClass: "bg-muted text-muted-foreground border-border",
-              };
               const code = documentCodeLabel(transfer.transferCode, transfer.id, "CK");
 
               return (
-                <article
+                <tr
                   key={transfer.id}
-                  className="flex flex-col gap-3 p-4 transition-colors hover:bg-muted/20 sm:p-5 lg:flex-row lg:items-center lg:justify-between"
+                  tabIndex={0}
+                  aria-label={`Mở chi tiết phiếu điều chuyển ${code}`}
+                  onClick={() => setOpenId(transfer.id)}
+                  onKeyDown={(event) => {
+                    if (event.target !== event.currentTarget) return;
+                    if (event.key === "Enter" || event.key === " ") {
+                      event.preventDefault();
+                      setOpenId(transfer.id);
+                    }
+                  }}
+                  className="group cursor-pointer transition-colors hover:bg-muted/40 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-primary"
                 >
-                  <div className="space-y-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-mono text-xs font-bold text-foreground">
+                  <td className="whitespace-nowrap px-4 py-3">
+                    <span className="rounded-md border border-border/80 bg-muted px-2.5 py-1 font-mono text-sm font-semibold text-foreground transition-colors group-hover:border-primary/40 group-hover:text-primary">
                         {code}
-                      </span>
-                      <span
-                        className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[0.6875rem] font-medium ${statusCfg.badgeClass}`}
-                      >
-                        <span
-                          className={`size-1.5 shrink-0 rounded-full ${statusCfg.dotClass}`}
-                          aria-hidden="true"
-                        />
-                        {statusCfg.label}
-                      </span>
+                    </span>
+                  </td>
+                  <td className="whitespace-nowrap px-4 py-3">
+                    <div className="flex items-center gap-1.5 text-sm font-medium text-foreground">
+                      <CalendarDays className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                      <span className="tabular-nums">{transfer.transferDate ? transfer.transferDate.split("-").reverse().join("/") : "—"}</span>
                     </div>
-
-                    <div className="flex flex-wrap items-center gap-1.5 text-xs text-foreground">
-                      <span className="font-medium text-foreground">
-                        {warehouseName(labelled, transfer.fromWarehouseId)}
-                      </span>
-                      <ArrowRight className="size-3 text-muted-foreground" aria-hidden="true" />
-                      <span className="font-medium text-foreground">
-                        {warehouseName(labelled, transfer.toWarehouseId)}
-                      </span>
-                      <span className="text-muted-foreground">·</span>
-                      <span className="tabular-nums text-muted-foreground">
-                        {transfer.transferDate ? transfer.transferDate.split("-").reverse().join("/") : "—"}
-                      </span>
+                  </td>
+                  <td className="px-4 py-3">
+                    <div className="flex items-center gap-1.5 text-sm font-semibold text-foreground">
+                      <WarehouseIcon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+                      <span>{warehouseName(labelled, transfer.fromWarehouseId)}</span>
                     </div>
-
-                    {transfer.externalReference && (
-                      <p className="text-[0.6875rem] text-muted-foreground">
-                        Chứng từ giấy: <span className="font-mono">{transfer.externalReference}</span>
-                      </p>
-                    )}
-                    {transfer.requestedCode && !transfer.transferCode && (
-                      <p className="text-[0.6875rem] text-muted-foreground">
-                        Mã yêu cầu: <span className="font-mono">{transfer.requestedCode}</span>
-                      </p>
-                    )}
-                    {transfer.note && (
-                      <p className="text-xs text-muted-foreground italic">
-                        &quot;{transfer.note}&quot;
-                      </p>
+                    <div className="pl-5 font-mono text-[0.8125rem] text-muted-foreground">{warehouseCode(labelled, transfer.fromWarehouseId)}</div>
+                  </td>
+                  <td className="px-4 py-3">
+                    <div className="flex items-center gap-1.5 text-sm font-semibold text-foreground">
+                      <WarehouseIcon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+                      <span>{warehouseName(labelled, transfer.toWarehouseId)}</span>
+                    </div>
+                    <div className="pl-5 font-mono text-[0.8125rem] text-muted-foreground">{warehouseCode(labelled, transfer.toWarehouseId)}</div>
+                  </td>
+                  <td className="whitespace-nowrap px-4 py-3">
+                    <StockDocumentStatusBadge status={transfer.status} label={STATUS_LABELS[transfer.status] ?? transfer.status} size="medium" />
+                  </td>
+                  <td className="max-w-xs px-4 py-3 text-sm text-muted-foreground">
+                    <span className="line-clamp-2" title={transfer.note ?? undefined}>{transfer.note || "—"}</span>
+                    {(transfer.externalReference || (transfer.requestedCode && !transfer.transferCode)) && (
+                      <span className="mt-1 block font-mono text-xs">
+                        {transfer.externalReference ? `Chứng từ: ${transfer.externalReference}` : `Mã yêu cầu: ${transfer.requestedCode}`}
+                      </span>
                     )}
                     {transfer.status === "REJECTED" && transfer.rejectionReason && (
-                      <p className="text-xs font-medium text-destructive">
-                        Lý do từ chối: {transfer.rejectionReason}
-                      </p>
+                      <span className="mt-1 block line-clamp-2 font-medium text-destructive" title={transfer.rejectionReason}>Lý do từ chối: {transfer.rejectionReason}</span>
                     )}
-                  </div>
+                  </td>
 
-                  {/* Actions Group */}
-                  <div className="flex flex-wrap items-center gap-2">
+                  <td className="px-4 py-3" onClick={(event) => event.stopPropagation()}>
                     <Button
-                      variant="outline"
+                      variant="ghost"
                       size="sm"
-                      disabled={lock.locked}
                       onClick={() => {
-                        if (!lock.locked) {
-                          setReceiving(null);
-                          setOpenId(transfer.id);
-                        }
+                        setReceiving(null);
+                        setOpenId(transfer.id);
                       }}
-                      className="h-8 gap-1 text-xs font-medium"
+                      className="mx-auto h-9 gap-1 whitespace-nowrap text-sm font-medium text-primary hover:bg-secondary/60"
                     >
-                      <Eye className="size-3.5" aria-hidden="true" />
-                      <span>Xem dòng hàng</span>
+                      <span>Chi tiết</span>
+                      <ArrowRight className="size-3.5" aria-hidden="true" />
                     </Button>
-
-                    {actions.confirm && (
-                      <Button
-                        size="sm"
-                        disabled={lock.locked}
-                        onClick={() => void changeTransfer(transfer.id, "confirm")}
-                        className="h-8 gap-1 text-xs font-medium shadow-xs"
-                      >
-                        <Check className="size-3.5" aria-hidden="true" />
-                        <span>Xác nhận xuất</span>
-                      </Button>
-                    )}
-
-                    {canReceiveTransfer(viewer.roles, transfer) && (
-                      <Button
-                        size="sm"
-                        disabled={lock.locked}
-                        onClick={() => {
-                          setOpenId(null);
-                          setReceiving(transfer);
-                        }}
-                        className="h-8 gap-1 bg-sky-600 text-xs font-medium text-white shadow-xs hover:bg-sky-700 dark:bg-sky-500"
-                      >
-                        <PackageCheck className="size-3.5" aria-hidden="true" />
-                        <span>Nhận hàng</span>
-                      </Button>
-                    )}
-
-                    {canResolveTransfer(viewer.roles, transfer) && (
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        disabled={lock.locked}
-                        onClick={() => setResolving(transfer)}
-                        className="h-8 gap-1 border-amber-500/40 text-xs font-medium text-amber-700 hover:bg-amber-500/10 dark:text-amber-400"
-                      >
-                        <AlertTriangle className="size-3.5" aria-hidden="true" />
-                        <span>Xử lý chênh lệch</span>
-                      </Button>
-                    )}
-
-                    {actions.cancel && (
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        disabled={lock.locked}
-                        onClick={() => void changeTransfer(transfer.id, "cancel")}
-                        className="h-8 text-xs font-medium text-muted-foreground hover:text-destructive"
-                      >
-                        Hủy
-                      </Button>
-                    )}
-
-                    <StockDocumentReview
-                      kind="stock-transfers"
-                      farmId={selectedFarmId}
-                      id={transfer.id}
-                      code={code}
-                      canSubmit={actions.submit}
-                      canReject={actions.reject}
-                      lock={lock}
-                      onChanged={reloadList}
-                      onError={setActionError}
-                    />
-                  </div>
-                </article>
+                  </td>
+                </tr>
               );
             })}
+              </tbody>
+            </table>
           </div>
         )}
 
         {/* Pagination Navigation */}
-        <div className="flex items-center justify-between border-t border-border p-4 text-xs font-medium sm:p-5">
+        <div className="flex items-center justify-between border-t border-border p-4 text-sm font-medium sm:p-5">
           <Button
             variant="outline"
             size="sm"
             disabled={page <= 1 || loading}
             onClick={() => setPage((value) => value - 1)}
-            className="h-8 text-xs"
+            className="h-9 text-sm"
           >
             Trang trước
           </Button>
@@ -964,7 +1058,7 @@ function FarmTransfersScreen() {
             size="sm"
             disabled={page >= totalPages || loading}
             onClick={() => setPage((value) => value + 1)}
-            className="h-8 text-xs"
+            className="h-9 text-sm"
           >
             Trang sau
           </Button>

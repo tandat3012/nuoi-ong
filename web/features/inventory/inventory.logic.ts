@@ -50,6 +50,14 @@ export function changeInventoryLot(
   return { ...filters, lotId, page: 1 };
 }
 
+export function changeInventorySearch(
+  filters: InventoryFilters,
+  search?: string,
+): InventoryFilters {
+  const normalized = search?.trim() || undefined;
+  return { ...filters, search: normalized, page: 1 };
+}
+
 export function changeInventoryLedgerWarehouse(
   filters: InventoryLedgerFilters,
   warehouseId?: string,
