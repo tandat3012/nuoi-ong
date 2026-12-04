@@ -127,6 +127,15 @@ export class MaintenanceController {
     schema: {
       type: 'object',
       properties: {
+        summary: {
+          type: 'object',
+          properties: {
+            total: { type: 'integer', example: 24 },
+            scheduled: { type: 'integer', example: 8 },
+            inProgress: { type: 'integer', example: 5 },
+            closed: { type: 'integer', example: 11 },
+          },
+        },
         data: { type: 'array', items: recordWithAssetSchema },
         page: OPENAPI_PAGE,
       },

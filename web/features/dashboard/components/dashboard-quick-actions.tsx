@@ -80,7 +80,7 @@ export function DashboardQuickActions({ canManageWarehouse = true }: QuickAction
               key={action.title}
               href={action.href}
               title={`${action.title}: ${action.description}`}
-              className={`group flex min-h-[4.5rem] items-center justify-center gap-2.5 rounded-xl border px-3 py-3 text-center transition-all hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d97706] ${index === 0 ? managementPrimaryActionClassName : 'border-[#ead8c4] bg-[#fffefd] text-[#512d18] hover:border-[#dfa85f] hover:bg-[#fff3df]'}`}
+              className={`group flex min-h-[4.5rem] items-center justify-center gap-2.5 rounded-xl border px-3 py-3 text-center transition-all hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${index === 0 ? managementPrimaryActionClassName : 'border-[#ead8c4] bg-[#fffefd] text-[#512d18] hover:border-[#dfa85f] hover:bg-[#fff3df]'}`}
             >
               <Icon className={`size-7 shrink-0 ${index === 0 ? 'text-white' : 'text-[#e27600]'}`} aria-hidden="true" />
               <div className="min-w-0 flex-1">

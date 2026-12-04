@@ -166,12 +166,20 @@ export class MaintenanceService {
       filters.clerkUserId,
     );
     const conditions: SQL[] = [eq(maintenanceRecords.farmId, filters.farmId)];
+    const summaryConditions: SQL[] = [
+      eq(maintenanceRecords.farmId, filters.farmId),
+    ];
     const scoped = this.recordInScope(scope);
-    if (scoped) conditions.push(scoped);
+    if (scoped) {
+      conditions.push(scoped);
+      summaryConditions.push(scoped);
+    }
     if (filters.recordId)
       conditions.push(eq(maintenanceRecords.id, filters.recordId));
-    if (filters.assetId)
+    if (filters.assetId) {
       conditions.push(eq(maintenanceRecords.assetId, filters.assetId));
+      summaryConditions.push(eq(maintenanceRecords.assetId, filters.assetId));
+    }
     if (filters.status)
       conditions.push(eq(maintenanceRecords.status, filters.status));
     if (filters.dateFrom)
@@ -183,7 +191,7 @@ export class MaintenanceService {
         sql`${maintenanceRecords.scheduledAt} < ((${filters.dateTo}::date + 1)::timestamp AT TIME ZONE 'Asia/Ho_Chi_Minh')`,
       );
     const where = and(...conditions);
-    const [data, totals] = await Promise.all([
+    const [data, totals, statusTotals] = await Promise.all([
       this.databaseService.db
         .select({
           ...getTableColumns(maintenanceRecords),
@@ -217,9 +225,28 @@ export class MaintenanceService {
         .select({ value: count() })
         .from(maintenanceRecords)
         .where(where),
+      this.databaseService.db
+        .select({ status: maintenanceRecords.status, value: count() })
+        .from(maintenanceRecords)
+        .where(and(...summaryConditions))
+        .groupBy(maintenanceRecords.status),
     ]);
     const totalItems = Number(totals[0]?.value ?? 0);
+    const countsByStatus = Object.fromEntries(
+      statusTotals.map(({ status, value }) => [status, Number(value)]),
+    );
+    const summary = {
+      total: statusTotals.reduce((total, row) => total + Number(row.value), 0),
+      scheduled: countsByStatus.SCHEDULED ?? 0,
+      inProgress:
+        (countsByStatus.IN_PROGRESS ?? 0) + (countsByStatus.RECEIVED ?? 0),
+      closed:
+        (countsByStatus.COMPLETED ?? 0) +
+        (countsByStatus.FAILED ?? 0) +
+        (countsByStatus.CANCELLED ?? 0),
+    };
     return {
+      summary,
       data: data.map((record) => ({
         ...record,
         alert: maintenanceAlert(record),

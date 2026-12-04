@@ -51,31 +51,31 @@ export function MaterialTable({
 
   return (
     <div className="relative overflow-x-auto">
-      <Table className="min-w-[820px]">
+      <Table className="min-w-[950px] text-left text-sm">
         <TableHeader>
-          <TableRow className="border-b border-border bg-muted/40 hover:bg-muted/40">
-            <TableHead className="w-36 font-semibold uppercase tracking-wider text-[0.6875rem] text-muted-foreground">
+          <TableRow className="border-b border-border bg-muted/60 text-xs font-semibold uppercase tracking-wider hover:bg-muted/60">
+            <TableHead className="w-36 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
               Mã vật tư
             </TableHead>
-            <TableHead className="font-semibold uppercase tracking-wider text-[0.6875rem] text-muted-foreground">
+            <TableHead className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
               Tên vật tư
             </TableHead>
-            <TableHead className="w-36 font-semibold uppercase tracking-wider text-[0.6875rem] text-muted-foreground">
+            <TableHead className="w-36 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
               Danh mục
             </TableHead>
-            <TableHead className="w-36 font-semibold uppercase tracking-wider text-[0.6875rem] text-muted-foreground">
+            <TableHead className="w-36 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
               Phân loại
             </TableHead>
-            <TableHead className="w-36 font-semibold uppercase tracking-wider text-[0.6875rem] text-muted-foreground">
+            <TableHead className="w-36 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
               Theo dõi
             </TableHead>
-            <TableHead className="w-32 text-right font-semibold uppercase tracking-wider text-[0.6875rem] text-muted-foreground">
+            <TableHead className="w-40 whitespace-nowrap text-right text-xs font-semibold uppercase tracking-wider text-muted-foreground">
               Tồn hiện tại
             </TableHead>
-            <TableHead className="w-32 text-center font-semibold uppercase tracking-wider text-[0.6875rem] text-muted-foreground">
+            <TableHead className="w-32 text-center text-xs font-semibold uppercase tracking-wider text-muted-foreground">
               Trạng thái
             </TableHead>
-            <TableHead className="w-36 text-right font-semibold uppercase tracking-wider text-[0.6875rem] text-muted-foreground">
+            <TableHead className="w-36 text-right text-xs font-semibold uppercase tracking-wider text-muted-foreground">
               Thao tác
             </TableHead>
           </TableRow>
@@ -121,99 +121,101 @@ export function MaterialTable({
             </TableRow>
           ) : (
             materials.map((row) => {
-              const qtyNum = parseFloat(row.quantityOnHand) || 0;
-              const isZero = qtyNum <= 0;
-
               return (
                 <TableRow
                   key={row.item.id}
-                  className="transition-colors hover:bg-muted/30 focus-within:bg-muted/30"
+                  tabIndex={0}
+                  aria-label={`Mở chi tiết vật tư ${row.item.code} — ${row.item.name}`}
+                  onClick={() => onViewDetail(row)}
+                  onKeyDown={(event) => {
+                    if (event.target !== event.currentTarget) return;
+                    if (event.key === "Enter" || event.key === " ") {
+                      event.preventDefault();
+                      onViewDetail(row);
+                    }
+                  }}
+                  className="group cursor-pointer transition-colors hover:bg-muted/40 focus-visible:bg-muted/40 focus-visible:outline-2 focus-visible:outline-primary"
                 >
                   {/* Code */}
-                  <TableCell className="align-top py-3.5">
-                    <button
-                      type="button"
-                      onClick={() => onViewDetail(row)}
-                      className="inline-flex items-center rounded-md border border-border bg-muted/60 px-2 py-0.5 font-mono text-xs font-bold text-foreground transition-colors hover:border-primary hover:bg-primary/5 hover:text-primary focus-visible:outline-2 focus-visible:outline-primary cursor-pointer"
-                    >
+                  <TableCell className="py-3">
+                    <span className="inline-flex items-center rounded-md border border-border/60 bg-muted px-2 py-0.5 font-mono text-xs font-medium text-foreground transition-colors group-hover:border-primary/40 group-hover:bg-primary/5 group-hover:text-primary">
                       {row.item.code}
-                    </button>
+                    </span>
                   </TableCell>
 
                   {/* Name & Barcode */}
-                  <TableCell className="align-top py-3.5">
-                    <button
-                      type="button"
-                      onClick={() => onViewDetail(row)}
-                      className="text-left font-medium text-foreground transition-colors hover:text-primary focus-visible:outline-2 focus-visible:outline-primary cursor-pointer"
-                    >
-                      <p className="text-xs font-semibold leading-snug">{row.item.name}</p>
+                  <TableCell className="py-3">
+                    <div className="text-left font-semibold text-foreground transition-colors group-hover:text-primary">
+                      <p className="text-sm font-semibold leading-snug">{row.item.name}</p>
                       {row.item.barcode && (
-                        <span className="mt-1 inline-flex items-center gap-1 font-mono text-[0.6875rem] text-muted-foreground">
+                        <span className="mt-1 inline-flex items-center gap-1 font-mono text-xs text-muted-foreground">
                           <Barcode className="size-3 shrink-0" aria-hidden="true" />
                           <span>{row.item.barcode}</span>
                         </span>
                       )}
-                    </button>
+                    </div>
                   </TableCell>
 
                   {/* Category */}
-                  <TableCell className="align-top py-3.5 text-xs text-muted-foreground">
+                  <TableCell className="py-3 text-sm text-muted-foreground">
                     {row.categoryName || "—"}
                   </TableCell>
 
                   {/* Kind */}
-                  <TableCell className="align-top py-3.5">
+                  <TableCell className="py-3">
                     <MaterialKindBadge kind={row.profile?.kind} />
                   </TableCell>
 
                   {/* Tracking Mode */}
-                  <TableCell className="align-top py-3.5">
+                  <TableCell className="py-3">
                     <MaterialTrackingBadge mode={row.item.trackingMode} />
                   </TableCell>
 
                   {/* Stock Quantity */}
-                  <TableCell className="align-top py-3.5 text-right tabular-nums">
-                    <span
-                      className={`text-xs font-bold ${isZero
-                          ? "text-rose-600 dark:text-rose-400"
-                          : "text-foreground"
-                        }`}
-                    >
-                      {formatInventoryQuantity(row.quantityOnHand)}
-                    </span>{" "}
-                    <span className="text-[0.6875rem] text-muted-foreground">
-                      {row.unitSymbol ?? row.unitName ?? ""}
-                    </span>
+                  <TableCell className="whitespace-nowrap py-3 text-right">
+                    <div className="flex items-baseline justify-end gap-1.5">
+                      <span className="text-base font-bold tabular-nums text-foreground">
+                        {formatInventoryQuantity(row.quantityOnHand)}
+                      </span>
+                      <span className="text-xs font-medium text-muted-foreground">
+                        {row.unitSymbol ?? row.unitName ?? ""}
+                      </span>
+                    </div>
                   </TableCell>
 
                   {/* Status */}
-                  <TableCell className="align-top py-3.5 text-center">
+                  <TableCell className="py-3 text-center">
                     <MaterialStatusBadge status={row.item.status} />
                   </TableCell>
 
                   {/* Actions */}
-                  <TableCell className="align-top py-3.5 text-right">
+                  <TableCell className="py-3 text-right">
                     <div className="flex items-center justify-end gap-1.5">
                       <Button
                         type="button"
-                        variant="outline"
+                        variant="ghost"
                         size="sm"
-                        className="h-7 px-2 text-xs gap-1 font-medium"
-                        onClick={() => onViewDetail(row)}
+                        className="h-8 gap-1 px-2 text-xs font-medium text-muted-foreground hover:bg-secondary hover:text-primary"
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          onViewDetail(row);
+                        }}
                       >
-                        <Eye className="size-3" aria-hidden="true" />
+                        <Eye className="size-3.5" aria-hidden="true" />
                         <span>Chi tiết</span>
                       </Button>
                       {canWrite && (
                         <Button
                           type="button"
-                          variant="outline"
+                        variant="ghost"
                           size="sm"
-                          className="h-7 px-2 text-xs gap-1 font-medium text-foreground hover:border-primary hover:text-primary"
-                          onClick={() => onStartEdit(row)}
+                          className="h-8 gap-1 px-2 text-xs font-medium text-muted-foreground hover:bg-secondary hover:text-primary"
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            onStartEdit(row);
+                          }}
                         >
-                          <Edit className="size-3" aria-hidden="true" />
+                          <Edit className="size-3.5" aria-hidden="true" />
                           <span>Sửa</span>
                         </Button>
                       )}

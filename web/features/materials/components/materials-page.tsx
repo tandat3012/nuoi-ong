@@ -16,6 +16,7 @@ import { ErrorAlert } from "@/shared/components/ui/error-alert";
 import { Card } from "@/shared/components/ui/card";
 import { RefreshCw, Plus, AlertCircle } from "lucide-react";
 import { BeeLoader } from "@/shared/components/ui/bee-loader";
+import { managementPrimaryActionClassName } from "@/shared/lib/management-ui";
 
 export function MaterialsPage() {
   const { selectedFarmId } = useAuthContext();
@@ -88,13 +89,23 @@ function FarmMaterialsPage() {
       <PageHeader
         title="Quản lý danh mục vật tư"
         badge={
-          <Badge variant="secondary" className="font-semibold text-xs">
+          <Badge variant="secondary" className="font-semibold text-[0.8125rem]">
             {farmName}
           </Badge>
         }
         description="Theo dõi danh mục vật tư nông trại, quy cách đóng gói, định mức an toàn và hồ sơ hạn sử dụng."
         actions={
           <div className="flex items-center gap-2">
+            {canWrite && viewMode === "list" && (
+              <Button
+                size="sm"
+                onClick={onStartCreate}
+                className={`h-10 gap-1.5 text-sm font-semibold shadow-xs ${managementPrimaryActionClassName}`}
+              >
+                <Plus className="size-4" aria-hidden="true" />
+                <span>Thêm vật tư</span>
+              </Button>
+            )}
             <Button
               variant="outline"
               size="sm"
@@ -106,28 +117,18 @@ function FarmMaterialsPage() {
                 viewMode === "edit"
               }
               isLoading={isLoading}
-              className="h-9 gap-1.5 text-xs font-medium"
+              className="h-10 gap-1.5 text-sm font-medium"
               title="Tải lại danh sách"
             >
               <RefreshCw className="size-3.5" aria-hidden="true" />
               <span>Tải lại</span>
             </Button>
-            {canWrite && viewMode === "list" && (
-              <Button
-                size="sm"
-                onClick={onStartCreate}
-                className="h-9 gap-1.5 text-xs font-semibold shadow-xs"
-              >
-                <Plus className="size-4" aria-hidden="true" />
-                <span>Thêm vật tư</span>
-              </Button>
-            )}
           </div>
         }
       />
 
       {notice && (
-        <div role="status" className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-4 text-xs font-medium text-emerald-800 dark:text-emerald-300">
+        <div role="status" className="rounded-xl border border-success/30 bg-success/10 p-4 text-sm font-medium text-success">
           {notice}
         </div>
       )}
@@ -255,9 +256,9 @@ function FarmMaterialsPage() {
           >
             <div className="flex items-center justify-between border-b border-border px-4 py-3.5 sm:px-5">
               <div className="flex items-center gap-2.5">
-                <h2 className="text-sm font-semibold text-foreground">Danh sách vật tư</h2>
+                <h2 className="text-base font-semibold text-foreground">Danh sách vật tư</h2>
                 {pageInfo?.totalItems !== undefined && (
-                  <span className="rounded-md border border-border bg-muted/60 px-2 py-0.5 text-xs font-semibold tabular-nums text-muted-foreground">
+                  <span className="rounded-md border border-border bg-muted/60 px-2 py-0.5 text-[0.8125rem] font-semibold tabular-nums text-muted-foreground">
                     {pageInfo.totalItems} vật tư
                   </span>
                 )}

@@ -32,6 +32,7 @@ import { BeeLoader } from "@/shared/components/ui/bee-loader";
 import { type ConfirmOptions, useConfirm } from "@/shared/components/ui/confirm-dialog";
 import { ArrowLeft, Ban, CalendarDays, Pencil, RefreshCw, Send, Warehouse } from "lucide-react";
 import { StockDocumentStatusBadge } from "@/features/stock-documents/stock-document-status-badge";
+import { managementPrimaryActionClassName } from "@/shared/lib/management-ui";
 
 const dateTime = (value: string) => {
   const parts = new Intl.DateTimeFormat("vi-VN", {
@@ -203,7 +204,7 @@ export function IssueDetail({
                   {actions.confirm && (
                     <Button
                       disabled={isProcessing}
-                      className="gap-2 bg-[#e67a08] text-white hover:bg-[#c96908]"
+                      className={`gap-2 ${managementPrimaryActionClassName}`}
                       onClick={() =>
                         void runAction(confirm, {
                           title: "Xác nhận phiếu xuất",

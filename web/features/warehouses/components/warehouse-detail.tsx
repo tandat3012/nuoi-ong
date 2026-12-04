@@ -5,9 +5,9 @@ import Link from 'next/link';
 import type { Warehouse } from '../types/warehouse';
 import { WAREHOUSE_STATUS_LABELS } from '../types/warehouse';
 import { Card, CardHeader, CardTitle, CardContent } from '@/shared/components/ui/card';
-import { Badge } from '@/shared/components/ui/badge';
 import { Button } from '@/shared/components/ui/button';
 import { ConfirmDialog } from '@/shared/components/ui/confirm-dialog';
+import { WarehouseStatusBadge } from './warehouse-status-badge';
 import {
   ArrowLeft,
   Pencil,
@@ -66,9 +66,7 @@ export function WarehouseDetail({
                 <h1 className="text-xl font-bold tracking-tight text-foreground sm:text-2xl">
                   {warehouse.name}
                 </h1>
-                <Badge variant={active ? 'success' : 'warning'}>
-                  {WAREHOUSE_STATUS_LABELS[warehouse.status]}
-                </Badge>
+                <WarehouseStatusBadge status={warehouse.status} />
               </div>
               <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
                 <span className="flex items-center gap-1">
@@ -127,7 +125,7 @@ export function WarehouseDetail({
         </Card>
 
         <Card className="p-4 flex items-center gap-3.5">
-          <div className={`grid size-10 place-items-center rounded-xl ${active ? 'bg-success/10 text-success' : 'bg-warning/10 text-warning'}`}>
+          <div className={`grid size-10 place-items-center rounded-xl ${active ? 'bg-success/10 text-success' : 'bg-muted text-muted-foreground'}`}>
             <Boxes className="size-5" />
           </div>
           <div>
@@ -211,9 +209,7 @@ export function WarehouseDetail({
               <div>
                 <p className="text-xs text-muted-foreground">Trạng thái hiện tại:</p>
                 <div className="mt-1.5 flex items-center gap-2">
-                  <Badge variant={active ? 'success' : 'warning'}>
-                    {WAREHOUSE_STATUS_LABELS[warehouse.status]}
-                  </Badge>
+                  <WarehouseStatusBadge status={warehouse.status} />
                   <span className="text-xs text-muted-foreground">
                     {active ? 'Kho mở cho giao dịch xuất nhập' : 'Kho đang bị tạm khóa'}
                   </span>

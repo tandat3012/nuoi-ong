@@ -101,7 +101,7 @@ export function AssetLookup({
     result?.scope === scope && result.query === query ? result : null;
   return (
     <div className="min-w-0">
-      <span className={compactLabel ? "mb-1.5 block text-xs font-semibold" : "mb-2 block text-sm font-medium"}>
+      <span className={compactLabel ? "block text-sm font-medium" : "mb-2 block text-sm font-medium"}>
         {compactLabel ?? `${label}${activeOnly && (kind === "warehouse" || kind === "location") ? " nhận" : ""}`}
       </span>
       <div className="flex min-w-0 gap-1">
@@ -109,7 +109,7 @@ export function AssetLookup({
           ref={trigger}
           type="button"
           variant="outline"
-          className={`${compactLabel ? "h-9 text-xs" : "h-10"} min-w-0 flex-1 justify-between gap-2 font-normal`}
+          className={`${compactLabel ? "h-10 text-sm" : "h-10"} min-w-0 flex-1 justify-between gap-2 font-normal`}
           disabled={disabled}
           aria-label={`Chọn ${label.toLowerCase()}${activeOnly && (kind === "warehouse" || kind === "location") ? " nhận" : ""}`}
           aria-haspopup="dialog"
@@ -132,7 +132,7 @@ export function AssetLookup({
             type="button"
             variant="ghost"
             size="icon"
-            className={`${compactLabel ? "size-9" : "size-10"} shrink-0`}
+            className="size-10 shrink-0"
             disabled={disabled}
             aria-label={`Bỏ chọn ${label.toLowerCase()}`}
             onClick={() => onSelect(null)}

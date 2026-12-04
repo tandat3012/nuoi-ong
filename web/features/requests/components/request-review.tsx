@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { AlertTriangle, Check, PackageCheck, X } from "lucide-react";
 import { useAuthenticatedRequest } from "@/features/auth";
 import { Button } from "@/shared/components/ui/button";
 import { FormDialog } from "@/shared/components/ui/form-dialog";
@@ -24,6 +25,7 @@ import {
 } from "../requests.logic";
 import type { RequestRow } from "../types/request";
 import { requestFailureMessage, requestFormError } from "./request-error";
+import { managementPrimaryActionClassName } from "@/shared/lib/management-ui";
 
 export function RequestReview({
   farmId, row, roles, onChanged, onError,
@@ -42,14 +44,20 @@ export function RequestReview({
   if (!actions.approve && !actions.reject && !actions.receive && !actions.resolve) return null;
   return (
     <>
-      {actions.resolve && <Button onClick={() => setAction("resolve")}>Ghi nhận đã xử lý</Button>}
-      {actions.receive && <Button onClick={() => setAction("receive")}>Nhận tài sản</Button>}
-      {actions.approve && <Button onClick={() => setAction("approve")}>Duyệt</Button>}
-      {actions.reject && (
-        <Button variant="outline" onClick={() => setAction("reject")}>
-          Từ chối
-        </Button>
-      )}
+      <div className="flex flex-wrap items-center gap-2 sm:justify-end">
+        {actions.approve && <Button className={managementPrimaryActionClassName} onClick={() => setAction("approve")}>
+          <Check className="size-4" aria-hidden="true" />Duyệt yêu cầu
+        </Button>}
+        {actions.reject && <Button variant="outline" className="border-destructive/30 text-destructive hover:bg-destructive/5" onClick={() => setAction("reject")}>
+          <X className="size-4" aria-hidden="true" />Từ chối
+        </Button>}
+        {actions.receive && <Button className={managementPrimaryActionClassName} onClick={() => setAction("receive")}>
+          <PackageCheck className="size-4" aria-hidden="true" />Nhận tài sản
+        </Button>}
+        {actions.resolve && <Button className={managementPrimaryActionClassName} onClick={() => setAction("resolve")}>
+          <AlertTriangle className="size-4" aria-hidden="true" />Ghi nhận đã xử lý
+        </Button>}
+      </div>
       {action && (
         <FormDialog
           title={action === "resolve" ? "Xử lý tài sản nhận hỏng" : action === "receive" ? "Kho đích nhận tài sản" : action === "reject" ? "Từ chối yêu cầu" : maintenance ? "Duyệt yêu cầu bảo trì" : "Duyệt chuyển tài sản"}

@@ -2,6 +2,19 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import {
+  ArrowLeft,
+  FileText,
+  Layers3,
+  MapPin,
+  RefreshCw,
+  ShieldCheck,
+  ShoppingCart,
+  Tag,
+  Warehouse,
+  type LucideIcon,
+} from "lucide-react";
 import { useAuthenticatedRequest } from "@/features/auth";
 import { getWarehouseById } from "@/features/warehouses/api/warehouses.api";
 import { AssetRequestDialog } from "@/features/requests";
@@ -9,7 +22,6 @@ import { assetRequestActions } from "@/features/requests/requests.logic";
 import type { RequestType } from "@/features/requests/types/request";
 import { Button } from "@/shared/components/ui/button";
 import { ErrorAlert } from "@/shared/components/ui/error-alert";
-import { PageHeader } from "@/shared/components/ui/page-header";
 import { getAsset, getAssetByCode } from "../api/assets.api";
 import {
   assetError,
@@ -45,6 +57,7 @@ export function AssetDetail({
   byCode: boolean;
   roles: readonly string[];
 }) {
+  const router = useRouter();
   const request = useAuthenticatedRequest();
   const [attempt, setAttempt] = useState(0);
   const [returnOpen, setReturnOpen] = useState(false);
@@ -181,43 +194,46 @@ export function AssetDetail({
   };
   return (
     <div className="min-w-0 space-y-6">
-      <Link
-        href="/assets"
-        className="inline-block text-sm text-primary underline"
+      <Button
+        variant="outline"
+        onClick={() => router.push("/assets")}
+        className="h-9 w-fit gap-2 text-sm font-medium"
       >
+        <ArrowLeft className="size-4" aria-hidden="true" />
         Về danh sách tài sản
-      </Link>
-      <PageHeader
-        title={
-          asset ? (
-            <span className="break-all">{asset.assetCode}</span>
-          ) : (
-            "Chi tiết tài sản"
-          )
-        }
-        badge={asset && <AssetStatusBadge status={asset.status} />}
-        actions={
-          <>
+      </Button>
+      <header className="flex min-w-0 flex-col gap-4 rounded-xl border border-primary/40 bg-card px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex min-w-0 flex-wrap items-center gap-3">
+          <FileText
+            className="size-8 shrink-0 text-primary sm:size-9"
+            aria-hidden="true"
+          />
+          <h1 className="min-w-0 break-all text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
+            {asset?.assetCode ?? "Chi tiết tài sản"}
+          </h1>
+          {asset && <AssetStatusBadge status={asset.status} size="medium" />}
+        </div>
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
+          <Button
+            ref={refreshTrigger}
+            variant="outline"
+            onClick={reload}
+            disabled={!current}
+          >
+            <RefreshCw className="size-4" aria-hidden="true" />
+            Tải lại tài sản
+          </Button>
+          {asset && canReturnAsset(roles, asset.status) && (
             <Button
-              ref={refreshTrigger}
-              variant="outline"
-              onClick={reload}
-              disabled={!current}
+              ref={returnTrigger}
+              disabled={returnError?.reloadRequired}
+              onClick={() => setReturnOpen(true)}
             >
-              Tải lại tài sản
+              Trả về kho
             </Button>
-            {asset && canReturnAsset(roles, asset.status) && (
-              <Button
-                ref={returnTrigger}
-                disabled={returnError?.reloadRequired}
-                onClick={() => setReturnOpen(true)}
-              >
-                Trả về kho
-              </Button>
-            )}
-          </>
-        }
-      />
+          )}
+        </div>
+      </header>
       {success && (
         <p role="status" className="rounded-lg border bg-muted p-4 text-sm">
           Đã ghi nhận thao tác. Thông tin được tải lại từ hệ thống.
@@ -349,57 +365,97 @@ export function AssetDetail({
                 )}
               </div>
             )}
-            <dl className="grid min-w-0 gap-x-8 gap-y-5 rounded-xl border bg-card p-5 sm:grid-cols-2 xl:grid-cols-3">
-              {[
-                ["Mã tài sản", asset.assetCode],
-                ["Serial", asset.serialNumber || "—"],
-                ["Vật tư", `${view.itemCode} — ${view.itemName}`],
-                [
-                  "Vị trí hiện tại",
-                  [view.locationCode, view.locationName]
-                    .filter(Boolean)
-                    .join(" — ") || "Chưa ghi nhận vị trí",
-                ],
-                [
-                  "Kho hiện tại",
-                  warehouseId
-                    ? (currentWarehouse?.label ??
-                      (currentWarehouse?.error
-                        ? "Không tải được tên kho"
-                        : "Đang tải tên kho…"))
-                    : "Chưa ghi nhận kho",
-                ],
-                ["Ngày mua", formatAssetDate(asset.purchaseDate)],
-                ["Giá mua", formatAssetPrice(asset.purchasePrice)],
-                ["Hết hạn bảo hành", formatAssetDate(asset.warrantyExpiryDate)],
-                [
-                  "Bảo trì gần nhất",
-                  formatAssetDate(asset.lastMaintenanceDate),
-                ],
-                [
-                  "Bảo trì tiếp theo",
-                  formatAssetDate(asset.nextMaintenanceDate),
-                ],
-                ["Ngày tạo", new Date(asset.createdAt).toLocaleString("vi-VN")],
-                [
-                  "Cập nhật lần cuối",
-                  new Date(asset.updatedAt).toLocaleString("vi-VN"),
-                ],
-              ].map(([label, value]) => (
-                <div key={label} className="min-w-0">
-                  <dt className="text-xs text-muted-foreground">{label}</dt>
-                  <dd className="mt-1 break-words text-sm font-medium">
-                    {value}
-                  </dd>
-                </div>
-              ))}
-              <div className="min-w-0 sm:col-span-2 xl:col-span-3">
-                <dt className="text-xs text-muted-foreground">Ghi chú</dt>
-                <dd className="mt-1 whitespace-pre-wrap break-words text-sm">
-                  {asset.note || "—"}
-                </dd>
+            <section aria-label="Thông tin tài sản" className="space-y-3">
+              <div className="grid min-w-0 gap-3 rounded-xl border bg-card p-4 md:grid-cols-3">
+                <AssetQuickFact
+                  icon={MapPin}
+                  label="Vị trí hiện tại"
+                  value={
+                    [view.locationCode, view.locationName]
+                      .filter(Boolean)
+                      .join(" — ") || "Chưa ghi nhận vị trí"
+                  }
+                />
+                <AssetQuickFact
+                  icon={Warehouse}
+                  label="Kho hiện tại"
+                  value={
+                    warehouseId
+                      ? (currentWarehouse?.label ??
+                        (currentWarehouse?.error
+                          ? "Không tải được tên kho"
+                          : "Đang tải tên kho…"))
+                      : "Chưa ghi nhận kho"
+                  }
+                />
+                <AssetQuickFact
+                  icon={Layers3}
+                  label="Vật tư (liên kết)"
+                  value={`${view.itemCode} — ${view.itemName}`}
+                />
               </div>
-            </dl>
+
+              <div className="rounded-xl border bg-card p-3 sm:p-4">
+                <div className="grid gap-4 xl:grid-cols-3">
+                  <AssetDetailGroup
+                    icon={Tag}
+                    title="Thông tin tài sản"
+                    fields={[
+                      ["Mã tài sản", asset.assetCode],
+                      ["Serial", asset.serialNumber || "—"],
+                      ["Giá mua", formatAssetPrice(asset.purchasePrice)],
+                    ]}
+                  />
+                  <AssetDetailGroup
+                    icon={ShoppingCart}
+                    title="Mua & giá trị"
+                    className="xl:border-l xl:border-border xl:pl-4"
+                    fields={[
+                      ["Ngày mua", formatAssetDate(asset.purchaseDate)],
+                      [
+                        "Ngày tạo",
+                        new Date(asset.createdAt).toLocaleString("vi-VN"),
+                      ],
+                      [
+                        "Cập nhật lần cuối",
+                        new Date(asset.updatedAt).toLocaleString("vi-VN"),
+                      ],
+                    ]}
+                  />
+                  <AssetDetailGroup
+                    icon={ShieldCheck}
+                    title="Bảo hành & bảo trì"
+                    className="xl:border-l xl:border-border xl:pl-4"
+                    fields={[
+                      [
+                        "Hết hạn bảo hành",
+                        formatAssetDate(asset.warrantyExpiryDate),
+                      ],
+                      [
+                        "Bảo trì gần nhất",
+                        formatAssetDate(asset.lastMaintenanceDate),
+                      ],
+                      [
+                        "Bảo trì tiếp theo",
+                        formatAssetDate(asset.nextMaintenanceDate),
+                      ],
+                    ]}
+                  />
+                </div>
+                <div className="mt-4 flex min-w-0 gap-3 rounded-lg bg-muted/60 px-3 py-3 sm:px-4">
+                  <FileText
+                    className="mt-0.5 size-5 shrink-0 text-primary"
+                    aria-hidden="true"
+                  />
+                  <div className="min-w-0 sm:flex sm:items-baseline sm:gap-4">
+                    <p className="shrink-0 text-sm font-semibold">Ghi chú</p>
+                    <p className="whitespace-pre-wrap break-words text-sm text-muted-foreground sm:text-foreground">
+                      {asset.note || "—"}
+                    </p>
+                  </div>
+                </div>
+              </div>
+            </section>
             {currentWarehouse?.error && (
               <ErrorAlert message={currentWarehouse.error} onRetry={reload} />
             )}
@@ -483,5 +539,61 @@ export function AssetDetail({
         )
       )}
     </div>
+  );
+}
+
+function AssetQuickFact({
+  icon: Icon,
+  label,
+  value,
+}: {
+  icon: LucideIcon;
+  label: string;
+  value: string;
+}) {
+  return (
+    <div className="flex min-w-0 items-center gap-3 px-1 py-1 md:border-r md:border-border md:px-3 md:last:border-r-0">
+      <Icon className="size-6 shrink-0 text-primary" aria-hidden="true" />
+      <div className="min-w-0">
+        <p className="text-sm text-muted-foreground">{label}</p>
+        <p className="break-words text-sm font-medium sm:text-base">{value}</p>
+      </div>
+    </div>
+  );
+}
+
+function AssetDetailGroup({
+  icon: Icon,
+  title,
+  fields,
+  className,
+}: {
+  icon: LucideIcon;
+  title: string;
+  fields: [string, string][];
+  className?: string;
+}) {
+  return (
+    <section
+      className={`min-w-0 rounded-lg bg-muted/35 p-3 xl:bg-transparent xl:p-0 ${className ?? ""}`}
+    >
+      <h2 className="mb-2 flex items-center gap-2 rounded-md bg-primary/5 px-2.5 py-2 text-base font-semibold text-foreground">
+        <Icon className="size-5 shrink-0 text-primary" aria-hidden="true" />
+        {title}
+      </h2>
+      <dl className="divide-y divide-border/70 px-1 xl:px-2">
+        {fields.map(([label, value]) => (
+          <div
+            key={label}
+            className="grid min-w-0 grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)] gap-3 py-2"
+          >
+            <dt className="text-sm text-muted-foreground">{label}</dt>
+            <dd className="break-words text-sm font-medium text-foreground">
+              {value}
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </section>
   );
 }

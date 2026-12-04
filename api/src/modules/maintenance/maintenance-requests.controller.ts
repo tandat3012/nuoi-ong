@@ -25,6 +25,7 @@ import {
   parsePagination,
   requireUuid,
 } from '../../common/query-params';
+import { parseDateRange } from '../../common/date-range';
 import {
   ApiEnumQuery,
   ApiFarmIdQuery,
@@ -74,6 +75,8 @@ export class MaintenanceRequestsController {
     @Query('page') page?: string,
     @Query('pageSize') pageSize?: string,
     @Query('search') search?: string,
+    @Query('dateFrom') dateFrom?: string,
+    @Query('dateTo') dateTo?: string,
   ) {
     const normalizedSearch = normalizeSearch(search);
     return this.service.list({
@@ -81,6 +84,7 @@ export class MaintenanceRequestsController {
       farmId: requireUuid(farmId, 'farmId'),
       assetId: assetId ? requireUuid(assetId, 'assetId') : undefined,
       status: parseOptionalEnum(status, documentStatus.enumValues, 'status'),
+      ...parseDateRange(dateFrom, dateTo),
       ...parsePagination(page, pageSize),
       ...(normalizedSearch ? { search: normalizedSearch } : {}),
     });

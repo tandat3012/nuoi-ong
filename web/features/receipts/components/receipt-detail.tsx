@@ -29,6 +29,7 @@ import { useConfirm } from "@/shared/components/ui/confirm-dialog";
 import { ArrowLeft, Ban, Building2, CalendarDays, Pencil, RefreshCw, Send, Warehouse } from "lucide-react";
 import { StockDocumentActionPanel } from "@/features/stock-documents";
 import { StockDocumentStatusBadge } from "@/features/stock-documents/stock-document-status-badge";
+import { managementPrimaryActionClassName } from "@/shared/lib/management-ui";
 
 const date = (value: string | null) =>
   value ? value.split("-").reverse().join("/") : "—";
@@ -192,7 +193,7 @@ export function ReceiptDetail({
                         void confirm();
                     }}
                     disabled={isCancelling || isConfirming}
-                    className="gap-2 bg-[#e67a08] text-white hover:bg-[#c96908]"
+                    className={`gap-2 ${managementPrimaryActionClassName}`}
                   >
                     <Send className="size-4" aria-hidden="true" />
                     {isConfirming ? "Đang xác nhận..." : "Xác nhận nhập"}
