@@ -191,3 +191,24 @@ export class AssignDeliveryDto {
   @IsUUID()
   memberId!: string | null;
 }
+
+export class HandoverDeliveryDto {
+  @ApiPropertyOptional({
+    format: 'uuid',
+    nullable: true,
+    description:
+      'ID nhân viên giao hàng mới, hoặc null để thu hồi đơn về trạng thái chờ giao.',
+  })
+  @IsOptional()
+  @IsUUID()
+  memberId!: string | null;
+
+  @ApiProperty({
+    maxLength: 1000,
+    description: 'Lý do bàn giao khẩn cấp bắt buộc để ghi lịch sử kiểm soát.',
+  })
+  @Transform(trimText)
+  @IsString()
+  @Length(1, 1000)
+  reason!: string;
+}

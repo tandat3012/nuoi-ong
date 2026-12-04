@@ -27,6 +27,7 @@ import {
   assetTransferRequests,
   auditLogs,
   categories,
+  codSettlements,
   farmMembers,
   farms,
   inventoryLots,
@@ -69,6 +70,7 @@ const UUID_GLOBAL =
 
 const DELIVERY_ACTIONS = [
   'DELIVERY_ASSIGN',
+  'DELIVERY_HANDOVER',
   'DELIVERY_CLAIM',
   'DELIVERY_COMPLETE',
   'DELIVERY_RETURN',
@@ -190,8 +192,9 @@ export class AuditLogsService {
       eq(auditLogs.entityType, 'STORE_ORDER'),
       inArray(auditLogs.action, DELIVERY_ACTIONS),
     )!;
+    const codSettlement = eq(auditLogs.entityType, 'COD_SETTLEMENT');
     if (isStoreManager) {
-      conditions.push(or(own, delivery)!);
+      conditions.push(or(own, delivery, codSettlement)!);
     } else if (isDeliveryStaff) {
       const { start, end } = vietnamDayBounds(new Date());
       const today = and(
@@ -200,7 +203,9 @@ export class AuditLogsService {
       );
       conditions.push(
         own,
-        canReadOwn ? or(not(delivery), today)! : and(delivery, today)!,
+        canReadOwn
+          ? or(not(delivery), today)!
+          : or(and(delivery, today), codSettlement)!,
       );
     } else {
       conditions.push(own);
@@ -439,6 +444,15 @@ export class AuditLogsService {
             eq(storeWarrantyRequests.farmId, farmId),
             anyId(storeWarrantyRequests.id),
           ),
+        ),
+      db
+        .select({
+          id: codSettlements.id,
+          label: sql<string>`'KT' || lpad(${codSettlements.settlementNumber}::text, 6, '0')`,
+        })
+        .from(codSettlements)
+        .where(
+          and(eq(codSettlements.farmId, farmId), anyId(codSettlements.id)),
         ),
     );
     return Object.fromEntries(
