@@ -68,7 +68,7 @@ describe('delivery assignment', () => {
       { previousShipperMemberId: null, shipperMemberId: memberId },
     );
   });
-  it('rejects missing or cross-farm staff and non-assignable orders', async () => {
+  it('rejects missing or cross-farm staff, non-confirmed orders, and ordinary reassignment of shipping orders', async () => {
     selected = [];
     await expect(
       service.assignDelivery(farm, 'manager', orderId, memberId),
@@ -76,24 +76,109 @@ describe('delivery assignment', () => {
     internal.lockOrder.mockResolvedValue({ status: 'COMPLETED' });
     await expect(
       service.assignDelivery(farm, 'manager', orderId, memberId),
-    ).rejects.toThrow('Only confirmed or shipping');
-    expect(updates).toHaveLength(0);
-  });
-  it('cancels a shipping assignment by returning the order to the confirmed queue', async () => {
+    ).rejects.toThrow('Only confirmed orders can be assigned');
     internal.lockOrder.mockResolvedValue({
       id: orderId,
       farmId: farm,
       status: 'SHIPPING',
       shipperMemberId: memberId,
     });
-    await service.assignDelivery(farm, 'manager', orderId, null);
+    await expect(
+      service.assignDelivery(farm, 'manager', orderId, null),
+    ).rejects.toThrow('bàn giao khẩn cấp');
+    expect(updates).toHaveLength(0);
+  });
+  it('supports audited emergency handover of a shipping order to another active shipper or back to confirmed', async () => {
+    const replacementId = '55555555-5555-4555-8555-555555555555';
+    internal.lockOrder.mockResolvedValue({
+      id: orderId,
+      farmId: farm,
+      status: 'SHIPPING',
+      shipperMemberId: memberId,
+    });
+    selected = [{ id: replacementId }];
+    await service.handoverDelivery(
+      farm,
+      'manager',
+      orderId,
+      replacementId,
+      'Shipper cũ nghỉ đột xuất',
+    );
+    expect(updates).toContainEqual(
+      expect.objectContaining({
+        shipperMemberId: replacementId,
+        handledByMemberId: managerId,
+      }),
+    );
+    expect(internal.auditOrder).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.anything(),
+      managerId,
+      'DELIVERY_HANDOVER',
+      {
+        previousShipperMemberId: memberId,
+        shipperMemberId: replacementId,
+        reason: 'Shipper cũ nghỉ đột xuất',
+        emergency: true,
+      },
+    );
+
+    updates.length = 0;
+    await service.handoverDelivery(
+      farm,
+      'manager',
+      orderId,
+      null,
+      'Thu hồi về hàng chờ do mất quyền giao hàng',
+    );
     expect(updates).toContainEqual(
       expect.objectContaining({
         status: 'CONFIRMED',
         shipperMemberId: null,
         shippedAt: null,
+        handledByMemberId: managerId,
       }),
     );
+  });
+  it('rejects invalid emergency handover requests (blank reason, non-shipping, same shipper, inactive target)', async () => {
+    internal.lockOrder.mockResolvedValue({
+      id: orderId,
+      farmId: farm,
+      status: 'SHIPPING',
+      shipperMemberId: memberId,
+    });
+    await expect(
+      service.handoverDelivery(farm, 'manager', orderId, null, '   '),
+    ).rejects.toThrow('reason must be between 1 and 1000 characters');
+    await expect(
+      service.handoverDelivery(
+        farm,
+        'manager',
+        orderId,
+        memberId,
+        'Bàn giao nhầm cùng người',
+      ),
+    ).rejects.toThrow('Order is already assigned to this delivery staff');
+    selected = [];
+    await expect(
+      service.handoverDelivery(
+        farm,
+        'manager',
+        orderId,
+        '55555555-5555-4555-8555-555555555555',
+        'Shipper cũ bị khóa',
+      ),
+    ).rejects.toThrow('Delivery staff is not active');
+    internal.lockOrder.mockResolvedValue({
+      id: orderId,
+      farmId: farm,
+      status: 'CONFIRMED',
+      shipperMemberId: null,
+    });
+    await expect(
+      service.handoverDelivery(farm, 'manager', orderId, memberId, 'Lý do'),
+    ).rejects.toThrow('Only shipping orders can use emergency handover');
+    expect(updates).toHaveLength(0);
   });
   it('prevents managers and non-delivery roles from processing an order even through the service', async () => {
     internal.deliveryMember = jest.fn().mockResolvedValue({

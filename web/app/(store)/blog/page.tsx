@@ -76,7 +76,7 @@ export default function BlogPage() {
           </p>
           <div className="pt-2">
             <Link
-              href="/products?category=bao-bi-mat-ong"
+              href="/products?category=bao-bi"
               className="inline-flex items-center gap-1.5 text-sm font-semibold text-primary hover:underline"
             >
               <span>Xem chai và hũ đựng mật</span>

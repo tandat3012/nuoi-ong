@@ -15,6 +15,7 @@ test("history uses the protected dashboard routes and existing staff navigation 
       canManageFarm: false,
       canManageStore: false,
       canDeliver: false,
+      canAccessCodSettlements: false,
       canAccessFarmArea: true,
       canAccessRestock: true,
       canAccessMasterData: true,

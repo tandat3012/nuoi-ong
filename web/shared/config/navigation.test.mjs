@@ -10,6 +10,7 @@ const access = (overrides = {}) => ({
   canManageWarehouse: true,
   canManageStore: true,
   canDeliver: true,
+  canAccessCodSettlements: true,
   canAccessFarmArea: true,
   canAccessRestock: true,
   canAccessMasterData: true,
@@ -46,13 +47,16 @@ test('direct routes resolve to their navigation item', () => {
   assert.equal(isNavigationItemAllowed(item('/store-orders'), access({ isStoreFarm: false })), true);
 });
 
-test('delivery staff see only the delivery screen of the store section', () => {
+test('delivery staff see only the delivery and COD settlement screens of the store section', () => {
   const shipper = access({ canManageFarm: false, canManageStore: false, canAccessFarmArea: false, canAccessRestock: false, canAccessMasterData: false, canViewHistory: false });
   assert.equal(isNavigationItemVisible(item('/deliveries'), shipper), true);
+  assert.equal(isNavigationItemVisible(item('/cod-settlements'), shipper), true);
   assert.equal(isNavigationItemVisible(item('/deliveries'), { ...shipper, isStoreFarm: false }), false);
+  assert.equal(isNavigationItemVisible(item('/cod-settlements'), { ...shipper, isStoreFarm: false }), false);
   for (const href of ['/store-orders', '/store-products', '/inventory'])
     assert.equal(isNavigationItemVisible(item(href), shipper), false, href);
   assert.equal(isNavigationItemVisible(item('/deliveries'), access({ canDeliver: false })), false);
+  assert.equal(isNavigationItemVisible(item('/cod-settlements'), access({ canAccessCodSettlements: false })), false);
 });
 
 test('the reports page is for farm admins and warehouse managers only', () => {
