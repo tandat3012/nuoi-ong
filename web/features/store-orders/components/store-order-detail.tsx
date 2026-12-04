@@ -71,6 +71,8 @@ export function StoreOrderDetail({
   const [deliveryStaff, setDeliveryStaff] = useState<{ id: string; name: string | null; email: string }[]>([]);
   const [staffError, setStaffError] = useState<string | null>(null);
   const [shipperId, setShipperId] = useState("");
+  const [handoverShipperId, setHandoverShipperId] = useState("");
+  const [handoverReason, setHandoverReason] = useState("");
   const current =
     result?.farmId === farmId && result.id === id && result.attempt === attempt
       ? result
@@ -107,12 +109,51 @@ export function StoreOrderDetail({
 
   async function assignDelivery(memberId: string | null) {
     if (isSaving || !canWrite) return;
-    if (detail?.order.status === "SHIPPING" && !memberId && !(await ask({ title: "Hủy phân công giao hàng", description: "Đơn đang giao sẽ trở lại trạng thái chờ giao. Xác nhận hủy phân công?" }))) return;
     setIsSaving(true);
     setActionError(null);
     try {
       const { data } = await request<{ data: OrderDetail }>(`/store-orders/${encodeURIComponent(id)}/assign-delivery`, { method: "POST", params: { farmId }, data: { memberId } });
       setResult({ farmId, id, attempt, detail: data });
+      setShipperId("");
+    } catch (error) {
+      setActionError(orderErrorMessage(error));
+      setAttempt((value) => value + 1);
+    } finally {
+      setIsSaving(false);
+    }
+  }
+
+  async function handoverDelivery(memberId: string | null) {
+    if (isSaving || !canWrite || !detail) return;
+    const reason = handoverReason.trim();
+    if (!reason) {
+      setActionError("Vui lòng nhập lý do bàn giao khẩn cấp.");
+      return;
+    }
+    const targetName = memberId
+      ? (deliveryStaff.find((staff) => staff.id === memberId)?.name ??
+        deliveryStaff.find((staff) => staff.id === memberId)?.email ??
+        "nhân viên mới")
+      : null;
+    const confirmed = await ask({
+      title: memberId ? "Bàn giao khẩn cấp đơn đang giao" : "Thu hồi đơn đang giao về chờ giao",
+      description: memberId
+        ? `Chuyển đơn ${detail.order.code} từ ${detail.shipper?.fullName ?? "người giao cũ"} sang ${targetName}? Lý do sẽ được lưu vào lịch sử kiểm soát.`
+        : `Thu hồi đơn ${detail.order.code} về trạng thái chờ giao để phân công lại? Lý do sẽ được lưu vào lịch sử kiểm soát.`,
+      confirmLabel: memberId ? "Xác nhận bàn giao" : "Xác nhận thu hồi",
+      variant: "destructive",
+    });
+    if (!confirmed) return;
+    setIsSaving(true);
+    setActionError(null);
+    try {
+      const { data } = await request<{ data: OrderDetail }>(
+        `/store-orders/${encodeURIComponent(id)}/handover-delivery`,
+        { method: "POST", params: { farmId }, data: { memberId, reason } },
+      );
+      setResult({ farmId, id, attempt, detail: data });
+      setHandoverShipperId("");
+      setHandoverReason("");
     } catch (error) {
       setActionError(orderErrorMessage(error));
       setAttempt((value) => value + 1);
@@ -281,11 +322,24 @@ export function StoreOrderDetail({
                 )}
                 {detail.order.paymentMethod === "COD" &&
                   detail.order.status === "COMPLETED" && (
-                    <p>
-                      {detail.order.codRemittedAt
-                        ? `Cửa hàng đã nhận tiền COD ${new Date(detail.order.codRemittedAt).toLocaleString("vi-VN")}`
-                        : "Người giao chưa nộp tiền COD"}
-                    </p>
+                    <div className="space-y-1">
+                      <p>
+                        {detail.order.codRemittedAt
+                          ? `Cửa hàng đã nhận tiền COD ${new Date(detail.order.codRemittedAt).toLocaleString("vi-VN")}`
+                          : "Người giao chưa nộp tiền COD"}
+                      </p>
+                      {detail.codSettlement && (
+                        <p>
+                          Phiếu kết toán COD:{" "}
+                          <Link
+                            className="text-primary underline"
+                            href={`/cod-settlements?id=${encodeURIComponent(detail.codSettlement.id)}`}
+                          >
+                            {detail.codSettlement.code}
+                          </Link>
+                        </p>
+                      )}
+                    </div>
                   )}
                 {detail.order.refundedAt && (
                   <p>
@@ -617,7 +671,7 @@ export function StoreOrderDetail({
                         ? "Không ghi nhận"
                         : "Chưa có")}
                   </p>
-                  {["CONFIRMED", "SHIPPING"].includes(detail.order.status) && canWrite && (
+                  {detail.order.status === "CONFIRMED" && canWrite && (
                     <div className="space-y-2">
                       <label className="block space-y-1">
                         <span>Phân công nhân viên giao hàng</span>
@@ -630,6 +684,60 @@ export function StoreOrderDetail({
                       <div className="flex flex-wrap gap-2">
                         <Button disabled={!shipperId || isSaving} onClick={() => void assignDelivery(shipperId)}>Phân công</Button>
                         {detail.order.shipperMemberId && <Button variant="outline" disabled={isSaving} onClick={() => void assignDelivery(null)}>Hủy phân công</Button>}
+                      </div>
+                    </div>
+                  )}
+                  {detail.order.status === "SHIPPING" && canWrite && (
+                    <div className="space-y-2.5 rounded-lg border border-warning/30 bg-warning/5 p-3">
+                      <div>
+                        <p className="font-medium text-foreground">Bàn giao khẩn cấp</p>
+                        <p className="text-xs text-muted-foreground">
+                          Đơn đang giao không thể đổi người giao theo cách thường. Dùng khi shipper gặp sự cố, bị khóa tài khoản hoặc bị gỡ quyền giao hàng.
+                        </p>
+                      </div>
+                      <label className="block space-y-1">
+                        <span>Chuyển sang nhân viên giao hàng khác</span>
+                        <Select
+                          value={handoverShipperId}
+                          onChange={(event) => setHandoverShipperId(event.target.value)}
+                          disabled={isSaving || Boolean(staffError)}
+                        >
+                          <option value="">Chọn nhân viên thay thế</option>
+                          {deliveryStaff
+                            .filter((staff) => staff.id !== detail.order.shipperMemberId)
+                            .map((staff) => (
+                              <option key={staff.id} value={staff.id}>
+                                {staff.name || staff.email}
+                              </option>
+                            ))}
+                        </Select>
+                      </label>
+                      <label className="block space-y-1">
+                        <span>Lý do bàn giao khẩn cấp *</span>
+                        <Textarea
+                          value={handoverReason}
+                          maxLength={1000}
+                          placeholder="Ví dụ: Shipper cũ nghỉ đột xuất / bị khóa tài khoản"
+                          onChange={(event) => setHandoverReason(event.target.value)}
+                          disabled={isSaving}
+                        />
+                      </label>
+                      {staffError && <p role="alert" className="text-destructive">{staffError}</p>}
+                      <div className="flex flex-wrap gap-2">
+                        <Button
+                          disabled={!handoverShipperId || !handoverReason.trim() || isSaving}
+                          isLoading={isSaving}
+                          onClick={() => void handoverDelivery(handoverShipperId)}
+                        >
+                          Bàn giao khẩn cấp
+                        </Button>
+                        <Button
+                          variant="outline"
+                          disabled={!handoverReason.trim() || isSaving}
+                          onClick={() => void handoverDelivery(null)}
+                        >
+                          Thu hồi về chờ giao
+                        </Button>
                       </div>
                     </div>
                   )}

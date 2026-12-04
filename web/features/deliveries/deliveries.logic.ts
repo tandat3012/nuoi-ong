@@ -21,6 +21,7 @@ export function cashToCollect(order: Payment & { total: string }) {
 
 export const deliveryActionLabels: Record<DeliveryAction, string> = {
   DELIVERY_ASSIGN: "Phân công giao hàng",
+  DELIVERY_HANDOVER: "Bàn giao khẩn cấp",
   DELIVERY_CLAIM: "Nhận giao",
   DELIVERY_RETURN: "Trả đơn",
   DELIVERY_COMPLETE: "Giao xong",

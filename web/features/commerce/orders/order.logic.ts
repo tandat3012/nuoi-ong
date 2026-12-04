@@ -35,7 +35,8 @@ export function canRemitCod(order: Order) {
   return (
     order.paymentMethod === "COD" &&
     order.status === "COMPLETED" &&
-    !order.codRemittedAt
+    !order.codRemittedAt &&
+    !order.codSettlementId
   );
 }
 
@@ -324,6 +325,10 @@ export function orderErrorMessage(error: unknown) {
     PAYMENT_REFERENCE_USED:
       "Mã giao dịch này đã được dùng để đối soát một đơn khác.",
     COD_ALREADY_REMITTED: "Tiền COD của đơn này đã được xác nhận nhận.",
+    ORDER_IN_COD_SETTLEMENT:
+      "Đơn này đang nằm trong phiếu kết toán COD chờ xác nhận.",
+    SHIPPING_REQUIRES_HANDOVER:
+      "Đơn đang giao không thể phân công lại bình thường; hãy dùng bàn giao khẩn cấp kèm lý do.",
     REPLENISHMENT_PENDING:
       "Đơn đang chờ kho duyệt phiếu chuyển bổ sung đã tạo trước đây.",
     PAYMENT_REQUIRED:
