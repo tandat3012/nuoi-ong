@@ -11,6 +11,17 @@ export const STORE_DELIVERY_ROLES = [
   ...STORE_MANAGE_ROLES,
   "DELIVERY_STAFF",
 ];
+/** Review and confirm daily COD settlements from delivery staff. */
+export const COD_SETTLEMENT_APPROVE_ROLES = [
+  ...FARM_ADMIN_ROLES,
+  "WAREHOUSE_MANAGER",
+  "STORE_MANAGER",
+];
+/** Access COD settlement workflows: delivery staff and approvers. */
+export const COD_SETTLEMENT_ACCESS_ROLES = [
+  ...COD_SETTLEMENT_APPROVE_ROLES,
+  "DELIVERY_STAFF",
+];
 /** Warehouse, asset and maintenance modules: every farm role except a store-only manager. */
 export const MAINTENANCE_WORK_ROLES = ["MAINTENANCE_STAFF"];
 export const MAINTENANCE_SCHEDULE_ROLES = [

@@ -7,6 +7,8 @@ import {
   HISTORY_ROLES,
   RESTOCK_ROLES,
   MASTER_DATA_ROLES,
+  COD_SETTLEMENT_ACCESS_ROLES,
+  COD_SETTLEMENT_APPROVE_ROLES,
   STORE_DELIVERY_ROLES,
   STORE_MANAGE_ROLES,
   STOCK_WRITE_ROLES,
@@ -28,6 +30,9 @@ export function useFarmMembership() {
     canManageWarehouse: hasAnyRole(roles, WAREHOUSE_MANAGE_ROLES),
     canManageStore: hasAnyRole(roles, STORE_MANAGE_ROLES),
     canDeliver: hasAnyRole(roles, STORE_DELIVERY_ROLES),
+    canApproveCodSettlements: hasAnyRole(roles, COD_SETTLEMENT_APPROVE_ROLES),
+    canAccessCodSettlements: hasAnyRole(roles, COD_SETTLEMENT_ACCESS_ROLES),
+    isDeliveryStaff: roles.includes('DELIVERY_STAFF'),
     /** The store catalog is shared by every farm; only admins edit it. */
     canEditCatalog: roles.includes('ADMIN'),
     canAccessFarmArea: hasAnyRole(roles, FARM_AREA_ROLES),

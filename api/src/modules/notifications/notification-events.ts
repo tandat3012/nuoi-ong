@@ -49,6 +49,7 @@ export const NOTIFICATION_DOCUMENT_PREFIXES: Record<string, string> = {
   ASSET_TRANSFER_REQUEST: 'ATR',
   MAINTENANCE_RETURN: 'BT',
   MAINTENANCE_RECORD: 'BT',
+  COD_SETTLEMENT: 'KT',
 };
 
 export const NOTIFICATION_DOCUMENT_KINDS: Record<string, string> = {
@@ -60,6 +61,7 @@ export const NOTIFICATION_DOCUMENT_KINDS: Record<string, string> = {
   ASSET_TRANSFER_REQUEST: 'Yêu cầu chuyển tài sản',
   MAINTENANCE_RETURN: 'Phiếu nhập lại bảo trì',
   MAINTENANCE_RECORD: 'Hồ sơ bảo trì',
+  COD_SETTLEMENT: 'Phiếu kết toán COD',
 };
 
 export function formatNotificationDocumentCode(
@@ -332,6 +334,46 @@ export async function notifyMaintenanceStaff(
         ),
         excludedUserId ? ne(users.id, excludedUserId) : undefined,
         excludedMemberId ? ne(farmMembers.id, excludedMemberId) : undefined,
+      ),
+    );
+  await insertForUsers(
+    tx,
+    recipients.map(({ userId }) => userId),
+    notification,
+  );
+}
+
+/** Notify admins, store managers, and warehouse managers assigned to `warehouseId` (Option B). */
+export async function notifyCodSettlementApprovers(
+  tx: Transaction,
+  notification: DocumentNotification,
+  submittedByMemberId: string,
+  warehouseId: string,
+) {
+  const recipients = await tx
+    .select({ userId: farmMembers.userId })
+    .from(farmMembers)
+    .innerJoin(users, eq(users.id, farmMembers.userId))
+    .innerJoin(
+      farmMemberRoleLink,
+      eq(farmMemberRoleLink.farmMemberId, farmMembers.id),
+    )
+    .innerJoin(roles, eq(roles.id, farmMemberRoleLink.roleId))
+    .where(
+      and(
+        eq(farmMembers.farmId, notification.farmId),
+        eq(farmMembers.status, 'ACTIVE'),
+        eq(users.status, 'ACTIVE'),
+        ne(farmMembers.id, submittedByMemberId),
+        or(
+          inArray(roles.code, [...FARM_ADMIN_ROLES, 'STORE_MANAGER']),
+          and(
+            eq(roles.code, 'WAREHOUSE_MANAGER'),
+            sql`EXISTS (SELECT 1 FROM farm_member_warehouses fmw
+              WHERE fmw.farm_member_id = farm_members.id
+                AND fmw.warehouse_id = ${warehouseId})`,
+          ),
+        ),
       ),
     );
   await insertForUsers(

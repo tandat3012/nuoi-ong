@@ -7,6 +7,7 @@ const NOTIFICATION_DOCUMENT_PREFIXES: Record<string, string> = {
   ASSET_TRANSFER_REQUEST: 'ATR',
   MAINTENANCE_RETURN: 'BT',
   MAINTENANCE_RECORD: 'BT',
+  COD_SETTLEMENT: 'KT',
 };
 
 const NOTIFICATION_DOCUMENT_KINDS: Record<string, string> = {
@@ -18,6 +19,7 @@ const NOTIFICATION_DOCUMENT_KINDS: Record<string, string> = {
   ASSET_TRANSFER_REQUEST: 'Yêu cầu chuyển tài sản',
   MAINTENANCE_RETURN: 'Phiếu nhập lại bảo trì',
   MAINTENANCE_RECORD: 'Hồ sơ bảo trì',
+  COD_SETTLEMENT: 'Phiếu kết toán COD',
 };
 
 export function notificationDocumentCode(notification: {
@@ -121,6 +123,7 @@ export function notificationHref(
     case 'ASSET': return `/assets/${id}`;
     case 'PERSONNEL': return `/personnel/${id}`;
     case 'STORE_ORDER': return `/store-orders/${id}`;
+    case 'COD_SETTLEMENT': return `/cod-settlements?id=${id}`;
     default: return null;
   }
 }

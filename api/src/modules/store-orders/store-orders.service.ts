@@ -24,6 +24,7 @@ import { DatabaseService } from '../../db/database.service';
 import {
   assets,
   auditLogs,
+  codSettlements,
   farmMembers,
   farmMemberRoles,
   roles,
@@ -68,6 +69,7 @@ import {
   checkedMoney,
   orderCode,
   quantityMillis,
+  settlementCode,
   stockQuantity,
 } from './store-order.rules';
 import type { AnyPgColumn } from 'drizzle-orm/pg-core';
@@ -381,11 +383,29 @@ export class StoreOrdersService implements StockTransferHook {
         ),
       )
       .orderBy(asc(auditLogs.createdAt), asc(auditLogs.id));
+    const [codSettlement] = detail.order.codSettlementId
+      ? await this.databaseService.db
+          .select({
+            id: codSettlements.id,
+            settlementNumber: codSettlements.settlementNumber,
+            status: codSettlements.status,
+          })
+          .from(codSettlements)
+          .where(eq(codSettlements.id, detail.order.codSettlementId))
+          .limit(1)
+      : [];
     return {
       ...detail,
       payments,
       replenishments,
       shipper: shipper ?? null,
+      codSettlement: codSettlement
+        ? {
+            id: codSettlement.id,
+            code: settlementCode(codSettlement.settlementNumber),
+            status: codSettlement.status,
+          }
+        : null,
       deliveryLog,
       deliveredAssets: await this.deliveredAssets(this.databaseService.db, id),
     };
@@ -865,6 +885,37 @@ export class StoreOrdersService implements StockTransferHook {
       .orderBy(asc(users.fullName), asc(farmMembers.id));
   }
 
+  private async assertActiveDeliveryStaff(
+    tx: Transaction,
+    farmId: string,
+    memberId: string,
+  ) {
+    const [member] = await tx
+      .select({ id: farmMembers.id })
+      .from(farmMembers)
+      .innerJoin(users, eq(users.id, farmMembers.userId))
+      .innerJoin(
+        farmMemberRoles,
+        eq(farmMemberRoles.farmMemberId, farmMembers.id),
+      )
+      .innerJoin(roles, eq(roles.id, farmMemberRoles.roleId))
+      .where(
+        and(
+          eq(farmMembers.id, memberId),
+          eq(farmMembers.farmId, farmId),
+          eq(farmMembers.status, 'ACTIVE'),
+          eq(users.status, 'ACTIVE'),
+          eq(roles.code, 'DELIVERY_STAFF'),
+          sql`NOT EXISTS (SELECT 1 FROM farm_member_roles r JOIN roles assigned_role ON assigned_role.id = r.role_id WHERE r.farm_member_id = ${farmMembers.id} AND assigned_role.code IN ('ADMIN', 'FARM_OWNER', 'STORE_MANAGER'))`,
+        ),
+      )
+      .limit(1);
+    if (!member)
+      throw new BadRequestException(
+        'Delivery staff is not active in this farm',
+      );
+  }
+
   async assignDelivery(
     farmId: string,
     clerkUserId: string,
@@ -878,50 +929,83 @@ export class StoreOrdersService implements StockTransferHook {
         id,
         eq(storeOrders.farmId, farmId),
       );
-      if (order.status !== 'CONFIRMED' && order.status !== 'SHIPPING')
-        throw new ConflictException(
-          'Only confirmed or shipping orders can be assigned',
-        );
+      if (order.status === 'SHIPPING')
+        throw new ConflictException({
+          code: 'SHIPPING_REQUIRES_HANDOVER',
+          message:
+            'Đơn đang giao không thể phân công lại bình thường; hãy dùng bàn giao khẩn cấp kèm lý do.',
+        });
+      if (order.status !== 'CONFIRMED')
+        throw new ConflictException('Only confirmed orders can be assigned');
       if (memberId) {
-        const [member] = await tx
-          .select({ id: farmMembers.id })
-          .from(farmMembers)
-          .innerJoin(users, eq(users.id, farmMembers.userId))
-          .innerJoin(
-            farmMemberRoles,
-            eq(farmMemberRoles.farmMemberId, farmMembers.id),
-          )
-          .innerJoin(roles, eq(roles.id, farmMemberRoles.roleId))
-          .where(
-            and(
-              eq(farmMembers.id, memberId),
-              eq(farmMembers.farmId, farmId),
-              eq(farmMembers.status, 'ACTIVE'),
-              eq(users.status, 'ACTIVE'),
-              eq(roles.code, 'DELIVERY_STAFF'),
-              sql`NOT EXISTS (SELECT 1 FROM farm_member_roles r JOIN roles assigned_role ON assigned_role.id = r.role_id WHERE r.farm_member_id = ${farmMembers.id} AND assigned_role.code IN ('ADMIN', 'FARM_OWNER', 'STORE_MANAGER'))`,
-            ),
-          )
-          .limit(1);
-        if (!member)
-          throw new BadRequestException(
-            'Delivery staff is not active in this farm',
-          );
+        await this.assertActiveDeliveryStaff(tx, farmId, memberId);
       }
       if (order.shipperMemberId === memberId) return;
       await tx
         .update(storeOrders)
         .set({
           shipperMemberId: memberId,
-          ...(!memberId && order.status === 'SHIPPING'
-            ? { status: 'CONFIRMED' as const, shippedAt: null }
-            : {}),
           updatedAt: new Date().toISOString(),
         })
         .where(eq(storeOrders.id, id));
       await this.auditOrder(tx, order, actor, 'DELIVERY_ASSIGN', {
         previousShipperMemberId: order.shipperMemberId,
         shipperMemberId: memberId,
+      });
+    });
+    return this.staffGet(farmId, id);
+  }
+
+  /**
+   * Emergency audited handover for a SHIPPING order when the current shipper is
+   * deactivated, loses delivery access, or encounters an operational incident.
+   */
+  async handoverDelivery(
+    farmId: string,
+    clerkUserId: string,
+    id: string,
+    memberId: string | null,
+    reason: string,
+  ) {
+    const trimmedReason = reason.trim();
+    if (!trimmedReason || trimmedReason.length > 1000)
+      throw new BadRequestException(
+        'reason must be between 1 and 1000 characters',
+      );
+    const actor = await this.staffMember(farmId, clerkUserId);
+    await this.databaseService.db.transaction(async (tx) => {
+      const order = await this.lockOrder(
+        tx,
+        id,
+        eq(storeOrders.farmId, farmId),
+      );
+      if (order.status !== 'SHIPPING')
+        throw new ConflictException(
+          'Only shipping orders can use emergency handover',
+        );
+      if (memberId) {
+        if (order.shipperMemberId === memberId)
+          throw new ConflictException(
+            'Order is already assigned to this delivery staff',
+          );
+        await this.assertActiveDeliveryStaff(tx, farmId, memberId);
+      }
+      await tx
+        .update(storeOrders)
+        .set({
+          shipperMemberId: memberId,
+          handledByMemberId: actor,
+          ...(!memberId
+            ? { status: 'CONFIRMED' as const, shippedAt: null }
+            : {}),
+          updatedAt: new Date().toISOString(),
+        })
+        .where(eq(storeOrders.id, id));
+      await this.auditOrder(tx, order, actor, 'DELIVERY_HANDOVER', {
+        previousShipperMemberId: order.shipperMemberId,
+        shipperMemberId: memberId,
+        reason: trimmedReason,
+        emergency: true,
       });
     });
     return this.staffGet(farmId, id);
@@ -1493,6 +1577,11 @@ export class StoreOrdersService implements StockTransferHook {
           code: 'COD_ALREADY_REMITTED',
           message: 'Tiền COD của đơn này đã được xác nhận nhận.',
         });
+      if (order.codSettlementId)
+        throw new ConflictException({
+          code: 'ORDER_IN_COD_SETTLEMENT',
+          message: 'Đơn này đang nằm trong phiếu kết toán COD chờ xác nhận.',
+        });
       const now = new Date().toISOString();
       await tx
         .update(storeOrders)
@@ -1920,7 +2009,7 @@ export class StoreOrdersService implements StockTransferHook {
             .select({ id: storeProducts.id, slug: storeProducts.slug })
             .from(storeProducts)
             .where(inArray(storeProducts.id, productIds))
-        : [],
+        : Promise.resolve([] as { id: string; slug: string }[]),
       productIds.length > 0
         ? db
             .selectDistinctOn([storeProductImages.productId], {
@@ -1933,7 +2022,7 @@ export class StoreOrdersService implements StockTransferHook {
               asc(storeProductImages.productId),
               asc(storeProductImages.position),
             )
-        : [],
+        : Promise.resolve([] as { productId: string; url: string }[]),
       this.deliveredAssets(db, id),
     ]);
     const slugByProduct = new Map(products.map((p) => [p.id, p.slug] as const));
@@ -2006,6 +2095,7 @@ export class StoreOrdersService implements StockTransferHook {
       paidByMemberId,
       handledByMemberId,
       shipperMemberId,
+      codSettlementId,
       paymentTransactionId,
       codRemittedByMemberId,
       refundedByMemberId,
@@ -2019,6 +2109,7 @@ export class StoreOrdersService implements StockTransferHook {
       paidByMemberId,
       handledByMemberId,
       shipperMemberId,
+      codSettlementId,
       paymentTransactionId,
       codRemittedByMemberId,
       refundedByMemberId,
@@ -2152,6 +2243,7 @@ export class StoreOrdersService implements StockTransferHook {
     memberId: string,
     action:
       | 'DELIVERY_ASSIGN'
+      | 'DELIVERY_HANDOVER'
       | 'DELIVERY_CLAIM'
       | 'DELIVERY_RETURN'
       | 'DELIVERY_COMPLETE'
