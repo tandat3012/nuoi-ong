@@ -60,6 +60,8 @@ export interface Order {
   /** A store manager received the COD cash from the shipper. */
   codRemittedAt: string | null;
   codRemittedByMemberId: string | null;
+  /** Daily COD settlement batch this order belongs to while pending or confirmed. */
+  codSettlementId: string | null;
   /** Manual refund of a paid order that was cancelled or returned. */
   refundAmount: string | null;
   refundReference: string | null;
@@ -97,6 +99,7 @@ type StaffOrderField =
   | "handledByMemberId"
   | "shipperMemberId"
   | "codRemittedByMemberId"
+  | "codSettlementId"
   | "refundedByMemberId"
   | "returnReceiptId";
 export interface CustomerDeliveredAsset {
@@ -191,6 +194,7 @@ export interface OrderDetail {
   /** Top-up transfers from source warehouses into the sales warehouse. */
   replenishments: OrderReplenishment[];
   shipper: { memberId: string; fullName: string } | null;
+  codSettlement?: { id: string; code: string; status: string } | null;
   /** Take, return and delivered steps, oldest first. */
   deliveryLog: OrderDeliveryLogEntry[];
   /** Serialised units handed over (sale + confirmed warranty exchanges); staff only. */
@@ -206,6 +210,7 @@ export interface DeliveredAsset {
 
 export type DeliveryAction =
   | "DELIVERY_ASSIGN"
+  | "DELIVERY_HANDOVER"
   | "DELIVERY_CLAIM"
   | "DELIVERY_RETURN"
   | "DELIVERY_COMPLETE"

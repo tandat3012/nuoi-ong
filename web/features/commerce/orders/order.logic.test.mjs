@@ -61,12 +61,24 @@ test("reconcile only unpaid bank transfers and receive COD cash once", () => {
   );
   assert.equal(canRemitCod(order({ status: "COMPLETED", codRemittedAt: null })), true);
   assert.equal(
+    canRemitCod(order({ status: "COMPLETED", codRemittedAt: null, codSettlementId: "stl-1" })),
+    false,
+  );
+  assert.equal(
     canRemitCod(order({ status: "COMPLETED", codRemittedAt: "2026-11-06T00:00:00Z" })),
     false,
   );
   assert.equal(
     canRemitCod(order({ status: "COMPLETED", paymentMethod: "BANK_TRANSFER" })),
     false,
+  );
+  assert.match(
+    orderErrorMessage({ status: 409, details: { code: "ORDER_IN_COD_SETTLEMENT" } }),
+    /phiếu kết toán COD/,
+  );
+  assert.match(
+    orderErrorMessage({ status: 409, details: { code: "SHIPPING_REQUIRES_HANDOVER" } }),
+    /bàn giao khẩn cấp/,
   );
 });
 

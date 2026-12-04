@@ -22,6 +22,7 @@ const targets = [
   ['ASSET_TRANSFER_REQUEST', '/requests?type=transfer&id='],
   ['ASSET', '/assets/'],
   ['PERSONNEL', '/personnel/'],
+  ['COD_SETTLEMENT', '/cod-settlements?id='],
 ];
 
 for (const [type, prefix] of targets) {
@@ -81,6 +82,18 @@ test('notifications keep the permanent or asset code; uncoded drafts get the doc
   assert.equal(notificationDocumentCode({ entityType: 'ASSET_TRANSFER_REQUEST', entityId: id, data: { documentCode: 'SURV-083' } }), 'SURV-083');
   assert.equal(notificationDocumentCode({ entityType: 'MAINTENANCE_RETURN', entityId: id, data: { documentCode: null } }), 'BT-8d049163');
   assert.equal(notificationDocumentCode({ entityType: 'MAINTENANCE_RECORD', entityId: id, data: {} }), 'BT-8d049163');
+  assert.equal(notificationDocumentCode({ entityType: 'COD_SETTLEMENT', entityId: id, data: { documentCode: 'KT000001' } }), 'KT000001');
+  assert.equal(notificationDocumentCode({ entityType: 'COD_SETTLEMENT', entityId: id, data: {} }), 'KT-8d049163');
+  assert.equal(
+    notificationBodyText({
+      type: 'COD_SETTLEMENT_PENDING_APPROVAL',
+      body: 'Phiếu kết toán COD đang chờ duyệt',
+      entityType: 'COD_SETTLEMENT',
+      entityId: id,
+      data: { documentType: 'COD_SETTLEMENT', documentId: id, documentCode: 'KT000001', status: 'PENDING_APPROVAL' },
+    }),
+    'Phiếu kết toán COD KT000001 đang chờ duyệt.',
+  );
   assert.equal(
     notificationBodyText({
       type: 'MAINTENANCE_RECORD_IN_PROGRESS',

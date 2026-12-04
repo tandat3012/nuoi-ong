@@ -154,16 +154,16 @@ const categoryPresentationBySlug: Record<
     subtitle: "Đường ong · Thuốc ong · Thức ăn ong",
     icon: "sprout",
   },
-  "tai-san": {
-    subtitle: "Nhà gỗ ong · Thùng nuôi ong",
-    icon: "package",
-  },
   "thiet-bi": {
-    subtitle: "Máy pha mật · Máy quay mật · Dụng cụ",
+    subtitle: "Máy quay mật · Thiết bị thu hoạch",
     icon: "wrench",
   },
-  "mat-ong": {
-    subtitle: "Mật hoa cà phê · Mật hoa rừng",
+  "dung-cu": {
+    subtitle: "Bình tạo khói · Găng tay bảo hộ · Dụng cụ trại ong",
+    icon: "package",
+  },
+  "bao-bi": {
+    subtitle: "Hũ thủy tinh · Chai lọ đóng gói mật ong",
     icon: "droplets",
   },
 };
@@ -270,10 +270,10 @@ export const STOREFRONT_CONFIG = {
         heading: "Quay mật nhẹ nhàng, thu hoạch vẹn nguyên.",
         description: "Máy quay mật inox — ưu đãi đến 350.000₫.",
         action: {
-          label: "Xem chi tiết",
-          href: "/products/may-quay-mat-inox-3-cau",
+          label: "Khám phá thiết bị",
+          href: "/products?category=thiet-bi",
           isImplemented: true,
-          type: "product",
+          type: "category",
         },
         visual: {
           subject: "equipment",
@@ -381,20 +381,19 @@ export const STOREFRONT_CONFIG = {
     { label: "Trang chủ", href: "/", isImplemented: true },
     { label: "Tất cả sản phẩm", href: "/products", isImplemented: true },
     { label: "Vật tư", href: "/products?category=vat-tu", isImplemented: true },
-    { label: "Bao bì mật ong", href: "/products?category=bao-bi-mat-ong", isImplemented: true },
-    {
-      label: "Tài sản",
-      href: "/products?category=tai-san",
-      isImplemented: true,
-    },
     {
       label: "Thiết bị",
       href: "/products?category=thiet-bi",
       isImplemented: true,
     },
     {
-      label: "Mật ong",
-      href: "/products?category=mat-ong",
+      label: "Dụng cụ",
+      href: "/products?category=dung-cu",
+      isImplemented: true,
+    },
+    {
+      label: "Bao bì",
+      href: "/products?category=bao-bi",
       isImplemented: true,
     },
     { label: "Kinh nghiệm nuôi ong", href: "/blog", isImplemented: true },
