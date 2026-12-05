@@ -82,11 +82,15 @@ test("scheduledAt uses the viewer's local time and rejects invalid calendar date
 test("query defaults depend on approver roles and preserve notification deep links", () => {
   for (const roles of [["ADMIN"], ["FARM_OWNER"], ["EMPLOYEE", "ADMIN"]]) {
     assert.deepEqual(parseRequestsQuery(new URLSearchParams(), roles), {
-      type: "maintenance", status: "PENDING_APPROVAL", page: 1, id: undefined,
+      type: "maintenance", status: "ALL", page: 1, id: undefined,
+    });
+    assert.deepEqual(parseRequestsQuery(new URLSearchParams("type=transfer"), roles), {
+      type: "transfer", status: "PENDING_APPROVAL", page: 1, id: undefined,
     });
   }
   for (const roles of [[], ["GUEST"], ["EMPLOYEE"]]) {
     assert.equal(parseRequestsQuery(new URLSearchParams(), roles).status, "ALL");
+    assert.equal(parseRequestsQuery(new URLSearchParams("type=transfer"), roles).status, "ALL");
   }
   assert.deepEqual(parseRequestsQuery(new URLSearchParams(`type=transfer&status=REJECTED&page=3&id=${id}`), ["ADMIN"]), {
     type: "transfer", status: "REJECTED", page: 3, id,
@@ -102,7 +106,8 @@ test("invalid query values fall back safely without sending malformed IDs or pag
       type: "maintenance", status: "ALL", page: 1, id: undefined,
     }, page);
   }
-  assert.equal(parseRequestsQuery(new URLSearchParams("status=__proto__"), ["ADMIN"]).status, "PENDING_APPROVAL");
+  assert.equal(parseRequestsQuery(new URLSearchParams("status=__proto__"), ["ADMIN"]).status, "ALL");
+  assert.equal(parseRequestsQuery(new URLSearchParams("type=transfer&status=__proto__"), ["ADMIN"]).status, "PENDING_APPROVAL");
 });
 
 test("request links retain type, status, page and optional detail ID", () => {
