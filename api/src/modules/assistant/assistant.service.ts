@@ -1,4 +1,8 @@
-import { Injectable, ServiceUnavailableException } from '@nestjs/common';
+import {
+  Injectable,
+  Logger,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 import { vietnamDate } from '../maintenance/maintenance-dates';
 import {
   parseReportFilters,
@@ -26,6 +30,8 @@ const unavailable = () =>
 
 @Injectable()
 export class AssistantService {
+  private readonly logger = new Logger(AssistantService.name);
+
   /** Gemini turns the question into report filters; it never sees farm data. */
   async reportFilters(
     question: string,
@@ -33,13 +39,17 @@ export class AssistantService {
     previousFilters?: unknown,
   ): Promise<ReportFilters> {
     const apiKey = process.env.AI_API_KEY;
-    if (!apiKey) throw unavailable();
+    if (!apiKey) {
+      this.logger.warn('AI_UNAVAILABLE: AI_API_KEY is missing');
+      throw unavailable();
+    }
     const prev = sanitizePreviousFilters(previousFilters);
     const input = prev
       ? `Ngữ cảnh câu hỏi trước (chỉ kế thừa nếu câu mới là câu hỏi nối tiếp; bỏ qua nếu đổi chủ đề):\n${JSON.stringify(prev)}\n\nCâu hỏi mới: ${question}`
       : question;
+    const model = process.env.AI_MODEL || 'gemini-3.5-flash-lite';
     const body = JSON.stringify({
-      model: process.env.AI_MODEL || 'gemini-3.5-flash-lite',
+      model,
       system_instruction: reportFilterInstruction(vietnamDate(now)),
       input,
       // One-shot request: nothing to continue, so Google need not keep the question.
@@ -67,9 +77,19 @@ export class AssistantService {
       // 503 = model overloaded for a moment; 429 (quota) would not recover.
       if (response.status === 503) response = await call();
     } catch {
+      this.logger.warn(
+        signal.aborted
+          ? 'AI_UNAVAILABLE: Gemini request timed out after 15000ms'
+          : 'AI_UNAVAILABLE: Gemini network request failed',
+      );
       throw unavailable();
     }
-    if (!response.ok) throw unavailable();
+    if (!response.ok) {
+      this.logger.warn(
+        `AI_UNAVAILABLE: Gemini HTTP ${response.status}, model=${model}`,
+      );
+      throw unavailable();
+    }
     let raw: string | undefined;
     try {
       const data = (await response.json()) as InteractionResponse;
@@ -79,10 +99,16 @@ export class AssistantService {
           ?.content?.find((part) => part.type === 'text')?.text ??
         data.outputs?.find((output) => output.type === 'text')?.text;
     } catch {
+      this.logger.warn('AI_UNAVAILABLE: Gemini response could not be read');
       throw unavailable();
     }
     const filters = raw ? parseReportFilters(raw) : null;
-    if (!filters) throw unavailable();
+    if (!filters) {
+      this.logger.warn(
+        'AI_UNAVAILABLE: Gemini returned invalid report filters',
+      );
+      throw unavailable();
+    }
     return filters;
   }
 }

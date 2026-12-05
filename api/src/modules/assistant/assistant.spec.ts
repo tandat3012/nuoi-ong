@@ -1,4 +1,8 @@
-import { HttpException, ServiceUnavailableException } from '@nestjs/common';
+import {
+  HttpException,
+  Logger,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 import { GUARDS_METADATA } from '@nestjs/common/constants';
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
@@ -217,11 +221,15 @@ describe('AssistantService.reportFilters', () => {
     ReturnType<typeof fetch>,
     Parameters<typeof fetch>
   >;
+  let warnMock: jest.SpyInstance;
   const env = { ...process.env };
   beforeEach(() => {
     process.env.AI_API_KEY = 'test_key';
     delete process.env.AI_MODEL;
     fetchMock = jest.spyOn(globalThis, 'fetch');
+    warnMock = jest
+      .spyOn(Logger.prototype, 'warn')
+      .mockImplementation(() => {});
   });
   afterEach(() => {
     process.env = { ...env };
@@ -307,6 +315,9 @@ describe('AssistantService.reportFilters', () => {
       ServiceUnavailableException,
     );
     expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(warnMock).toHaveBeenLastCalledWith(
+      'AI_UNAVAILABLE: Gemini HTTP 429, model=gemini-3.5-flash-lite',
+    );
   });
 
   it('answers 503 AI_UNAVAILABLE without a key, on network errors and on bad output', async () => {
@@ -324,14 +335,49 @@ describe('AssistantService.reportFilters', () => {
     delete process.env.AI_API_KEY;
     expect(await code()).toBe('AI_UNAVAILABLE');
     expect(fetchMock).not.toHaveBeenCalled();
+    expect(warnMock).toHaveBeenLastCalledWith(
+      'AI_UNAVAILABLE: AI_API_KEY is missing',
+    );
 
     process.env.AI_API_KEY = 'test_key';
     fetchMock.mockRejectedValueOnce(new Error('timeout'));
     expect(await code()).toBe('AI_UNAVAILABLE');
+    expect(warnMock).toHaveBeenLastCalledWith(
+      'AI_UNAVAILABLE: Gemini network request failed',
+    );
     fetchMock.mockResolvedValueOnce(answer({ metric: 'X' }));
     expect(await code()).toBe('AI_UNAVAILABLE');
+    expect(warnMock).toHaveBeenLastCalledWith(
+      'AI_UNAVAILABLE: Gemini returned invalid report filters',
+    );
     fetchMock.mockResolvedValueOnce(new Response('{"steps":[]}'));
     expect(await code()).toBe('AI_UNAVAILABLE');
+  });
+
+  it('logs timeouts and unreadable responses without logging secrets or the question', async () => {
+    const question = 'private question';
+    jest.spyOn(AbortSignal, 'timeout').mockReturnValue(AbortSignal.abort());
+    fetchMock.mockRejectedValueOnce(
+      new Error(`${process.env.AI_API_KEY} ${question}`),
+    );
+    await expect(service.reportFilters(question)).rejects.toBeInstanceOf(
+      ServiceUnavailableException,
+    );
+    expect(warnMock).toHaveBeenLastCalledWith(
+      'AI_UNAVAILABLE: Gemini request timed out after 15000ms',
+    );
+
+    fetchMock.mockResolvedValueOnce(new Response('not json'));
+    await expect(service.reportFilters(question)).rejects.toBeInstanceOf(
+      ServiceUnavailableException,
+    );
+    expect(warnMock).toHaveBeenLastCalledWith(
+      'AI_UNAVAILABLE: Gemini response could not be read',
+    );
+    expect(JSON.stringify(warnMock.mock.calls)).not.toContain(
+      process.env.AI_API_KEY,
+    );
+    expect(JSON.stringify(warnMock.mock.calls)).not.toContain(question);
   });
 });
 
