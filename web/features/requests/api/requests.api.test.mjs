@@ -12,7 +12,7 @@ test("request lists send farm, status, asset filter and pagination to each endpo
   for (const [type, path] of [["maintenance", "/maintenance-requests"], ["transfer", "/asset-transfer-requests"]]) {
     assert.equal(await getRequests(request, "farm-a", type, { page: 3, status: "PENDING_APPROVAL", assetId: "asset-a" }), response);
     assert.deepEqual(calls.at(-1), { path, options: { params: {
-      farmId: "farm-a", assetId: "asset-a", status: "PENDING_APPROVAL", page: 3, pageSize: 20,
+      farmId: "farm-a", assetId: "asset-a", status: "PENDING_APPROVAL", dateFrom: undefined, dateTo: undefined, page: 3, pageSize: 20,
     } } });
     await getRequests(request, "farm-a", type, { page: 1, status: "ALL" });
     assert.equal(calls.at(-1).options.params.status, undefined);

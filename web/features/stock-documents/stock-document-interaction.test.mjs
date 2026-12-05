@@ -59,7 +59,10 @@ function fixture(kind, roles = ["ADMIN"], headerPatch = {}) {
     const loaded = { exports: {} };
     const require = (name) => {
       if (name === "react") return react;
-      if (name === "next/navigation") return { useRouter: () => ({ push: (href) => routes.push(href) }) };
+      if (name === "next/navigation") return {
+        useRouter: () => ({ push: (href) => routes.push(href) }),
+        useSearchParams: () => new URLSearchParams(),
+      };
       if (name === "react/jsx-runtime") return { jsx, jsxs: jsx, Fragment: "Fragment" };
       if (name.endsWith("stock-document-lines.logic")) return linesRules;
       if (name.endsWith("stock-document.logic")) return rules;
