@@ -138,7 +138,6 @@ export function CodSettlementList({
                   <th className="px-4 py-3 font-medium">Tổng tiền COD</th>
                   <th className="px-4 py-3 font-medium">Trạng thái</th>
                   <th className="px-4 py-3 font-medium">Gửi lúc</th>
-                  <th className="px-4 py-3 text-right font-medium">Thao tác</th>
                 </tr>
               </thead>
               <tbody className="divide-y">
@@ -165,21 +164,6 @@ export function CodSettlementList({
                     </td>
                     <td className="px-4 py-3 text-muted-foreground">
                       {new Date(item.submittedAt).toLocaleString("vi-VN")}
-                    </td>
-                    <td className="px-4 py-3 text-right">
-                      <Button
-                        size="sm"
-                        variant={
-                          mode === "review" && item.status === "PENDING_APPROVAL"
-                            ? "default"
-                            : "outline"
-                        }
-                        onClick={() => onOpenDetail(item.id)}
-                      >
-                        {mode === "review" && item.status === "PENDING_APPROVAL"
-                          ? "Kiểm tra & Xác nhận"
-                          : "Xem chi tiết"}
-                      </Button>
                     </td>
                   </tr>
                 ))}
