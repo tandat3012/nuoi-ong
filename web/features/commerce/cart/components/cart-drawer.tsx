@@ -31,6 +31,8 @@ export function CartDrawer() {
     totalUnits,
     subtotal,
     isHydrated,
+    storageNotice,
+    storageRestoreFailed,
     isCheckoutSubmitting,
     isDrawerOpen,
     closeDrawer,
@@ -85,11 +87,15 @@ export function CartDrawer() {
           </SheetDescription>
         </SheetHeader>
 
+        {storageNotice && <p role="alert" className="mx-6 mt-4 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900">{storageNotice}</p>}
+
         {/* Content Body */}
         {!isHydrated ? (
           <p role="status" className="p-6 text-sm text-muted-foreground">
             Đang khôi phục giỏ hàng…
           </p>
+        ) : storageRestoreFailed && items.length === 0 ? (
+          <p className="p-6 text-sm text-amber-900">Chưa thể đọc giỏ hàng đã lưu nên chưa xác định được các sản phẩm trước đó. Hãy tải lại trang hoặc tiếp tục chọn sản phẩm trong phiên này.</p>
         ) : items.length === 0 ? (
           <div className="flex-1 flex flex-col items-center justify-center p-6 text-center">
             <div className="rounded-full bg-[#faf5ee] dark:bg-muted/40 p-5 mb-4 text-[#8c827a] dark:text-muted-foreground">

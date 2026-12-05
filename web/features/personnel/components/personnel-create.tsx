@@ -12,10 +12,11 @@ import {
   DialogTitle,
 } from "@/shared/components/ui/dialog";
 import { ErrorAlert } from "@/shared/components/ui/error-alert";
+import { FieldError } from "@/shared/components/ui/field-error";
 import { Input } from "@/shared/components/ui/input";
 import { Select } from "@/shared/components/ui/select";
 import { addExistingPersonnel, createPersonnel } from "../personnel.api";
-import { personnelError } from "../personnel.logic";
+import { personnelError, validateWorkProfileFields } from "../personnel.logic";
 import type {
   CreatePersonnelInput,
   PersonnelDetail,
@@ -72,6 +73,16 @@ export function PersonnelCreate({
   const [error, setError] = useState<ReturnType<typeof personnelError> | null>(
     null,
   );
+  const [clientErrors, setClientErrors] = useState<Record<string, string>>({});
+  const fieldErrors = { ...error?.fieldErrors, ...clientErrors };
+  const clearFieldError = (field: string) => {
+    setClientErrors((prev) => {
+      if (!(field in prev)) return prev;
+      const next = { ...prev };
+      delete next[field];
+      return next;
+    });
+  };
   const [pending, setPending] = useState(false);
   const errorFocus = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -81,6 +92,44 @@ export function PersonnelCreate({
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy) return;
+    if (!submission) {
+      const nextErrors: Record<string, string> = validateWorkProfileFields(profile);
+      if (mode === "new") {
+        if (!fullName.trim()) {
+          nextErrors.fullName = "Vui lòng nhập họ và tên.";
+        } else if (fullName.trim().length > 255) {
+          nextErrors.fullName = "Họ và tên không được vượt quá 255 ký tự.";
+        }
+        if (!password) {
+          nextErrors.initialPassword = "Vui lòng nhập mật khẩu ban đầu.";
+        } else if (password.length < 8 || password.length > 1024) {
+          nextErrors.initialPassword = "Mật khẩu ban đầu phải có từ 8 đến 1024 ký tự.";
+        }
+        if (!handover) {
+          nextErrors.handover = "Vui lòng xác nhận bàn giao thông tin đăng nhập.";
+        }
+      }
+      const trimmedEmail = email.trim();
+      if (!trimmedEmail) {
+        nextErrors.email = "Vui lòng nhập email đăng nhập.";
+      } else if (
+        trimmedEmail.length > 255 ||
+        !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)
+      ) {
+        nextErrors.email = "Email đăng nhập không đúng định dạng (ví dụ: ten@congty.vn).";
+      }
+      if (!roles.length) {
+        nextErrors.roleCodes = "Vui lòng chọn ít nhất một quyền trong trại.";
+      } else if (roles.length > 3) {
+        nextErrors.roleCodes = "Chỉ được chọn tối đa 3 quyền trong trại.";
+      }
+      if (Object.keys(nextErrors).length > 0) {
+        setClientErrors(nextErrors);
+        setError(null);
+        return;
+      }
+    }
+    setClientErrors({});
     setBusy(true);
     setError(null);
     setPending(false);
@@ -155,7 +204,7 @@ export function PersonnelCreate({
             Tài khoản đăng nhập riêng; hồ sơ công việc thuộc trại đang chọn.
           </DialogDescription>
         </DialogHeader>
-        <form onSubmit={submit} className="space-y-5">
+        <form noValidate onSubmit={submit} className="space-y-5">
           <fieldset
             disabled={busy || !!submission}
             className="min-w-0 space-y-4"
@@ -164,7 +213,10 @@ export function PersonnelCreate({
               <span>Cách thêm nhân sự</span>
               <Select
                 value={mode}
-                onChange={(event) => setMode(event.target.value)}
+                onChange={(event) => {
+                  setMode(event.target.value);
+                  setClientErrors({});
+                }}
               >
                 <option value="new">Tạo tài khoản mới</option>
                 <option value="existing">Thêm tài khoản có sẵn</option>
@@ -172,52 +224,42 @@ export function PersonnelCreate({
             </label>
             {mode === "new" && (
               <label className="block space-y-1 text-sm font-medium">
-                <span>Họ và tên</span>
+                <span>Họ và tên <span className="text-destructive">*</span></span>
                 <Input
                   value={fullName}
-                  aria-invalid={!!error?.fieldErrors.fullName}
+                  hasError={!!fieldErrors.fullName}
                   aria-describedby={
-                    error?.fieldErrors.fullName
-                      ? "personnel-name-error"
-                      : undefined
+                    fieldErrors.fullName ? "personnel-name-error" : undefined
                   }
                   required
                   maxLength={255}
                   autoComplete="name"
-                  onChange={(event) => setFullName(event.target.value)}
+                  onChange={(event) => {
+                    setFullName(event.target.value);
+                    clearFieldError("fullName");
+                  }}
                 />
-                {error?.fieldErrors.fullName && (
-                  <p
-                    id="personnel-name-error"
-                    className="text-xs text-destructive"
-                  >
-                    {error.fieldErrors.fullName}
-                  </p>
-                )}
+                <FieldError id="personnel-name-error" message={fieldErrors.fullName} />
               </label>
             )}
             <label className="block space-y-1 text-sm font-medium">
-              <span>Email đăng nhập</span>
+              <span>Email đăng nhập <span className="text-destructive">*</span></span>
               <Input
                 type="email"
-                aria-invalid={!!error?.fieldErrors.email}
+                hasError={!!fieldErrors.email}
                 aria-describedby={
-                  error?.fieldErrors.email ? "personnel-email-error" : undefined
+                  fieldErrors.email ? "personnel-email-error" : undefined
                 }
                 value={email}
                 required
                 maxLength={255}
                 autoComplete="off"
-                onChange={(event) => setEmail(event.target.value)}
+                onChange={(event) => {
+                  setEmail(event.target.value);
+                  clearFieldError("email");
+                }}
               />
-              {error?.fieldErrors.email && (
-                <p
-                  id="personnel-email-error"
-                  className="text-xs text-destructive"
-                >
-                  {error.fieldErrors.email}
-                </p>
-              )}
+              <FieldError id="personnel-email-error" message={fieldErrors.email} />
             </label>
             {mode === "existing" && (
               <p className="text-sm text-muted-foreground">
@@ -227,24 +269,42 @@ export function PersonnelCreate({
             )}
             <WorkProfileFields
               value={profile}
-              onChange={setProfile}
-              errors={error?.fieldErrors}
+              onChange={(next) => {
+                setProfile(next);
+                setClientErrors((prev) => {
+                  const copy = { ...prev };
+                  delete copy.phone;
+                  delete copy.employeeCode;
+                  delete copy.jobTitle;
+                  delete copy.note;
+                  return copy;
+                });
+              }}
+              errors={fieldErrors}
             />
             <RoleFields
               value={roles}
-              onChange={setRoles}
+              onChange={(next) => {
+                setRoles(next);
+                clearFieldError("roleCodes");
+              }}
               canAssignOwner={canAssignOwner}
+              error={fieldErrors.roleCodes}
             />
             <WorkplaceFields
               farmId={farmId}
               value={workplaces}
-              onChange={setWorkplaces}
+              onChange={(next) => {
+                setWorkplaces(next);
+                clearFieldError("warehouseIds");
+              }}
+              error={fieldErrors.warehouseIds}
             />
           </fieldset>
           {mode === "new" && (
             <div className="space-y-3">
               <label className="block space-y-1 text-sm font-medium">
-                <span>Mật khẩu ban đầu</span>
+                <span>Mật khẩu ban đầu <span className="text-destructive">*</span></span>
                 <Input
                   type={visible ? "text" : "password"}
                   value={password}
@@ -252,10 +312,13 @@ export function PersonnelCreate({
                   minLength={8}
                   maxLength={1024}
                   autoComplete="new-password"
-                  aria-invalid={!!error?.fieldErrors.initialPassword}
+                  hasError={!!fieldErrors.initialPassword}
                   aria-describedby="personnel-password-hint personnel-password-error"
                   disabled={busy || !!submission}
-                  onChange={(event) => setPassword(event.target.value)}
+                  onChange={(event) => {
+                    setPassword(event.target.value);
+                    clearFieldError("initialPassword");
+                  }}
                 />
                 <p
                   id="personnel-password-hint"
@@ -265,12 +328,10 @@ export function PersonnelCreate({
                   số hay ký tự đặc biệt. Nhân viên phải đổi mật khẩu ở lần đăng
                   nhập đầu.
                 </p>
-                <p
+                <FieldError
                   id="personnel-password-error"
-                  className="text-xs text-destructive"
-                >
-                  {error?.fieldErrors.initialPassword}
-                </p>
+                  message={fieldErrors.initialPassword}
+                />
               </label>
               <Button
                 type="button"
@@ -281,20 +342,26 @@ export function PersonnelCreate({
               >
                 {visible ? "Ẩn mật khẩu" : "Hiện mật khẩu"}
               </Button>
-              <label className="flex items-start gap-2 text-sm">
-                <input
-                  className="mt-1"
-                  type="checkbox"
-                  required
-                  checked={handover}
-                  onChange={(event) => setHandover(event.target.checked)}
-                />
-                <span>
-                  Tôi sẽ bàn giao thông tin đăng nhập trực tiếp hoặc qua kênh
-                  riêng. Nhân viên phải đổi mật khẩu khi đăng nhập; hệ thống
-                  không lưu mật khẩu để xem lại.
-                </span>
-              </label>
+              <div className="space-y-1">
+                <label className="flex items-start gap-2 text-sm">
+                  <input
+                    className="mt-1"
+                    type="checkbox"
+                    required
+                    checked={handover}
+                    onChange={(event) => {
+                      setHandover(event.target.checked);
+                      clearFieldError("handover");
+                    }}
+                  />
+                  <span>
+                    Tôi sẽ bàn giao thông tin đăng nhập trực tiếp hoặc qua kênh
+                    riêng. Nhân viên phải đổi mật khẩu khi đăng nhập; hệ thống
+                    không lưu mật khẩu để xem lại.
+                  </span>
+                </label>
+                <FieldError id="personnel-handover-error" message={fieldErrors.handover} />
+              </div>
             </div>
           )}
           {submission && (
@@ -350,7 +417,6 @@ export function PersonnelCreate({
             <Button
               type="submit"
               isLoading={busy}
-              disabled={!roles.length || (mode === "new" && !handover)}
             >
               {submission ? "Kiểm tra / thử lại cùng yêu cầu" : "Thêm nhân sự"}
             </Button>

@@ -85,6 +85,8 @@ function StockReports({ farmId, farmName, allLabel }: { farmId: string; farmName
   const [customError, setCustomError] = useState<string | null>(null);
   const [warehouseId, setWarehouseId] = useState("");
   const [warehouses, setWarehouses] = useState<Warehouse[]>([]);
+  const [warehouseLoadState, setWarehouseLoadState] = useState<"loading" | "ready" | "error">("loading");
+  const [warehouseAttempt, setWarehouseAttempt] = useState(0);
   const [mode, setMode] = useState<StockMode>("value");
   const [tab, setTab] = useState<Tab>("charts");
   const [attempt, setAttempt] = useState(0);
@@ -104,12 +106,16 @@ function StockReports({ farmId, farmName, allLabel }: { farmId: string; farmName
   useEffect(() => {
     let cancelled = false;
     void getWarehouses(request, { farmId, page: 1, pageSize: 100 })
-      .then(({ data }) => !cancelled && setWarehouses(data))
-      .catch(() => !cancelled && setWarehouses([]));
+      .then(({ data }) => {
+        if (cancelled) return;
+        setWarehouses(data);
+        setWarehouseLoadState("ready");
+      })
+      .catch(() => !cancelled && setWarehouseLoadState("error"));
     return () => {
       cancelled = true;
     };
-  }, [request, farmId]);
+  }, [request, farmId, warehouseAttempt]);
 
   useEffect(() => {
     let cancelled = false;
@@ -213,7 +219,7 @@ function StockReports({ farmId, farmName, allLabel }: { farmId: string; farmName
           </div>
           <label className="grid w-full gap-1.5 text-sm font-medium sm:grid-cols-[auto_minmax(0,1fr)] sm:items-center sm:gap-3 xl:w-auto">
             <span>Kho</span>
-            <Select value={warehouseId} onChange={(event) => setWarehouseId(event.target.value)} className="w-full sm:w-64">
+            <Select value={warehouseId} onChange={(event) => setWarehouseId(event.target.value)} disabled={warehouseLoadState !== "ready"} className="w-full sm:w-64">
               <option value="">{allLabel}</option>
               {warehouses.map((warehouse) => (
                 <option key={warehouse.id} value={warehouse.id}>
@@ -223,6 +229,13 @@ function StockReports({ farmId, farmName, allLabel }: { farmId: string; farmName
             </Select>
           </label>
         </div>
+        {warehouseLoadState === "error" && (
+          <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive">
+            <span>Không tải được danh sách kho. Bộ lọc kho chưa sẵn sàng.</span>
+            <Button type="button" size="sm" variant="outline" onClick={() => { setWarehouseLoadState("loading"); setWarehouseAttempt((value) => value + 1); }}>Thử tải lại</Button>
+          </div>
+        )}
+        {warehouseLoadState === "ready" && warehouses.length === 0 && <p role="status" className="text-sm text-muted-foreground">Không có kho nào khả dụng trong trang trại.</p>}
         <div className="flex flex-col gap-3 border-t border-border pt-4 lg:flex-row lg:items-end lg:justify-between">
           <DateRangeFilter
             onApply={({ dateFrom, dateTo }) => {

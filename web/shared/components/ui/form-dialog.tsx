@@ -11,6 +11,7 @@ import {
   DialogTitle,
 } from "@/shared/components/ui/dialog";
 import { ErrorAlert } from "@/shared/components/ui/error-alert";
+import { validateFormControls } from "@/shared/lib/form-validation";
 import { cn } from "@/shared/lib/utils";
 
 export function FormDialog({
@@ -57,11 +58,19 @@ export function FormDialog({
         </DialogHeader>
         <form
           id={formId}
+          noValidate
           className="min-w-0 space-y-4"
           onSubmit={async (event) => {
             event.preventDefault();
             if (pending) return;
-            const data = new FormData(event.currentTarget);
+            const formEl = event.currentTarget;
+            const { firstInvalid, messages } = validateFormControls(formEl);
+            if (messages.length > 0) {
+              setError(messages.join(" "));
+              firstInvalid?.focus();
+              return;
+            }
+            const data = new FormData(formEl);
             setPending(true);
             setError(null);
             try {

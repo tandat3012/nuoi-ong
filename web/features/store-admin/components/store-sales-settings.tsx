@@ -8,6 +8,7 @@ import type { Warehouse } from "@/features/warehouses/types/warehouse";
 import { Badge } from "@/shared/components/ui/badge";
 import { Button } from "@/shared/components/ui/button";
 import { ErrorAlert } from "@/shared/components/ui/error-alert";
+import { FieldError } from "@/shared/components/ui/field-error";
 import { Select } from "@/shared/components/ui/select";
 import { getStoreSettings, saveStoreSettings } from "../api/store-admin.api";
 import { storeAdminError, storeRegionLabels } from "../store-admin.logic";
@@ -24,6 +25,7 @@ export function StoreSalesSettings({ farmId }: { farmId: string }) {
   const [warehouses, setWarehouses] = useState<Warehouse[]>([]);
   const [salesWarehouseId, setSalesWarehouseId] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
 
@@ -52,15 +54,33 @@ export function StoreSalesSettings({ farmId }: { farmId: string }) {
 
   if (!settings) return error ? <ErrorAlert message={error} /> : null;
 
-  const submit = async (data: FormData) => {
+  const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    const chosenWarehouse = String(data.get("salesWarehouseId") ?? "");
+    const enabled = data.get("salesEnabled") === "on";
+    const chosenRegions = data.getAll("regions").map(String) as StoreRegion[];
+    const nextErrors: Record<string, string> = {};
+    if (enabled && !chosenWarehouse) {
+      nextErrors.salesWarehouseId = "Vui lòng chọn kho bán hàng khi bật bán online.";
+    }
+    if (enabled && chosenRegions.length === 0) {
+      nextErrors.regions = "Vui lòng chọn ít nhất một miền phục vụ khi bật bán online.";
+    }
+    if (Object.keys(nextErrors).length > 0) {
+      setFieldErrors(nextErrors);
+      setError(null);
+      return;
+    }
+    setFieldErrors({});
     setSaving(true);
     setSaved(false);
     setError(null);
     try {
       const response = await saveStoreSettings(request, farmId, {
-        salesWarehouseId: String(data.get("salesWarehouseId")) || undefined,
-        salesEnabled: data.get("salesEnabled") === "on",
-        regions: data.getAll("regions").map(String) as StoreRegion[],
+        salesWarehouseId: chosenWarehouse || undefined,
+        salesEnabled: enabled,
+        regions: chosenRegions,
       });
       setSettings(response.data);
       setSalesWarehouseId(response.data.salesWarehouse?.id ?? "");
@@ -75,7 +95,8 @@ export function StoreSalesSettings({ farmId }: { farmId: string }) {
 
   return (
     <form
-      action={submit}
+      noValidate
+      onSubmit={(event) => void handleSubmit(event)}
       className="rounded-xl border border-border bg-card p-4 shadow-sm sm:p-5"
       key={JSON.stringify(settings)}
     >
@@ -98,9 +119,15 @@ export function StoreSalesSettings({ farmId }: { farmId: string }) {
               </span>
               <Select
                 name="salesWarehouseId"
+                hasError={!!fieldErrors.salesWarehouseId}
                 value={salesWarehouseId}
                 disabled={saved}
-                onChange={(event) => setSalesWarehouseId(event.target.value)}
+                onChange={(event) => {
+                  setSalesWarehouseId(event.target.value);
+                  if (fieldErrors.salesWarehouseId) {
+                    setFieldErrors((prev) => ({ ...prev, salesWarehouseId: "" }));
+                  }
+                }}
               >
                 <option value="">Chưa chọn</option>
                 {settings.salesWarehouse && !warehouses.some(({ id }) => id === settings.salesWarehouse?.id) && (
@@ -115,6 +142,7 @@ export function StoreSalesSettings({ farmId }: { farmId: string }) {
                   </option>
                 ))}
               </Select>
+              <FieldError message={fieldErrors.salesWarehouseId} />
             </label>
             <fieldset className="space-y-1.5 text-sm">
               <legend className="font-semibold">Miền phục vụ</legend>
@@ -128,12 +156,18 @@ export function StoreSalesSettings({ farmId }: { farmId: string }) {
                       value={region}
                       defaultChecked={settings.regions.includes(region)}
                       disabled={saved}
+                      onChange={() => {
+                        if (fieldErrors.regions) {
+                          setFieldErrors((prev) => ({ ...prev, regions: "" }));
+                        }
+                      }}
                       className="size-4 accent-primary"
                     />
                     {storeRegionLabels[region]}
                   </label>
                 ))}
               </div>
+              <FieldError message={fieldErrors.regions} />
             </fieldset>
       </div>
       <div className="mt-5 flex flex-wrap items-center gap-4">

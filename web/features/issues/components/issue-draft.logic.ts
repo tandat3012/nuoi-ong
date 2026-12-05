@@ -74,6 +74,90 @@ export function validateIssueDraft(
   return null;
 }
 
+export type IssueLineFieldErrors = {
+  quantity?: string;
+  lotId?: string;
+  assetId?: string;
+  note?: string;
+};
+
+export type IssueDraftFieldErrors = {
+  warehouseId?: string;
+  issueDate?: string;
+  maintenanceRecordId?: string;
+  reason?: string;
+  note?: string;
+  items?: string;
+  lines: Record<number, IssueLineFieldErrors>;
+};
+
+export function validateIssueDraftFields(
+  input: CreateIssueInput,
+  trackingModes?: readonly IssueDraftTrackingMode[],
+): IssueDraftFieldErrors {
+  const errors: IssueDraftFieldErrors = { lines: {} };
+  if (!input.warehouseId) errors.warehouseId = "Vui lòng chọn kho xuất.";
+  if (input.issueType === "MAINTENANCE") {
+    if (
+      typeof input.maintenanceRecordId !== "string" ||
+      !input.maintenanceRecordId.trim()
+    ) {
+      errors.maintenanceRecordId = "Vui lòng chọn hồ sơ bảo trì.";
+    }
+  }
+  if ((input.reason?.length ?? 0) > 4000)
+    errors.reason = "Lý do xuất không được quá 4.000 ký tự.";
+  if ((input.note?.length ?? 0) > 4000)
+    errors.note = "Ghi chú không được quá 4.000 ký tự.";
+  if (input.issueDate && !isValidIsoDate(input.issueDate))
+    errors.issueDate = "Ngày xuất không hợp lệ.";
+  if (!input.items.length) errors.items = "Vui lòng thêm ít nhất một vật tư.";
+
+  const modes = trackingModes ?? input.items.map(() => "QUANTITY" as const);
+  const assetIds = new Set<string>();
+  for (const [index, line] of input.items.entries()) {
+    const mode = modes[index];
+    const row: IssueLineFieldErrors = {};
+    if (
+      typeof line.quantity !== "string" ||
+      !/^(?=.*[1-9])(?:0|[1-9]\d{0,14})(?:\.\d{1,3})?$/.test(line.quantity)
+    ) {
+      row.quantity = "Số lượng phải lớn hơn 0, tối đa 3 chữ số thập phân.";
+    }
+    if (mode === "LOT") {
+      if (typeof line.lotId !== "string" || !line.lotId.trim())
+        row.lotId = "Vui lòng chọn lô xuất.";
+    } else if (mode === "ASSET") {
+      if (input.issueType === "DAMAGE" || input.issueType === "MAINTENANCE") {
+        row.assetId =
+          "Báo hỏng và bảo trì tài sản thực hiện tại hồ sơ tài sản; phiếu này chỉ dùng vật tư theo số lượng hoặc lô.";
+      } else if (typeof line.assetId !== "string" || !line.assetId.trim()) {
+        row.assetId = "Vui lòng chọn thiết bị / tài sản cụ thể.";
+      } else if (assetIds.has(line.assetId)) {
+        row.assetId = "Tài sản này đã được chọn ở dòng khác.";
+      } else {
+        assetIds.add(line.assetId);
+      }
+    }
+    if ((line.note?.length ?? 0) > 4000)
+      row.note = "Ghi chú dòng không được quá 4.000 ký tự.";
+    if (Object.keys(row).length > 0) errors.lines[index] = row;
+  }
+  return errors;
+}
+
+export function hasIssueDraftFieldErrors(errors: IssueDraftFieldErrors) {
+  return Boolean(
+    errors.warehouseId ||
+      errors.issueDate ||
+      errors.maintenanceRecordId ||
+      errors.reason ||
+      errors.note ||
+      errors.items ||
+      Object.keys(errors.lines).length > 0,
+  );
+}
+
 export function supportsIssueDraftEdit(detail: IssueDetail): boolean {
   const assetIds = new Set<string>();
   const linkedSale = detail.issue.issueType === "SALE" && Boolean(detail.issue.orderId);

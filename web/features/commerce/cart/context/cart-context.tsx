@@ -44,6 +44,8 @@ export function CartProvider({ children }: CartProviderProps) {
   const [isReconciling, setIsReconciling] = React.useState(false);
   const [isCheckoutSubmitting, setIsCheckoutSubmitting] = React.useState(false);
   const [isDrawerOpen, setIsDrawerOpen] = React.useState(false);
+  const [storageNotice, setStorageNotice] = React.useState<string | null>(null);
+  const [storageRestoreFailed, setStorageRestoreFailed] = React.useState(false);
 
   // 1. Safe Client Hydration: Read from localStorage only after mount
   React.useEffect(() => {
@@ -56,10 +58,13 @@ export function CartProvider({ children }: CartProviderProps) {
           storageReadable.current = true;
           const restored = deserializeCart(raw);
           dispatch({ type: 'restore', items: restored });
+          setStorageNotice(null);
+          setStorageRestoreFailed(false);
         }
       } catch (err) {
         console.warn('[Cart] Failed to restore cart from storage:', err);
-      } finally {
+        setStorageNotice('Không thể khôi phục giỏ hàng đã lưu. Giỏ hàng hiện tại chỉ tồn tại trong phiên này; dữ liệu đã lưu chưa bị xóa.');
+        setStorageRestoreFailed(true);
         dispatch({ type: 'restore', items: [] });
       }
     });
@@ -77,9 +82,11 @@ export function CartProvider({ children }: CartProviderProps) {
       if (typeof window !== 'undefined' && window.localStorage) {
         const payload = serializeCart(items);
         window.localStorage.setItem(CART_STORAGE_KEY, payload);
+        window.setTimeout(() => setStorageNotice(null), 0);
       }
     } catch (err) {
       console.warn('[Cart] Failed to persist cart to storage:', err);
+      window.setTimeout(() => setStorageNotice('Không lưu được giỏ hàng trên thiết bị. Các thay đổi hiện chỉ còn trong phiên hiện tại.'), 0);
     }
   }, [items, isHydrated]);
 
@@ -168,6 +175,8 @@ export function CartProvider({ children }: CartProviderProps) {
       isHydrated,
       isReconciling,
       isCheckoutSubmitting,
+      storageNotice,
+      storageRestoreFailed,
       isDrawerOpen,
       lastAddedItem,
       setIsDrawerOpen,
@@ -188,6 +197,8 @@ export function CartProvider({ children }: CartProviderProps) {
       isHydrated,
       isReconciling,
       isCheckoutSubmitting,
+      storageNotice,
+      storageRestoreFailed,
       isDrawerOpen,
       lastAddedItem,
       openDrawer,

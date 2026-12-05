@@ -74,6 +74,7 @@ export function StoreProductForm({
           required
           maxLength={255}
           pattern=".*\S.*"
+          title="Tên sản phẩm không được để trống hoặc chỉ gồm khoảng trắng."
           defaultValue={product?.name}
           onChange={(event) => {
             if (!slugEdited) setSlug(slugify(event.target.value));
@@ -87,6 +88,7 @@ export function StoreProductForm({
           required
           maxLength={255}
           pattern={SLUG_PATTERN}
+          title="Slug chỉ gồm chữ thường không dấu, số và dấu gạch ngang (ví dụ: mat-ong-rung)."
           value={slug}
           onChange={(event) => {
             setSlugEdited(true);
@@ -149,6 +151,7 @@ export function StoreCategoryForm({
           required
           maxLength={255}
           pattern=".*\S.*"
+          title="Tên danh mục không được để trống hoặc chỉ gồm khoảng trắng."
           onChange={(event) => setSlug(slugify(event.target.value))}
         />
       </label>
@@ -158,6 +161,7 @@ export function StoreCategoryForm({
           required
           maxLength={100}
           pattern={SLUG_PATTERN}
+          title="Slug chỉ gồm chữ thường không dấu, số và dấu gạch ngang (ví dụ: mat-ong)."
           value={slug}
           onChange={(event) => setSlug(event.target.value)}
         />
