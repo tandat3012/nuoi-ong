@@ -1,5 +1,6 @@
 "use client";
 
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { Archive, ArrowDownToLine, ArrowUpFromLine, BadgeDollarSign, Boxes, Wrench } from "lucide-react";
 import { useAuthenticatedRequest, useFarmMembership } from "@/features/auth";
@@ -33,10 +34,12 @@ import {
   type ReportPreset,
   type StockMode,
 } from "../reports.logic";
+import { parseReportLink, reportLinkQuery, type ReportLink } from "../report-question.logic";
 import type { StockTimeseries } from "../types/reports";
 import { stockReportView } from "../stock-report.logic";
 import type { StockReport } from "../types/reports";
 import { ReportBarChart } from "./report-bar-chart";
+import { ReportQuestion } from "./report-question";
 import { StockReportTab } from "./stock-report-tab";
 
 const TABS = [
@@ -61,7 +64,7 @@ export function ReportsScreen() {
   return (
     <div className="space-y-6">
       <PageHeader title="Thống kê" description={`Nhập – xuất – tồn kho và chi phí theo thời gian · ${membership.farm.name}`} />
-      <StockReports
+      <ReportsWorkspace
         key={membership.farm.id}
         farmId={membership.farm.id}
         farmName={membership.farm.name}
@@ -72,23 +75,89 @@ export function ReportsScreen() {
 }
 
 type Range = { dateFrom: string; dateTo: string };
+type ReportsProps = { farmId: string; farmName: string; allLabel: string };
+
+/** The question box and the report share one warehouse list; a report link (?tab=stock&…) remounts the report on it. */
+function ReportsWorkspace(props: ReportsProps) {
+  const request = useAuthenticatedRequest();
+  const router = useRouter();
+  const pathname = usePathname();
+  const search = useSearchParams().toString();
+  const link = useMemo(() => parseReportLink(new URLSearchParams(search), props.farmId), [search, props.farmId]);
+  const [warehouses, setWarehouses] = useState<Warehouse[] | null>(null);
+  const [warehouseLoadState, setWarehouseLoadState] = useState<"loading" | "ready" | "error">("loading");
+  const [warehouseAttempt, setWarehouseAttempt] = useState(0);
+  // Each "Mở báo cáo gốc" click resets the report to the link, even when the URL is already that link.
+  const [opened, setOpened] = useState(0);
+
+  useEffect(() => {
+    let cancelled = false;
+    void getWarehouses(request, { farmId: props.farmId, page: 1, pageSize: 100 })
+      .then(({ data }) => {
+        if (cancelled) return;
+        setWarehouses(data);
+        setWarehouseLoadState("ready");
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setWarehouses([]);
+        setWarehouseLoadState("error");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [request, props.farmId, warehouseAttempt]);
+
+  function openReport(next: ReportLink) {
+    router.push(`${pathname}${reportLinkQuery(next)}`, { scroll: false });
+    setOpened((value) => value + 1);
+    document.getElementById("report-tabs")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  return (
+    <>
+      <ReportQuestion farmId={props.farmId} warehouses={warehouses} onOpenReport={openReport} />
+      <StockReports
+        key={link ? `${search}#${opened}` : ""}
+        {...props}
+        warehouses={warehouses ?? []}
+        warehouseLoadState={warehouseLoadState}
+        onRetryWarehouses={() => {
+          setWarehouseLoadState("loading");
+          setWarehouseAttempt((value) => value + 1);
+        }}
+        link={link}
+      />
+    </>
+  );
+}
 
 /** `allLabel`: warehouse managers only see the warehouses they are assigned to. */
-function StockReports({ farmId, farmName, allLabel }: { farmId: string; farmName: string; allLabel: string }) {
+function StockReports({
+  farmId,
+  farmName,
+  allLabel,
+  warehouses,
+  warehouseLoadState,
+  onRetryWarehouses,
+  link,
+}: ReportsProps & {
+  warehouses: Warehouse[];
+  warehouseLoadState: "loading" | "ready" | "error";
+  onRetryWarehouses: () => void;
+  link: ReportLink | null;
+}) {
   const request = useAuthenticatedRequest();
   const today = vietnamToday();
   const years = useMemo(() => reportYears(today), [today]);
-  const [preset, setPreset] = useState<ReportPreset | null>("3m");
+  const [preset, setPreset] = useState<ReportPreset | null>(link ? null : "3m");
   const [selectedYear, setSelectedYear] = useState(() => years[0]);
   const [selectedMonth, setSelectedMonth] = useState<number | null>(null);
-  const [custom, setCustom] = useState<Range | null>(null);
+  const [custom, setCustom] = useState<Range | null>(link && { dateFrom: link.dateFrom, dateTo: link.dateTo });
   const [customError, setCustomError] = useState<string | null>(null);
-  const [warehouseId, setWarehouseId] = useState("");
-  const [warehouses, setWarehouses] = useState<Warehouse[]>([]);
-  const [warehouseLoadState, setWarehouseLoadState] = useState<"loading" | "ready" | "error">("loading");
-  const [warehouseAttempt, setWarehouseAttempt] = useState(0);
+  const [warehouseId, setWarehouseId] = useState(link?.warehouseId ?? "");
   const [mode, setMode] = useState<StockMode>("value");
-  const [tab, setTab] = useState<Tab>("charts");
+  const [tab, setTab] = useState<Tab>(link ? "stock" : "charts");
   const [attempt, setAttempt] = useState(0);
   const [stockAttempt, setStockAttempt] = useState(0);
   const range = useMemo(
@@ -102,20 +171,6 @@ function StockReports({ farmId, farmName, allLabel }: { farmId: string; farmName
   const query = useMemo(() => ({ ...range, warehouseId }), [range, warehouseId]);
   const [result, setResult] = useState<{ query: typeof query; data?: StockTimeseries; error?: string } | null>(null);
   const [stockResult, setStockResult] = useState<{ query: typeof query; data?: StockReport; error?: string } | null>(null);
-
-  useEffect(() => {
-    let cancelled = false;
-    void getWarehouses(request, { farmId, page: 1, pageSize: 100 })
-      .then(({ data }) => {
-        if (cancelled) return;
-        setWarehouses(data);
-        setWarehouseLoadState("ready");
-      })
-      .catch(() => !cancelled && setWarehouseLoadState("error"));
-    return () => {
-      cancelled = true;
-    };
-  }, [request, farmId, warehouseAttempt]);
 
   useEffect(() => {
     let cancelled = false;
@@ -232,7 +287,7 @@ function StockReports({ farmId, farmName, allLabel }: { farmId: string; farmName
         {warehouseLoadState === "error" && (
           <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive">
             <span>Không tải được danh sách kho. Bộ lọc kho chưa sẵn sàng.</span>
-            <Button type="button" size="sm" variant="outline" onClick={() => { setWarehouseLoadState("loading"); setWarehouseAttempt((value) => value + 1); }}>Thử tải lại</Button>
+            <Button type="button" size="sm" variant="outline" onClick={onRetryWarehouses}>Thử tải lại</Button>
           </div>
         )}
         {warehouseLoadState === "ready" && warehouses.length === 0 && <p role="status" className="text-sm text-muted-foreground">Không có kho nào khả dụng trong trang trại.</p>}
@@ -298,7 +353,7 @@ function StockReports({ farmId, farmName, allLabel }: { farmId: string; farmName
         </section>
       )}
 
-      <div role="tablist" aria-label="Nội dung thống kê" className="inline-flex flex-wrap gap-1 rounded-xl border border-border bg-muted p-1">
+      <div id="report-tabs" role="tablist" aria-label="Nội dung thống kê" className="inline-flex scroll-mt-4 flex-wrap gap-1 rounded-xl border border-border bg-muted p-1">
         {TABS.map(({ key, label }) => (
           <button
             key={key}
@@ -324,6 +379,7 @@ function StockReports({ farmId, farmName, allLabel }: { farmId: string; farmName
             farmName={farmName}
             warehouseName={warehouses.find((warehouse) => warehouse.id === warehouseId)?.name ?? allLabel}
             query={query}
+            itemId={link?.itemId}
             data={currentStock?.data}
             loading={!currentStock}
             error={currentStock?.error}
