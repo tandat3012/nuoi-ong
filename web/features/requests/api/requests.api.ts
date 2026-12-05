@@ -29,12 +29,12 @@ export function getRequests(
   return request<PaginatedResponse<RequestRow>>(PATHS[type], {
     params: {
       farmId,
-      assetId: filters.assetId,
-      status: filters.status === "ALL" ? undefined : filters.status,
-      dateFrom: filters.dateFrom || undefined,
-      dateTo: filters.dateTo || undefined,
       page: filters.page,
       pageSize: 20,
+      ...(filters.assetId ? { assetId: filters.assetId } : {}),
+      ...(filters.status !== "ALL" ? { status: filters.status } : {}),
+      ...(filters.dateFrom ? { dateFrom: filters.dateFrom } : {}),
+      ...(filters.dateTo ? { dateTo: filters.dateTo } : {}),
     },
   });
 }

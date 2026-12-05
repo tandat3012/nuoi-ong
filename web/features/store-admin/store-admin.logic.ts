@@ -61,13 +61,14 @@ export function storeAdminError(error: unknown): string {
   if (status === 404) return "Dữ liệu không tồn tại hoặc đã bị xóa.";
   if (status === 409)
     return message.includes("Kho bán")
-      ? message
+      ? "Kho bán không còn khả dụng. Hãy tải lại cài đặt kho bán và thử lại."
       : "Slug đã tồn tại hoặc vật tư đã gắn với quy cách bán khác.";
   if (status === 413) return "Ảnh tối đa 10MB.";
   if (status === 502)
     return "Không tải được ảnh lên Cloudinary. Vui lòng thử lại.";
   if (status === 503) return "Cửa hàng chưa được cấu hình kho bán.";
-  if (status === 400) return "Dữ liệu không hợp lệ: " + message;
+  if (status === 400)
+    return "Thông tin sản phẩm chưa hợp lệ. Hãy kiểm tra tên, mã, giá, quy cách và ảnh.";
   return "Không thể tải dữ liệu. Vui lòng kiểm tra kết nối và thử lại.";
 }
 

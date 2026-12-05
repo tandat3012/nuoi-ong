@@ -7,6 +7,7 @@ import * as rules from "./stock-document.logic.ts";
 import * as linesRules from "./stock-document-lines.logic.ts";
 import * as inventoryRules from "../inventory/inventory.logic.ts";
 import * as receiveRules from "../transfers/transfer-receive.logic.ts";
+import * as validationRules from "../../shared/api/validation-error.ts";
 
 // Run the real event handlers with delayed requests, without a browser or another test dependency.
 function fixture(kind, roles = ["ADMIN"], headerPatch = {}) {
@@ -14,6 +15,7 @@ function fixture(kind, roles = ["ADMIN"], headerPatch = {}) {
   const lock = rules.createStockDocumentLock(() => {});
   const calls = [];
   const routes = [];
+  const searchParams = new URLSearchParams();
   let readError = null;
   let complete, fail;
   const pending = new Promise((resolve, reject) => { complete = resolve; fail = reject; });
@@ -59,11 +61,15 @@ function fixture(kind, roles = ["ADMIN"], headerPatch = {}) {
     const loaded = { exports: {} };
     const require = (name) => {
       if (name === "react") return react;
-      if (name === "next/navigation") return { useRouter: () => ({ push: (href) => routes.push(href) }) };
+      if (name === "next/navigation") return {
+        useRouter: () => ({ push: (href) => routes.push(href) }),
+        useSearchParams: () => searchParams,
+      };
       if (name === "react/jsx-runtime") return { jsx, jsxs: jsx, Fragment: "Fragment" };
       if (name.endsWith("stock-document-lines.logic")) return linesRules;
       if (name.endsWith("stock-document.logic")) return rules;
       if (name.endsWith("transfer-receive.logic")) return receiveRules;
+      if (name === "@/shared/api/validation-error") return validationRules;
       if (name === "@/features/stock-documents") return {
         ...rules, useStockDocumentLock: () => lock,
         // The selected document lives in the URL; a state slot stands in for it here.
@@ -224,10 +230,10 @@ for (const kind of ["counts", "transfers"]) {
     f.fail(new f.ApiError("Only active documents can be confirmed", 409));
     await setImmediate();
     assert.equal(f.lock.locked, false);
-    // Counts translate known conflicts; transfers still show the server text.
+    // Both screens translate known conflicts instead of exposing raw server text.
     assert.match(
       f.actionError(),
-      kind === "counts" ? /không còn chờ xác nhận/ : /Only active/,
+      kind === "counts" ? /không còn chờ xác nhận/ : /Kho nguồn hoặc kho nhận không còn hoạt động/,
     );
     assert.equal(f.revision(), 1);
     edit.props.onClick();
@@ -314,7 +320,8 @@ test("transfers: a successful retry clears the previous detail error", async () 
   const f = fixture("transfers");
   f.setReadError(new f.ApiError("Temporary failure", 503));
   await f.screen.run("doc");
-  assert.ok(text(f.screen.tree()).includes("Temporary failure"));
+  assert.ok(text(f.screen.tree()).includes("Chưa xác nhận được kết quả"));
+  assert.equal(text(f.screen.tree()).includes("Temporary failure"), false);
   f.setReadError(null);
   button(f.screen.tree(), "Thử lại").props.onClick();
   await f.screen.run("doc");

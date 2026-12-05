@@ -205,6 +205,8 @@ export function CheckoutPage() {
   const currentPriceSignature = priceSignature(checkoutItems);
   const [paymentMethods, setPaymentMethods] =
     useState<StorePaymentMethods | null>(null);
+  const [paymentMethodsStatus, setPaymentMethodsStatus] = useState<"loading" | "ready" | "error">("loading");
+  const [paymentMethodsAttempt, setPaymentMethodsAttempt] = useState(0);
   const bankTransfer = paymentMethods?.bankTransfer ?? null;
   const bankTransferAvailable = Boolean(bankTransfer);
   const totals = useMemo(
@@ -214,6 +216,7 @@ export function CheckoutPage() {
   const [shippingFees, setShippingFees] = useState<
     StoreShippingFees | "error" | null
   >(null);
+  const [shippingFeesAttempt, setShippingFeesAttempt] = useState(0);
   const shippingFee =
     storeRegion.region && shippingFees && shippingFees !== "error"
       ? shippingFees[storeRegion.region]
@@ -231,21 +234,27 @@ export function CheckoutPage() {
 
   useEffect(() => {
     void loadShippingFees();
-  }, []);
+  }, [shippingFeesAttempt]);
 
   useEffect(() => {
     let active = true;
     void getStorePaymentMethods()
       .then((methods) => {
-        if (active) setPaymentMethods(methods);
+        if (active) {
+          setPaymentMethods(methods);
+          setPaymentMethodsStatus("ready");
+        }
       })
       .catch(() => {
-        if (active) setPaymentMethods({ bankTransfer: null });
+        if (active) {
+          setPaymentMethods(null);
+          setPaymentMethodsStatus("error");
+        }
       });
     return () => {
       active = false;
     };
-  }, []);
+  }, [paymentMethodsAttempt]);
 
   useEffect(() => {
     if (!isLoaded) return;
@@ -355,7 +364,9 @@ export function CheckoutPage() {
     }
     if (fields.paymentMethod === "BANK_TRANSFER" && !bankTransferAvailable) {
       setError(
-        "Chưa có hướng dẫn chuyển khoản. Vui lòng chọn COD hoặc liên hệ cửa hàng.",
+        paymentMethodsStatus === "error"
+          ? "Không tải được phương thức thanh toán. Hãy thử tải lại hoặc chọn COD."
+          : "Chưa có hướng dẫn chuyển khoản. Vui lòng chọn COD hoặc liên hệ cửa hàng.",
       );
       return;
     }
@@ -746,10 +757,15 @@ export function CheckoutPage() {
                   <span className="text-xs text-muted-foreground">
                     {bankTransferAvailable
                       ? "Mã VietQR có sẵn số tiền hiện ngay sau khi đặt hàng; đơn tự xác nhận khi cửa hàng nhận được tiền."
-                      : paymentMethods
+                      : paymentMethodsStatus === "error"
+                        ? "Không tải được phương thức chuyển khoản. COD vẫn có thể sử dụng."
+                        : paymentMethodsStatus === "ready"
                         ? "Chưa cấu hình hướng dẫn chuyển khoản; vui lòng chọn COD hoặc liên hệ cửa hàng."
                         : "Đang kiểm tra phương thức chuyển khoản…"}
                   </span>
+                  {paymentMethodsStatus === "error" && (
+                    <button type="button" className="mt-1 text-xs font-semibold text-primary underline" onClick={() => setPaymentMethodsAttempt((value) => value + 1)}>Thử tải phương thức lại</button>
+                  )}
                 </span>
               </label>
               {fields.paymentMethod === "BANK_TRANSFER" && bankTransfer && (
@@ -907,7 +923,7 @@ export function CheckoutPage() {
                 {shippingFee !== undefined
                   ? formatVndCurrency(Number(shippingFee))
                   : shippingFees === "error"
-                    ? "Không tải được"
+                    ? <span className="inline-flex flex-col items-end gap-1"><span>Không tải được</span><button type="button" className="text-xs font-semibold text-primary underline" onClick={() => { setShippingFees(null); setShippingFeesAttempt((value) => value + 1); }}>Thử tải lại</button></span>
                     : storeRegion.region
                       ? "Đang tải…"
                       : "Chọn miền giao hàng"}

@@ -10,6 +10,7 @@ import {
   useFarmMembership,
 } from "@/features/auth";
 import { ApiError } from "@/shared/api/client";
+import { validationErrorMessage } from "@/shared/api/validation-error";
 import { PageHeader } from "@/shared/components/ui/page-header";
 import type { PaginatedResponse } from "@/shared/api/contracts";
 import { Select } from "@/shared/components/ui/select";
@@ -113,9 +114,25 @@ const warehouseCode = (warehouses: Warehouse[], id: string) =>
 function errorMessage(error: unknown) {
   if (!(error instanceof ApiError)) return "Có lỗi xảy ra, vui lòng thử lại.";
   const details = error.details as { message?: string | string[] } | undefined;
-  return Array.isArray(details?.message)
+  const message = Array.isArray(details?.message)
     ? details.message.join(", ")
     : (details?.message ?? error.message);
+  const validation = validationErrorMessage(error);
+  if (validation) return validation;
+  if (/source.*destination|fromWarehouseId.*toWarehouseId|same warehouse|different warehouses/i.test(message))
+    return "Kho nguồn và kho nhận phải là hai kho khác nhau.";
+  if (error.status === 401) return "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.";
+  if (error.status === 403) return "Bạn không có quyền thực hiện thao tác này trong trang trại.";
+  if (error.status === 404) return "Kho, vật tư hoặc phiếu điều chuyển không còn khả dụng. Hãy tải lại dữ liệu.";
+  if (error.status === 409) {
+    if (/quantity|stock|available/i.test(message)) return "Tồn kho không đủ cho số lượng này. Hãy tải lại tồn kho và nhập số lượng nhỏ hơn.";
+    if (/same|different|source.*destination|fromWarehouseId.*toWarehouseId/i.test(message)) return "Kho nguồn và kho nhận phải là hai kho khác nhau.";
+    if (/inactive|active|warehouse/i.test(message)) return "Kho nguồn hoặc kho nhận không còn hoạt động. Hãy chọn kho khác.";
+    if (/lot/i.test(message)) return "Lô hàng không còn khả dụng trong kho nguồn. Hãy tải lại và chọn lô khác.";
+    return "Không thể tạo phiếu vì dữ liệu tồn kho hoặc trạng thái kho đã thay đổi. Hãy tải lại rồi thử lại.";
+  }
+  if (error.status === 400) return "Thông tin phiếu chưa hợp lệ. Kiểm tra kho, mặt hàng, lô hàng và số lượng rồi thử lại.";
+  return "Chưa xác nhận được kết quả. Hãy tải lại danh sách phiếu trước khi gửi lại.";
 }
 
 export function TransfersScreen() {
@@ -194,8 +211,8 @@ function FarmTransfersScreen() {
 
   useEffect(() => {
     if (!selectedFarmId) return;
-    setFormOptionsLoaded(false);
     startTransition(() => {
+      setFormOptionsLoaded(false);
       setPage(1);
       setLoadedFarmId(null);
       setTransfers([]);
@@ -267,20 +284,24 @@ function FarmTransfersScreen() {
       requestedTrackingMode === "LOT" ? "LOT" : "QUANTITY";
     if (!itemId || !toWarehouseId) return;
 
-    setItems((current) =>
-      current.some((item) => item.id === itemId)
-        ? current
-        : [...current, { id: itemId, code: itemCode, name: itemName, trackingMode }],
-    );
-    setForm((current) => ({
-      ...current,
-      fromWarehouseId: "",
-      toWarehouseId,
-      itemId,
-      lotId: "",
-      quantity: searchParams.get("quantity") ?? "",
-    }));
-    setShowForm(true);
+    startTransition(() => {
+      setItems((current) =>
+        current.some((item) => item.id === itemId)
+          ? current
+          : [...current, { id: itemId, code: itemCode, name: itemName, trackingMode }],
+      );
+    });
+    startTransition(() => {
+      setForm((current) => ({
+        ...current,
+        fromWarehouseId: "",
+        toWarehouseId,
+        itemId,
+        lotId: "",
+        quantity: searchParams.get("quantity") ?? "",
+      }));
+      setShowForm(true);
+    });
     const routeParams = new URLSearchParams(window.location.search);
     routeParams.delete("fromStoreStock");
     routeParams.delete("itemId");
@@ -378,6 +399,22 @@ function FarmTransfersScreen() {
 
   async function createTransfer(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (!form.fromWarehouseId || !form.toWarehouseId || form.fromWarehouseId === form.toWarehouseId) {
+      setError("Hãy chọn kho nguồn và kho nhận khác nhau.");
+      return;
+    }
+    if (!form.itemId) {
+      setError("Hãy chọn vật tư cần điều chuyển.");
+      return;
+    }
+    if (!/^(?=.*[1-9])(?:0|[1-9]\d{0,14})(?:\.\d{1,3})?$/.test(form.quantity.trim())) {
+      setError("Số lượng chuyển phải lớn hơn 0, tối đa 15 chữ số nguyên và 3 chữ số thập phân.");
+      return;
+    }
+    if (selectedItem?.trackingMode === "LOT" && !form.lotId) {
+      setError("Hãy chọn lô hàng còn tồn trong kho nguồn.");
+      return;
+    }
     const numberingOptions = isOwner ? numberingOptionsPayload(numbering) : {};
     const numberingError = numberingOptionsError(numberingOptions);
     if (numberingError) {
@@ -749,7 +786,7 @@ function FarmTransfersScreen() {
                     </label>
                     <Input
                       required
-                      pattern="^(0|[1-9][0-9]{0,14})([.][0-9]{1,3})?$"
+                      pattern="^(?=.*[1-9])(?:0|[1-9][0-9]{0,14})(?:[.][0-9]{1,3})?$"
                       value={form.quantity}
                       onChange={(event) =>
                         setForm({ ...form, quantity: event.target.value })
@@ -758,6 +795,7 @@ function FarmTransfersScreen() {
                       placeholder="Số lượng"
                       className="h-9 text-sm tabular-nums font-medium"
                     />
+                    {error && /số lượng/i.test(error) && <p role="alert" className="mt-1 text-xs text-destructive">{error}</p>}
                   </div>
                 )}
 
@@ -768,7 +806,7 @@ function FarmTransfersScreen() {
                     </label>
                     <Input
                       required
-                      pattern="^(0|[1-9][0-9]{0,14})([.][0-9]{1,3})?$"
+                      pattern="^(?=.*[1-9])(?:0|[1-9][0-9]{0,14})(?:[.][0-9]{1,3})?$"
                       value={form.quantity}
                       onChange={(event) =>
                         setForm({ ...form, quantity: event.target.value })
@@ -777,6 +815,7 @@ function FarmTransfersScreen() {
                       placeholder="Số lượng"
                       className="h-9 text-sm tabular-nums font-medium"
                     />
+                    {error && /số lượng/i.test(error) && <p role="alert" className="mt-1 text-xs text-destructive">{error}</p>}
                   </div>
                 )}
 

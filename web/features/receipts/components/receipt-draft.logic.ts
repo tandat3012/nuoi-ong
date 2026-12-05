@@ -220,11 +220,16 @@ export function receiptSaveErrorMessage(
   if (status === 403)
     return `Bạn không có quyền ${action} phiếu nhập trong trang trại này.`;
   if (status === 401) return 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.';
-  if (status === 409) return `Không thể ${action} phiếu nhập: ${message}`;
+  if (status === 409) {
+    if (/Selected lot not found/i.test(message)) return 'Lô đã chọn không còn tồn tại cho vật tư này. Hãy chọn lại lô.';
+    if (/warehouse.*active|warehouse.*exist/i.test(message)) return 'Kho nhập không còn hoạt động. Hãy chọn kho khác.';
+    if (/can be|status|state/i.test(message)) return 'Phiếu đã đổi trạng thái và không thể lưu thao tác này. Hãy tải lại chi tiết phiếu.';
+    return `Không thể ${action} phiếu nhập vì dữ liệu đã thay đổi. Hãy tải lại phiếu rồi thử lại.`;
+  }
   if (status === 400 || status === 404)
     return (
       knownReceiptError(message) ??
-      `Dữ liệu không hợp lệ hoặc không còn khả dụng: ${message}`
+      'Dữ liệu phiếu không hợp lệ hoặc không còn khả dụng. Kiểm tra mặt hàng, số lượng, lô và vị trí tài sản.'
     );
   return `Chưa xác nhận được kết quả ${action}. Hãy tải lại danh sách trước khi gửi lại.`;
 }

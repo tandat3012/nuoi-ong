@@ -430,7 +430,9 @@ test('maps lot and validation rejections from the API', () => {
     /chọn vị trí cho từng tài sản/,
   );
   assert.equal(knownReceiptError('other'), null);
-  assert.match(receiptSaveErrorMessage(400, 'other', 'tạo'), /Dữ liệu không hợp lệ.*other/);
+  const unknownValidationError = receiptSaveErrorMessage(400, 'other', 'tạo');
+  assert.match(unknownValidationError, /Dữ liệu phiếu không hợp lệ/);
+  assert.doesNotMatch(unknownValidationError, /other/);
   assert.match(receiptSaveErrorMessage(403, '', 'cập nhật'), /không có quyền cập nhật/);
   assert.match(receiptSaveErrorMessage(409, 'x', 'tạo'), /Không thể tạo/);
   assert.match(receiptSaveErrorMessage(null, '', 'tạo'), /tải lại danh sách/);

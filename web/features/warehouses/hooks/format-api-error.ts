@@ -21,7 +21,8 @@ export function formatWarehouseApiError(
       ? 'Không thể vô hiệu hóa kho vì kho vẫn còn tồn kho hoặc tài sản.'
       : 'Mã kho đã tồn tại trong trang trại. Vui lòng chọn mã khác.';
   }
-  if (error.status === 400) return `Dữ liệu không hợp lệ: ${error.message}`;
+  if (error.status === 400)
+    return 'Dữ liệu kho chưa hợp lệ. Hãy kiểm tra mã kho, tên kho và thông tin bắt buộc.';
   if (writing) {
     return 'Chưa xác nhận được kết quả lưu. Hãy tải lại danh sách trước khi gửi lại.';
   }
