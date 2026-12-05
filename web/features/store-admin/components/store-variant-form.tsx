@@ -111,6 +111,7 @@ export function StoreVariantForm({
           required
           maxLength={255}
           pattern=".*\S.*"
+          title="Tên quy cách không được để trống hoặc chỉ gồm khoảng trắng."
           placeholder="Chai 500ml"
           defaultValue={variant?.name}
         />
@@ -123,6 +124,7 @@ export function StoreVariantForm({
             required
             inputMode="numeric"
             pattern="0|[1-9][0-9]{0,17}"
+            title="Giá bán phải là số nguyên VNĐ không âm (ví dụ: 250000)."
             defaultValue={variant?.price}
           />
         </label>
@@ -133,6 +135,7 @@ export function StoreVariantForm({
             required
             inputMode="decimal"
             pattern="(0|[1-9][0-9]{0,14})(\.[0-9]{1,3})?"
+            title="Bước số lượng phải là số không âm, tối đa 3 chữ số thập phân (ví dụ: 1 hoặc 0.5)."
             defaultValue={variant?.quantityStep ?? "1"}
           />
         </label>
