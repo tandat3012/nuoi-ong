@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
+  hasReceiptDraftFieldErrors,
   knownReceiptError,
   receiptSaveErrorMessage,
   supportsQuantityDraftConfirm as confirmable,
   supportsQuantityDraftEdit as editable,
   validateReceiptDraft,
+  validateReceiptDraftFields,
 } from './receipt-draft.logic.ts';
 
 // Older cases describe tracking modes per item; the API now returns it on each line.
@@ -499,4 +501,20 @@ test('a preset link round-trips, and an open document or a bad link gives no pre
   );
   assert.equal(receiptPresetFromQuery(query(`${receiptPresetHref(preset)}&id=x`)), null);
   assert.equal(receiptPresetFromQuery(new URLSearchParams('warehouseId=w1')), null);
+});
+
+test('validateReceiptDraftFields reports per-field and per-line errors', () => {
+  const errs = validateReceiptDraftFields({
+    warehouseId: '',
+    items: [
+      { itemId: 'item-a', quantity: '0', unitPrice: '-5', assetCode: '', locationId: undefined },
+    ],
+  });
+  assert.equal(hasReceiptDraftFieldErrors(errs), true);
+  assert.ok(errs.warehouseId);
+  assert.ok(errs.lines[0]?.quantity);
+  assert.ok(errs.lines[0]?.unitPrice);
+  assert.ok(errs.lines[0]?.assetCode);
+  assert.ok(errs.lines[0]?.locationId);
+  assert.equal(hasReceiptDraftFieldErrors(validateReceiptDraftFields(draft())), false);
 });

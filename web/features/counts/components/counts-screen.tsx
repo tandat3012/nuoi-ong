@@ -10,6 +10,7 @@ import { PageHeader } from '@/shared/components/ui/page-header';
 import type { PaginatedResponse } from '@/shared/api/contracts';
 import { Select } from '@/shared/components/ui/select';
 import { Input } from '@/shared/components/ui/input';
+import { FieldError } from '@/shared/components/ui/field-error';
 import { Button } from '@/shared/components/ui/button';
 import { managementPrimaryActionClassName } from '@/shared/lib/management-ui';
 import { WarehouseLotSelect } from '@/features/inventory';
@@ -163,12 +164,43 @@ function FarmCountsScreen() {
   }, [page, request, selectedFarmId, status, revision, debouncedSearch, dateRange.dateFrom, dateRange.dateTo]);
 
   const selectedItem = items.find((item) => item.id === form.itemId);
+  const [formErrors, setFormErrors] = useState<Record<string, string>>({});
+  const clearFormError = (field: string) => {
+    setFormErrors((prev) => {
+      if (!(field in prev)) return prev;
+      const next = { ...prev };
+      delete next[field];
+      return next;
+    });
+  };
 
   async function createCount(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    const nextErrors: Record<string, string> = {};
+    if (!form.warehouseId) nextErrors.warehouseId = 'Vui lòng chọn kho kiểm kê.';
+    if (!form.itemId) nextErrors.itemId = 'Vui lòng chọn vật tư hoặc thiết bị.';
+    if (selectedItem?.trackingMode === 'LOT' && !form.lotId) {
+      nextErrors.lotId = 'Vui lòng chọn lô hàng kiểm kê.';
+    }
+    if (selectedItem?.trackingMode === 'ASSET') {
+      if (!assetLine.assetId) nextErrors.assetId = 'Vui lòng chọn tài sản cần kiểm kê.';
+    } else {
+      const qty = form.actualQuantity.trim();
+      if (!qty) nextErrors.actualQuantity = 'Vui lòng nhập số lượng thực tế.';
+      else if (!/^(0|[1-9][0-9]{0,14})(\.[0-9]{1,3})?$/.test(qty)) {
+        nextErrors.actualQuantity =
+          'Số lượng thực tế phải từ 0 trở lên, tối đa 15 chữ số nguyên và 3 chữ số thập phân (dùng dấu chấm).';
+      }
+    }
     const numberingOptions = isOwner ? numberingOptionsPayload(numbering) : {};
     const numberingError = numberingOptionsError(numberingOptions);
-    if (numberingError) { setError(numberingError); return; }
+    if (numberingError) nextErrors.numbering = numberingError;
+    if (Object.keys(nextErrors).length > 0) {
+      setFormErrors(nextErrors);
+      setError(null);
+      return;
+    }
+    setFormErrors({});
     if (!selectedFarmId || !canWrite || !lock.acquire()) return;
     setSaving(true); setError(null);
     try {
@@ -216,27 +248,40 @@ function FarmCountsScreen() {
       <CountSummaryBar counts={visibleCounts} totalItems={totalItems} />
 
       {canWrite && showForm && (
-            <form onSubmit={createCount} className="space-y-4 rounded-2xl border border-border bg-card p-4 shadow-2xs sm:p-5">
+            <form noValidate onSubmit={createCount} className="space-y-4 rounded-2xl border border-border bg-card p-4 shadow-2xs sm:p-5">
               <p className="font-mono text-sm text-muted-foreground">
                 {DOCUMENT_CODE_HINT}
               </p>
 
               {isOwner && (
-                <NumberingOptionsFields value={numbering} onChange={setNumbering} />
+                <div className="space-y-1">
+                  <NumberingOptionsFields
+                    value={numbering}
+                    onChange={(next) => {
+                      setNumbering(next);
+                      clearFormError('numbering');
+                    }}
+                  />
+                  <FieldError message={formErrors.numbering} />
+                </div>
               )}
 
               <div className="grid gap-4 sm:grid-cols-2">
                 <div>
                   <label className="mb-1 block text-sm font-semibold text-foreground">
-                    Kho kiểm kê *
+                    Kho kiểm kê <span className="text-destructive">*</span>
                   </label>
                   <Select
                     aria-label="Kho"
                     required
+                    hasError={!!formErrors.warehouseId}
                     value={form.warehouseId}
                     onChange={(event) => {
                       setForm({ ...form, warehouseId: event.target.value, lotId: '' });
                       setAssetLine({ assetId: '', result: 'GOOD', foundLocation: null });
+                      clearFormError('warehouseId');
+                      clearFormError('lotId');
+                      clearFormError('assetId');
                     }}
                     className="h-9 text-sm"
                   >
@@ -247,19 +292,24 @@ function FarmCountsScreen() {
                       </option>
                     ))}
                   </Select>
+                  <FieldError message={formErrors.warehouseId} className="mt-1" />
                 </div>
 
                 <div>
                   <label className="mb-1 block text-sm font-semibold text-foreground">
-                    Vật tư / Thiết bị *
+                    Vật tư / Thiết bị <span className="text-destructive">*</span>
                   </label>
                   <Select
                     aria-label="Mặt hàng"
                     required
+                    hasError={!!formErrors.itemId}
                     value={form.itemId}
                     onChange={(event) => {
                       setForm({ ...form, itemId: event.target.value, lotId: '' });
                       setAssetLine({ assetId: '', result: 'GOOD', foundLocation: null });
+                      clearFormError('itemId');
+                      clearFormError('lotId');
+                      clearFormError('assetId');
                     }}
                     className="h-9 text-sm"
                   >
@@ -270,48 +320,61 @@ function FarmCountsScreen() {
                       </option>
                     ))}
                   </Select>
+                  <FieldError message={formErrors.itemId} className="mt-1" />
                 </div>
 
                 {selectedItem?.trackingMode === 'LOT' && (
                   <div>
                     <label className="mb-1 block text-sm font-semibold text-foreground">
-                      Lô hàng kiểm kê *
+                      Lô hàng kiểm kê <span className="text-destructive">*</span>
                     </label>
                     <WarehouseLotSelect
                       farmId={selectedFarmId}
                       warehouseId={form.warehouseId}
                       itemId={form.itemId}
                       value={form.lotId}
-                      onChange={(lotId) => setForm({ ...form, lotId })}
+                      onChange={(lotId) => {
+                        setForm({ ...form, lotId });
+                        clearFormError('lotId');
+                      }}
                     />
+                    <FieldError message={formErrors.lotId} className="mt-1" />
                   </div>
                 )}
 
                 {selectedItem?.trackingMode === 'ASSET' ? (
-                  <div className="sm:col-span-2">
+                  <div className="space-y-1 sm:col-span-2">
                     <CountAssetFields
                       farmId={selectedFarmId}
                       warehouseId={form.warehouseId}
                       itemId={form.itemId}
                       value={assetLine}
-                      onChange={setAssetLine}
+                      onChange={(next) => {
+                        setAssetLine(next);
+                        clearFormError('assetId');
+                      }}
                     />
+                    <FieldError message={formErrors.assetId} />
                   </div>
                 ) : (
                   <div>
                     <label className="mb-1 block text-sm font-semibold text-foreground">
-                      Số lượng thực tế *
+                      Số lượng thực tế <span className="text-destructive">*</span>
                     </label>
                     <Input
                       required
-                      min="0"
-                      pattern="^(0|[1-9][0-9]{0,14})([.][0-9]{1,3})?$"
+                      inputMode="decimal"
+                      hasError={!!formErrors.actualQuantity}
                       value={form.actualQuantity}
-                      onChange={(event) => setForm({ ...form, actualQuantity: event.target.value })}
+                      onChange={(event) => {
+                        setForm({ ...form, actualQuantity: event.target.value });
+                        clearFormError('actualQuantity');
+                      }}
                       aria-label="Số lượng thực tế"
                       placeholder="Nhập số lượng đếm được"
                       className="h-9 text-sm tabular-nums font-medium"
                     />
+                    <FieldError message={formErrors.actualQuantity} className="mt-1" />
                   </div>
                 )}
 
