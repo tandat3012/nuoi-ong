@@ -1,6 +1,6 @@
 "use client";
 
-import { ClipboardCheck } from "lucide-react";
+import { ClipboardCheck, Coins, FileCheck2, Package } from "lucide-react";
 import { Badge } from "@/shared/components/ui/badge";
 import { BeeLoader } from "@/shared/components/ui/bee-loader";
 import { Button } from "@/shared/components/ui/button";
@@ -37,6 +37,12 @@ export function CodSettlementList({
     changePage,
     reload,
   } = useCodSettlementList(farmId, mode, revision);
+  const pageAmount = response?.data.reduce((sum, item) => sum + Number(item.totalAmount), 0) ?? 0;
+  const pageOrderCount = response?.data.reduce((sum, item) => sum + item.orderCount, 0) ?? 0;
+  const openList = (status?: CodSettlementStatus) => {
+    updateFilters({ status });
+    requestAnimationFrame(() => document.getElementById("cod-settlement-list")?.scrollIntoView({ behavior: "smooth", block: "start" }));
+  };
 
   return (
     <div className="space-y-4">
@@ -86,6 +92,23 @@ export function CodSettlementList({
         </div>
       </div>
 
+      {mode === "review" && response && filters.status === "PENDING_APPROVAL" && (
+        <div className="grid gap-3 md:grid-cols-3">
+          <button type="button" onClick={() => openList("PENDING_APPROVAL")} className="group flex items-center gap-3 rounded-2xl border border-orange-200 bg-white p-4 text-left shadow-sm transition-all hover:-translate-y-0.5 hover:border-orange-300 hover:bg-orange-50 hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orange-500">
+            <span className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-orange-50 text-orange-700 group-hover:bg-orange-100"><FileCheck2 className="size-6" /></span>
+            <span><span className="block text-sm text-stone-600">Phiếu chờ xác nhận</span><span className="mt-0.5 block text-xl font-bold text-[#54240f]">{response.page.totalItems} phiếu</span></span>
+          </button>
+          <button type="button" onClick={() => openList("PENDING_APPROVAL")} className="group flex items-center gap-3 rounded-2xl border border-orange-200 bg-white p-4 text-left shadow-sm transition-all hover:-translate-y-0.5 hover:border-orange-300 hover:bg-orange-50 hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orange-500">
+            <span className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-orange-50 text-orange-700 group-hover:bg-orange-100"><Coins className="size-6" /></span>
+            <span><span className="block text-sm text-stone-600">Tổng tiền COD{response.page.totalPages > 1 ? " trên trang" : " chờ xác nhận"}</span><span className="mt-0.5 block text-xl font-bold text-[#54240f]">{formatCodMoney(String(pageAmount))}</span></span>
+          </button>
+          <button type="button" onClick={() => openList(undefined)} className="group flex items-center gap-3 rounded-2xl border border-orange-200 bg-white p-4 text-left shadow-sm transition-all hover:-translate-y-0.5 hover:border-orange-300 hover:bg-orange-50 hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orange-500">
+            <span className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-orange-50 text-orange-700 group-hover:bg-orange-100"><Package className="size-6" /></span>
+            <span><span className="block text-sm text-stone-600">Số đơn COD{response.page.totalPages > 1 ? " trên trang" : " chờ xác nhận"}</span><span className="mt-0.5 block text-xl font-bold text-[#54240f]">{pageOrderCount} đơn</span></span>
+          </button>
+        </div>
+      )}
+
       {isLoading && <BeeLoader label="Đang tải danh sách phiếu kết toán…" />}
       {error && <ErrorAlert message={error} onRetry={reload} />}
       {response && response.data.length === 0 && (
@@ -100,7 +123,7 @@ export function CodSettlementList({
         />
       )}
       {response && response.data.length > 0 && (
-        <section className="overflow-hidden rounded-xl border bg-card">
+        <section id="cod-settlement-list" className="overflow-hidden rounded-xl border bg-card scroll-mt-6">
           <div className="overflow-x-auto">
             <table className="w-full min-w-[780px] text-left text-sm">
               <thead className="border-b bg-muted/50">
@@ -120,7 +143,7 @@ export function CodSettlementList({
               </thead>
               <tbody className="divide-y">
                 {response.data.map((item) => (
-                  <tr key={item.id}>
+                  <tr key={item.id} tabIndex={0} aria-label={`Mở chi tiết phiếu ${item.code}`} onClick={(event) => { if (event.target instanceof Element && event.target.closest("a, button, input")) return; onOpenDetail(item.id); }} onKeyDown={(event) => { if (event.target !== event.currentTarget) return; if (event.key === "Enter" || event.key === " ") { event.preventDefault(); onOpenDetail(item.id); } }} className="cursor-pointer transition-colors hover:bg-orange-50 focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-orange-500">
                     <td className="px-4 py-3 font-semibold">{item.code}</td>
                     <td className="px-4 py-3">{item.settlementDate}</td>
                     {mode === "review" && (

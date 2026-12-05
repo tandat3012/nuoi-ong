@@ -1,19 +1,18 @@
 "use client";
 
-import { useState } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { useFarmMembership } from "@/features/auth";
 import { useNotificationRefresh } from "@/features/notifications/use-notification-refresh";
 import { Button } from "@/shared/components/ui/button";
 import { ErrorAlert } from "@/shared/components/ui/error-alert";
 import { PageHeader } from "@/shared/components/ui/page-header";
-import { CodSettlementDetailDialog } from "./cod-settlement-detail-dialog";
 import { CodSettlementList } from "./cod-settlement-list";
 import { CodSettlementSubmitForm } from "./cod-settlement-submit-form";
 
 type ViewTab = "submit" | "mine" | "review";
 
-export function CodSettlementsScreen() {
+export function CodSettlementsScreen({ initialTab }: { initialTab?: "submit" | "mine" | "review" }) {
   const {
     selectedFarmId,
     canAccessCodSettlements,
@@ -31,6 +30,7 @@ export function CodSettlementsScreen() {
       farmId={selectedFarmId}
       isDeliveryStaff={isDeliveryStaff}
       canApprove={canApproveCodSettlements}
+      initialTab={initialTab}
     />
   );
 }
@@ -39,32 +39,23 @@ function CodSettlementsWorkspace({
   farmId,
   isDeliveryStaff,
   canApprove,
+  initialTab,
 }: {
   farmId: string;
   isDeliveryStaff: boolean;
   canApprove: boolean;
+  initialTab?: ViewTab;
 }) {
   const router = useRouter();
-  const searchParams = useSearchParams();
   const notificationRevision = useNotificationRefresh();
 
   const defaultTab: ViewTab = isDeliveryStaff ? "submit" : "review";
-  const [tab, setTab] = useState<ViewTab>(defaultTab);
-  const [selectedSettlementId, setSelectedSettlementId] = useState<
-    string | null
-  >(null);
+  const [tab, setTab] = useState<ViewTab>(initialTab ?? defaultTab);
   const [refreshTick, setRefreshTick] = useState(0);
-
-  const deepLinkId = searchParams.get("id");
-  const activeDetailId = selectedSettlementId ?? deepLinkId;
 
   const triggerReload = () => setRefreshTick((value) => value + 1);
   const effectiveRevision = refreshTick + notificationRevision;
-
-  function closeDetail() {
-    setSelectedSettlementId(null);
-    if (deepLinkId) router.replace("/cod-settlements", { scroll: false });
-  }
+  useEffect(() => { setTab(initialTab ?? defaultTab); }, [initialTab, defaultTab]);
 
   const tabs: { id: ViewTab; label: string }[] = [
     ...(isDeliveryStaff
@@ -74,7 +65,7 @@ function CodSettlementsWorkspace({
         ]
       : []),
     ...(canApprove
-      ? [{ id: "review" as const, label: "Duyệt kết toán COD" }]
+      ? [{ id: "review" as const, label: "Chờ xác nhận" }]
       : []),
   ];
 
@@ -111,7 +102,7 @@ function CodSettlementsWorkspace({
           revision={effectiveRevision}
           onSubmitted={(id) => {
             triggerReload();
-            setSelectedSettlementId(id);
+            router.push(`/cod-settlements/${encodeURIComponent(id)}?tab=mine`);
           }}
         />
       )}
@@ -122,17 +113,7 @@ function CodSettlementsWorkspace({
           farmId={farmId}
           mode={tab}
           revision={effectiveRevision}
-          onOpenDetail={(id) => setSelectedSettlementId(id)}
-        />
-      )}
-
-      {activeDetailId && (
-        <CodSettlementDetailDialog
-          key={activeDetailId}
-          farmId={farmId}
-          settlementId={activeDetailId}
-          onChanged={triggerReload}
-          onClose={closeDetail}
+          onOpenDetail={(id) => router.push(`/cod-settlements/${encodeURIComponent(id)}?tab=${tab}`)}
         />
       )}
     </div>

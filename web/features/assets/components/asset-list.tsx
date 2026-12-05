@@ -47,9 +47,13 @@ import { managementPrimaryActionClassName } from "@/shared/lib/management-ui";
 export function AssetList({
   farmId,
   roles = [],
+  initialItem,
+  initialTransfer,
 }: {
   farmId: string;
   roles?: readonly string[];
+  initialItem?: AssetChoice;
+  initialTransfer?: { warehouse: AssetChoice };
 }) {
   const request = useAuthenticatedRequest();
   const [createOpen, setCreateOpen] = useState(false);
@@ -61,17 +65,42 @@ export function AssetList({
   const [filters, setFilters] = useState<AssetFilters>({
     page: 1,
     pageSize: 20,
+    ...(initialItem && { itemId: initialItem.id }),
   });
   const [choices, setChoices] = useState<{
     item: AssetChoice | null;
     warehouse: AssetChoice | null;
     location: AssetChoice | null;
-  }>({ item: null, warehouse: null, location: null });
+  }>({ item: initialItem ?? null, warehouse: null, location: null });
   const [result, setResult] = useState<{
     filters: AssetFilters;
     response?: AssetListResponse;
     error?: string;
   } | null>(null);
+
+  useEffect(() => {
+    if (!initialItem) return;
+    setChoices((current) =>
+      current.item?.id === initialItem.id && current.item.label === initialItem.label
+        ? current
+        : { ...current, item: initialItem },
+    );
+    setFilters((current) =>
+      current.itemId === initialItem.id && current.page === 1
+        ? current
+        : { ...current, page: 1, itemId: initialItem.id },
+    );
+  }, [initialItem?.id, initialItem?.label]);
+
+  const assetHref = (assetId: string) => {
+    if (!initialTransfer) return `/assets/${assetId}`;
+    const params = new URLSearchParams({
+      startTransfer: "1",
+      transferWarehouseId: initialTransfer.warehouse.id,
+      transferWarehouseLabel: initialTransfer.warehouse.label,
+    });
+    return `/assets/${assetId}?${params.toString()}`;
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -406,7 +435,7 @@ export function AssetList({
               {current.response?.data.map((row) => (
                 <li key={row.asset.id}>
                   <Link
-                    href={`/assets/${row.asset.id}`}
+                    href={assetHref(row.asset.id)}
                     className="group grid min-w-0 cursor-pointer grid-cols-2 items-start gap-x-4 gap-y-3 p-4 text-base transition-colors hover:bg-muted/40 focus-visible:bg-muted/40 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-primary sm:p-5 xl:grid-cols-[1.2fr_1.5fr_1fr_1fr_1.5fr_1fr]"
                   >
                   {/* Asset Code */}

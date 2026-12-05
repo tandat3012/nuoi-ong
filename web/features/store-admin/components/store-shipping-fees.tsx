@@ -7,7 +7,6 @@ import {
   type StoreShippingFees,
 } from "@/features/commerce/orders/shipping-fees.api";
 import { Button } from "@/shared/components/ui/button";
-import { Card, CardContent } from "@/shared/components/ui/card";
 import { ErrorAlert } from "@/shared/components/ui/error-alert";
 import { Input } from "@/shared/components/ui/input";
 import { formatVndCurrency } from "@/shared/lib/currency";
@@ -69,57 +68,42 @@ export function StoreShippingFeesCard({
   };
 
   return (
-    <Card>
-      <CardContent className="pt-5 sm:pt-6">
-        <form action={submit} className="space-y-5" key={JSON.stringify(fees)}>
-          <div className="space-y-1 border-b border-border pb-4">
-            <h2 className="text-base font-semibold">Phí giao hàng theo miền</h2>
-            <p className="text-sm text-muted-foreground">
-              Dùng chung cho mọi trại. Phí được cộng vào tổng đơn lúc khách đặt;
-              đơn đã đặt giữ nguyên phí cũ.
-            </p>
-          </div>
-          <div className="grid gap-4 sm:grid-cols-3">
+    <form action={submit} className="rounded-xl border border-border bg-card p-4 shadow-sm sm:p-5" key={JSON.stringify(fees)}>
+      <h3 className="text-lg font-bold text-foreground">2. Phí giao hàng theo miền</h3>
+      <p className="mt-1 text-sm text-muted-foreground">
+        Dùng chung cho mọi trại. Phí được cộng vào tổng đơn lúc khách đặt; đơn đã đặt giữ nguyên phí cũ. Chỉ quản trị viên (ADMIN) được sửa.
+      </p>
+      <div className="mt-4 flex flex-wrap items-end gap-4">
+        <div className="grid min-w-0 flex-1 gap-4 sm:grid-cols-3">
             {regions.map((region) => (
-              <label key={region} className="block space-y-1 text-sm">
-                <span className="font-medium">{storeRegionLabels[region]}</span>
+              <label key={region} className="block min-w-0 space-y-1 text-sm">
+                <span className="font-semibold">{storeRegionLabels[region]}</span>
                 {canEdit ? (
-                  <Input
-                    name={region}
-                    inputMode="numeric"
-                    required
-                    defaultValue={fees[region]}
-                    aria-describedby={`fee-${region}`}
-                  />
+                  <span className="relative block">
+                    <Input
+                      name={region}
+                      inputMode="numeric"
+                      required
+                      defaultValue={fees[region]}
+                      aria-describedby={`fee-${region}`}
+                      className="pr-8"
+                    />
+                    <span aria-hidden="true" className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground">₫</span>
+                  </span>
                 ) : null}
                 <span
                   id={`fee-${region}`}
-                  className="block text-muted-foreground"
+                  className={canEdit ? "sr-only" : "block rounded-md border border-border bg-muted/30 px-3 py-2.5 font-medium"}
                 >
-                  Đang áp dụng: {formatVndCurrency(Number(fees[region]))}
+                  {canEdit ? "Đang áp dụng: " : ""}{formatVndCurrency(Number(fees[region]))}
                 </span>
               </label>
             ))}
-          </div>
-          {error && <ErrorAlert message={error} />}
-          {canEdit ? (
-            <div className="flex items-center gap-3">
-              <Button type="submit" isLoading={saving}>
-                Lưu phí giao hàng
-              </Button>
-              {saved && (
-                <span role="status" className="text-sm text-muted-foreground">
-                  Đã lưu.
-                </span>
-              )}
-            </div>
-          ) : (
-            <p className="text-sm text-muted-foreground">
-              Phí giao hàng dùng chung mọi trại, chỉ quản trị viên (ADMIN) được sửa.
-            </p>
-          )}
-        </form>
-      </CardContent>
-    </Card>
+        </div>
+        {canEdit && <Button type="submit" isLoading={saving}>Lưu phí giao hàng</Button>}
+      </div>
+      {saved && <span role="status" className="mt-2 block text-sm text-emerald-700">Đã lưu.</span>}
+      {error && <div className="mt-4"><ErrorAlert message={error} /></div>}
+    </form>
   );
 }

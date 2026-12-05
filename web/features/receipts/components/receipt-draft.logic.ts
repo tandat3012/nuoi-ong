@@ -232,7 +232,7 @@ export function receiptSaveErrorMessage(
 /** A new draft opened already filled in, e.g. from the sales-stock "Nhập thêm" link. */
 export type ReceiptPreset = {
   warehouse: { id: string; label: string };
-  item?: { id: string; label: string; trackingMode: 'QUANTITY' | 'LOT' };
+  item?: { id: string; label: string; trackingMode: 'QUANTITY' | 'LOT' | 'ASSET' };
 };
 
 export function receiptPresetHref({ warehouse, item }: ReceiptPreset) {
@@ -260,7 +260,7 @@ export function receiptPresetFromQuery(
   return {
     warehouse: { id: warehouseId, label: params.get('warehouseLabel') || 'Kho' },
     ...(itemId &&
-      (trackingMode === 'QUANTITY' || trackingMode === 'LOT') && {
+      (trackingMode === 'QUANTITY' || trackingMode === 'LOT' || trackingMode === 'ASSET') && {
         item: { id: itemId, label: params.get('itemLabel') || 'Vật tư', trackingMode },
       }),
   };

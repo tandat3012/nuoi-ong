@@ -173,7 +173,7 @@ function MaintenanceList({
             >
               <Plus className="size-4" aria-hidden="true" />
               {hasAnyRole(roles, MAINTENANCE_SCHEDULE_ROLES)
-                ? "Lập lịch bảo trì"
+                ? "Chọn tài sản để lập lịch"
                 : "Xem tài sản"}
             </Link>
             <Button

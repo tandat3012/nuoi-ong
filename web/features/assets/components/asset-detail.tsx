@@ -51,11 +51,13 @@ export function AssetDetail({
   identity,
   byCode,
   roles,
+  initialTransfer,
 }: {
   farmId: string;
   identity: string;
   byCode: boolean;
   roles: readonly string[];
+  initialTransfer?: { warehouse: { id: string; label: string } };
 }) {
   const router = useRouter();
   const request = useAuthenticatedRequest();
@@ -78,6 +80,7 @@ export function AssetDetail({
   const returnTrigger = useRef<HTMLButtonElement>(null);
   const refreshTrigger = useRef<HTMLButtonElement>(null);
   const operationTrigger = useRef<HTMLButtonElement | null>(null);
+  const initialTransferOpened = useRef(false);
   const [result, setResult] = useState<{
     attempt: number;
     view?: AssetView;
@@ -146,6 +149,30 @@ export function AssetDetail({
     setReturnError(null);
     setAttempt((value) => value + 1);
   };
+  const view = current?.view;
+  const asset = view?.asset;
+  const writable = canWriteAssets(roles);
+  useEffect(() => {
+    if (
+      !initialTransfer ||
+      !asset ||
+      !writable ||
+      initialTransferOpened.current ||
+      !assetActions(asset.status).includes("transfer")
+    ) return;
+    initialTransferOpened.current = true;
+    setAction("transfer");
+    const params = new URLSearchParams(window.location.search);
+    params.delete("startTransfer");
+    params.delete("transferWarehouseId");
+    params.delete("transferWarehouseLabel");
+    const query = params.toString();
+    window.history.replaceState(
+      null,
+      "",
+      `${window.location.pathname}${query ? `?${query}` : ""}${window.location.hash}`,
+    );
+  }, [initialTransfer, asset, writable]);
   if (!valid)
     return (
       <div className="space-y-4">
@@ -161,9 +188,6 @@ export function AssetDetail({
         />
       </div>
     );
-  const view = current?.view;
-  const asset = view?.asset;
-  const writable = canWriteAssets(roles);
   const canScheduleMaintenance = roles.some((role) =>
     ["ADMIN", "FARM_OWNER", "WAREHOUSE_MANAGER", "MAINTENANCE_STAFF"].includes(
       role,
@@ -509,6 +533,7 @@ export function AssetDetail({
                 asset={asset}
                 action={action}
                 selfReceipt={selfReceipt}
+                initialWarehouse={action === "transfer" ? initialTransfer?.warehouse : undefined}
                 {...feedback}
               />
             )}

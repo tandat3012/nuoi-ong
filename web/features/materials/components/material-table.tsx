@@ -51,31 +51,31 @@ export function MaterialTable({
 
   return (
     <div className="relative overflow-x-auto">
-      <Table className="min-w-[950px] text-left text-sm">
+      <Table className="min-w-[1080px] text-left text-base">
         <TableHeader>
-          <TableRow className="border-b border-border bg-muted/60 text-xs font-semibold uppercase tracking-wider hover:bg-muted/60">
-            <TableHead className="w-36 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+          <TableRow className="border-b border-border bg-muted/60 text-sm font-semibold uppercase tracking-wider hover:bg-muted/60">
+            <TableHead className="w-36 text-sm font-semibold uppercase tracking-wider text-muted-foreground">
               Mã vật tư
             </TableHead>
-            <TableHead className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+            <TableHead className="text-sm font-semibold uppercase tracking-wider text-muted-foreground">
               Tên vật tư
             </TableHead>
-            <TableHead className="w-36 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+            <TableHead className="w-36 text-sm font-semibold uppercase tracking-wider text-muted-foreground">
               Danh mục
             </TableHead>
-            <TableHead className="w-36 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+            <TableHead className="w-36 text-sm font-semibold uppercase tracking-wider text-muted-foreground">
               Phân loại
             </TableHead>
-            <TableHead className="w-36 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+            <TableHead className="w-36 text-sm font-semibold uppercase tracking-wider text-muted-foreground">
               Theo dõi
             </TableHead>
-            <TableHead className="w-40 whitespace-nowrap text-right text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+            <TableHead className="w-40 whitespace-nowrap text-right text-sm font-semibold uppercase tracking-wider text-muted-foreground">
               Tồn hiện tại
             </TableHead>
-            <TableHead className="w-32 text-center text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+            <TableHead className="w-32 text-center text-sm font-semibold uppercase tracking-wider text-muted-foreground">
               Trạng thái
             </TableHead>
-            <TableHead className="w-36 text-right text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+            <TableHead className="w-44 text-right text-sm font-semibold uppercase tracking-wider text-muted-foreground">
               Thao tác
             </TableHead>
           </TableRow>
@@ -138,7 +138,7 @@ export function MaterialTable({
                 >
                   {/* Code */}
                   <TableCell className="py-3">
-                    <span className="inline-flex items-center rounded-md border border-border/60 bg-muted px-2 py-0.5 font-mono text-xs font-medium text-foreground transition-colors group-hover:border-primary/40 group-hover:bg-primary/5 group-hover:text-primary">
+                    <span className="inline-flex items-center rounded-md border border-border/60 bg-muted px-2 py-0.5 font-mono text-sm font-medium text-foreground transition-colors group-hover:border-primary/40 group-hover:bg-primary/5 group-hover:text-primary">
                       {row.item.code}
                     </span>
                   </TableCell>
@@ -148,7 +148,7 @@ export function MaterialTable({
                     <div className="text-left font-semibold text-foreground transition-colors group-hover:text-primary">
                       <p className="text-sm font-semibold leading-snug">{row.item.name}</p>
                       {row.item.barcode && (
-                        <span className="mt-1 inline-flex items-center gap-1 font-mono text-xs text-muted-foreground">
+                        <span className="mt-1 inline-flex items-center gap-1 font-mono text-sm text-muted-foreground">
                           <Barcode className="size-3 shrink-0" aria-hidden="true" />
                           <span>{row.item.barcode}</span>
                         </span>
@@ -177,7 +177,7 @@ export function MaterialTable({
                       <span className="text-base font-bold tabular-nums text-foreground">
                         {formatInventoryQuantity(row.quantityOnHand)}
                       </span>
-                      <span className="text-xs font-medium text-muted-foreground">
+                      <span className="text-sm font-medium text-muted-foreground">
                         {row.unitSymbol ?? row.unitName ?? ""}
                       </span>
                     </div>
@@ -195,7 +195,7 @@ export function MaterialTable({
                         type="button"
                         variant="ghost"
                         size="sm"
-                        className="h-8 gap-1 px-2 text-xs font-medium text-muted-foreground hover:bg-secondary hover:text-primary"
+                        className="h-9 gap-1 px-2 text-sm font-medium text-muted-foreground hover:bg-secondary hover:text-primary"
                         onClick={(event) => {
                           event.stopPropagation();
                           onViewDetail(row);
@@ -209,7 +209,7 @@ export function MaterialTable({
                           type="button"
                         variant="ghost"
                           size="sm"
-                          className="h-8 gap-1 px-2 text-xs font-medium text-muted-foreground hover:bg-secondary hover:text-primary"
+                          className="h-9 gap-1 px-2 text-sm font-medium text-muted-foreground hover:bg-secondary hover:text-primary"
                           onClick={(event) => {
                             event.stopPropagation();
                             onStartEdit(row);

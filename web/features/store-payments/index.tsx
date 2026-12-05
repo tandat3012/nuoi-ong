@@ -7,6 +7,7 @@ import { ErrorAlert } from "@/shared/components/ui/error-alert";
 import { PageHeader } from "@/shared/components/ui/page-header";
 import { PaymentSimulator } from "./components/payment-simulator";
 import { StorePaymentsList } from "./components/store-payments-list";
+import { PaymentDetailScreen } from "./components/payment-detail-screen";
 
 export function StorePaymentsScreen() {
   const { data, selectedFarmId } = useAuthContext();
@@ -22,7 +23,7 @@ export function StorePaymentsScreen() {
     <div className="space-y-6">
       <PageHeader
         title="Thanh toán cửa hàng"
-        description="Giao dịch chuyển khoản ngân hàng báo về, kể cả giao dịch không khớp đơn."
+        description="Quản lý các giao dịch chuyển khoản từ khách hàng vào tài khoản cửa hàng và đối soát, khớp với đơn hàng."
       />
       <PaymentSimulator
         key={`sim:${membership.farm.id}`}
@@ -37,3 +38,5 @@ export function StorePaymentsScreen() {
     </div>
   );
 }
+
+export { PaymentDetailScreen };

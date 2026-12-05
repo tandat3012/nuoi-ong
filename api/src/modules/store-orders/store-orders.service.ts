@@ -83,6 +83,13 @@ type Db = DatabaseService['db'];
 type Transaction = Parameters<Parameters<Db['transaction']>[0]>[0];
 type Order = typeof storeOrders.$inferSelect;
 type OrderItem = typeof storeOrderItems.$inferSelect;
+async function resolveInOrder<const T extends readonly unknown[]>(
+  queries: T,
+): Promise<{ -readonly [K in keyof T]: Awaited<T[K]> }> {
+  const results: unknown[] = [];
+  for (const query of queries) results.push(await query);
+  return results as { -readonly [K in keyof T]: Awaited<T[K]> };
+}
 /** A manual refund: whole VND and the bank reference or other evidence. */
 export interface Refund {
   amount: string;
@@ -494,7 +501,7 @@ export class StoreOrdersService implements StockTransferHook {
       ...this.dateConditions(storeOrders.completedAt, filters),
     );
     const [statusRows, [summary], daily, topProducts, topCustomers] =
-      await Promise.all([
+      await resolveInOrder([
         db
           .select({ status: storeOrders.status, value: count() })
           .from(storeOrders)
@@ -518,6 +525,7 @@ export class StoreOrdersService implements StockTransferHook {
           .select({
             date: sql<string>`to_char(${storeOrders.completedAt} AT TIME ZONE 'Asia/Ho_Chi_Minh', 'YYYY-MM-DD')`,
             revenue: sql<string>`SUM(${storeOrders.subtotal})::text`,
+            completedOrders: count(),
           })
           .from(storeOrders)
           .where(completed)
