@@ -145,14 +145,14 @@ export function stockDocumentErrorMessage(
   if (status === 409)
     return (
       CONFLICTS.find(([pattern]) => pattern.test(message))?.[1] ??
-      `Không thể thực hiện: ${message}`
+      "Phiếu hoặc tồn kho đã thay đổi. Hãy tải lại dữ liệu, kiểm tra trạng thái và thử lại nếu thao tác còn được phép."
     );
   if (status === 400)
     return /at least one item/.test(message)
       ? "Phiếu chưa có dòng hàng nên chưa gửi duyệt được."
       : /reason/i.test(message)
         ? "Hãy nhập lý do từ chối."
-        : `Dữ liệu không hợp lệ: ${message}`;
+        : "Thông tin phiếu chưa hợp lệ. Hãy kiểm tra các trường bắt buộc và tải lại dữ liệu tham chiếu.";
   return "Chưa nhận được kết quả. Hãy kiểm tra trạng thái phiếu đã tải lại trước khi thử tiếp.";
 }
 

@@ -35,10 +35,12 @@ function StoreSearchBarInner({
   const [keyword, setKeyword] = React.useState(currentQ);
   const [prevQ, setPrevQ] = React.useState(currentQ);
   const [isOpen, setIsOpen] = React.useState(false);
+  const [retry, setRetry] = React.useState(0);
   const [suggestions, setSuggestions] = React.useState<{
     key: string;
     items: StorefrontProduct[];
     totalItems: number;
+    error?: boolean;
   } | null>(null);
 
   // Điều chỉnh state khi search param trên URL thay đổi (refresh hoặc Back/Forward)
@@ -74,7 +76,7 @@ function StoreSearchBarInner({
         })
         .catch(() => {
           if (!active) return;
-          setSuggestions({ key: searchKey, items: [], totalItems: 0 });
+          setSuggestions({ key: searchKey, items: [], totalItems: 0, error: true });
         });
     }, 300);
 
@@ -83,7 +85,7 @@ function StoreSearchBarInner({
       clearTimeout(timer);
       controller.abort();
     };
-  }, [isOpen, trimmedKeyword, region, searchKey]);
+  }, [isOpen, trimmedKeyword, region, searchKey, retry]);
 
   React.useEffect(() => {
     if (!isOpen) return;
@@ -195,6 +197,11 @@ function StoreSearchBarInner({
             >
               Đang tìm sản phẩm cho &ldquo;{trimmedKeyword}&rdquo;…
             </p>
+          ) : currentSuggestions.error ? (
+            <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-sm text-destructive">
+              <p role="alert">Không tải được gợi ý. Kiểm tra kết nối hoặc thử lại.</p>
+              <button type="button" onClick={() => { setSuggestions(null); setRetry((value) => value + 1); }} className="font-semibold underline underline-offset-2">Thử lại</button>
+            </div>
           ) : currentSuggestions.items.length === 0 ? (
             <p
               role="status"

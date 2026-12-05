@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, type FormEvent } from "react";
-import { ChevronDown, FlaskConical, Send } from "lucide-react";
+import { ChevronDown, FlaskConical, RefreshCw, Send } from "lucide-react";
 import { useAuthenticatedRequest } from "@/features/auth";
 import { Button } from "@/shared/components/ui/button";
 import { Input } from "@/shared/components/ui/input";
@@ -29,6 +29,8 @@ export function PaymentSimulator({
     enabled: boolean;
     accountNumber: string | null;
   } | null>(null);
+  const [configError, setConfigError] = useState(false);
+  const [configAttempt, setConfigAttempt] = useState(0);
   const [fields, setFields] = useState({
     orderCode: "",
     content: "",
@@ -51,20 +53,24 @@ export function PaymentSimulator({
       .then(({ data }) => {
         if (cancelled) return;
         setConfig(data);
+        setConfigError(false);
         setFields((current) => ({
           ...current,
           accountNumber: data.accountNumber ?? "",
         }));
       })
       .catch(() => {
-        if (!cancelled) setConfig({ enabled: false, accountNumber: null });
+        if (!cancelled) setConfigError(true);
       });
     return () => {
       cancelled = true;
     };
-  }, [request, farmId]);
+  }, [request, farmId, configAttempt]);
 
-  if (!config?.enabled) return null;
+  if (!config?.enabled) {
+    if (!configError) return null;
+    return <section role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900"><span>Không tải được cấu hình công cụ giả lập thanh toán. Hãy thử lại.</span><Button type="button" variant="outline" onClick={() => setConfigAttempt((value) => value + 1)}><RefreshCw className="size-4" />Thử lại</Button></section>;
+  }
 
   async function fillFromOrder() {
     const code = fields.orderCode.trim().toUpperCase();

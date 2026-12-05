@@ -65,6 +65,8 @@ export function CartPageContent() {
     totalUnits,
     subtotal,
     isHydrated,
+    storageNotice,
+    storageRestoreFailed,
     isCheckoutSubmitting,
     updateQuantity,
     removeItem,
@@ -105,6 +107,8 @@ export function CartPageContent() {
         <span className="font-semibold text-foreground">Giỏ hàng</span>
       </nav>
 
+      {storageNotice && <p role="alert" className="mb-5 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">{storageNotice}</p>}
+
       {/* Tiêu đề & Tổng số lượng */}
       <div className="flex flex-col sm:flex-row sm:items-baseline justify-between gap-2 mb-8">
         <h1 className="font-serif text-2xl sm:text-3xl lg:text-4xl font-bold tracking-tight text-[#2d241e] dark:text-foreground">
@@ -117,7 +121,9 @@ export function CartPageContent() {
         )}
       </div>
 
-      {items.length === 0 ? (
+      {storageRestoreFailed && items.length === 0 ? (
+        <div role="status" className="mx-auto max-w-2xl rounded-2xl border border-amber-300 bg-amber-50 p-6 text-center text-amber-900">Chưa thể đọc giỏ hàng đã lưu nên chưa xác định được các sản phẩm trước đó. Hãy tải lại trang hoặc tiếp tục chọn sản phẩm trong phiên này.</div>
+      ) : items.length === 0 ? (
         /* Empty State */
         <div className="max-w-2xl mx-auto space-y-6">
           <SavedSplitCartBanner />

@@ -62,7 +62,7 @@ export function storeAdminError(error: unknown): string {
   if (status === 404) return "Dữ liệu không tồn tại hoặc đã bị xóa.";
   if (status === 409)
     return message.includes("Kho bán")
-      ? message
+      ? "Kho bán không còn khả dụng. Hãy tải lại cài đặt kho bán và thử lại."
       : "Slug đã tồn tại hoặc vật tư đã gắn với quy cách bán khác.";
   if (status === 413) return "Ảnh tối đa 10MB.";
   if (status === 502)
@@ -72,7 +72,7 @@ export function storeAdminError(error: unknown): string {
     if (message.includes("file must be a JPEG, PNG or WebP image")) {
       return "Tệp không phải ảnh JPEG, PNG hoặc WebP hợp lệ (có thể bị hỏng hoặc đổi đuôi giả mạo).";
     }
-    return "Dữ liệu không hợp lệ: " + message;
+    return "Thông tin sản phẩm chưa hợp lệ. Hãy kiểm tra tên, mã, giá, quy cách và ảnh.";
   }
   return "Không thể tải dữ liệu. Vui lòng kiểm tra kết nối và thử lại.";
 }

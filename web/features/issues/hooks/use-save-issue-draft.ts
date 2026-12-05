@@ -7,6 +7,7 @@ import { createIssue, updateIssue } from "../api/issues.api";
 import { validateIssueDraft } from "../components/issue-draft.logic";
 import type { CreateIssueInput, IssueDraftTrackingMode } from "../types/issue";
 import { numberingOptionsError } from "@/features/stock-documents";
+import { validationErrorMessage } from "@/shared/api/validation-error";
 
 export function useSaveIssueDraft(
   farmId: string,
@@ -50,7 +51,8 @@ export function useSaveIssueDraft(
       if (alive.current) onSaved(data.issue.id);
     } catch (failure: unknown) {
       if (!alive.current) return;
-      const message =
+      const validationMessage = validationErrorMessage(failure);
+      const message = validationMessage ?? (
         failure instanceof ApiError && failure.status === 403
           ? "Bạn không có quyền lưu phiếu xuất trong trang trại này."
           : failure instanceof ApiError && failure.status === 401
@@ -62,11 +64,11 @@ export function useSaveIssueDraft(
                   ? "Kho xuất không tồn tại hoặc đã ngừng hoạt động. Vui lòng chọn kho khác."
                   : failure.message === "Only DRAFT issues can be edited"
                     ? "Phiếu không còn ở trạng thái nháp. Hãy tải lại chi tiết để kiểm tra."
-                    : `Không thể lưu phiếu xuất: ${failure.message}`
+                    : "Phiếu hoặc tồn kho đã thay đổi. Hãy tải lại dữ liệu rồi kiểm tra trước khi lưu lại."
               : failure instanceof ApiError &&
                   [400, 404].includes(failure.status)
-                ? `Dữ liệu không hợp lệ hoặc không còn khả dụng: ${failure.message}`
-                : "Chưa xác nhận được kết quả lưu. Hãy quay lại và tải lại danh sách trước khi gửi lại.";
+                ? "Dữ liệu phiếu xuất không hợp lệ hoặc không còn khả dụng. Kiểm tra kho, mặt hàng, số lượng và lô/tài sản."
+                : "Chưa xác nhận được kết quả lưu. Hãy quay lại và tải lại danh sách trước khi gửi lại.");
       setError(message);
     } finally {
       submitting.current = false;

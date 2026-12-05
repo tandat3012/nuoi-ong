@@ -2,12 +2,13 @@
 
 import * as React from 'react';
 import Link from 'next/link';
-import { BarChart3, ArrowRight } from 'lucide-react';
+import { BarChart3, ArrowRight, RefreshCw } from 'lucide-react';
 import { CategoryScale, Chart as ChartJS, Filler, Legend, LinearScale, LineElement, PointElement, Tooltip, type ChartOptions } from 'chart.js';
 import { Line } from 'react-chartjs-2';
 import { useAuthenticatedRequest } from '@/features/auth';
 import { formatVndCurrency } from '@/shared/lib/currency';
 import { Skeleton } from '@/shared/components/ui/skeleton';
+import { Button } from '@/shared/components/ui/button';
 
 ChartJS.register(CategoryScale, LinearScale, PointElement, LineElement, Filler, Tooltip, Legend);
 
@@ -45,6 +46,8 @@ export function DashboardTrendSummary({ farmId, canManageWarehouse = true }: Tre
   const request = useAuthenticatedRequest();
   const [data, setData] = React.useState<TimeseriesResponse['data'] | null>(null);
   const [isLoading, setIsLoading] = React.useState(true);
+  const [error, setError] = React.useState(false);
+  const [attempt, setAttempt] = React.useState(0);
 
   React.useEffect(() => {
     if (!canManageWarehouse) {
@@ -64,17 +67,21 @@ export function DashboardTrendSummary({ farmId, canManageWarehouse = true }: Tre
       .then((res) => {
         if (!cancelled) {
           setData(res.data);
+          setError(false);
           setIsLoading(false);
         }
       })
       .catch(() => {
-        if (!cancelled) setIsLoading(false);
+        if (!cancelled) {
+          setError(true);
+          setIsLoading(false);
+        }
       });
 
     return () => {
       cancelled = true;
     };
-  }, [request, farmId, canManageWarehouse]);
+  }, [request, farmId, canManageWarehouse, attempt]);
 
   if (!canManageWarehouse) return null;
 
@@ -148,6 +155,11 @@ export function DashboardTrendSummary({ farmId, canManageWarehouse = true }: Tre
               {Array.from({ length: 10 }, (_, i) => (
                 <Skeleton key={i} className="flex-1 rounded-t-md" style={{ height: `${20 + (i % 5) * 15}%` }} />
               ))}
+            </div>
+          ) : error ? (
+            <div className="flex h-64 flex-col items-center justify-center gap-3 text-center sm:h-72">
+              <p role="alert" className="text-sm text-destructive">Không tải được dữ liệu biến động nhập xuất.</p>
+              <Button type="button" size="sm" variant="outline" onClick={() => { setIsLoading(true); setError(false); setAttempt((value) => value + 1); }}><RefreshCw className="size-4" />Thử lại</Button>
             </div>
           ) : periods.length === 0 || !hasTrendValues ? (
             <div className="flex h-64 flex-col items-center justify-center gap-2 text-center text-sm text-[#806b59] sm:h-72">

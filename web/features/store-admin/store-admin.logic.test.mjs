@@ -34,7 +34,9 @@ test("canManageStore and storeAdminError", () => {
   assert.equal(canManageStore(["FARM_OWNER"]), true);
   assert.equal(canManageStore(["STAFF"]), false);
   assert.match(storeAdminError({ status: 409, message: "x" }), /Slug/);
-  assert.match(storeAdminError({ status: 400, message: "bad" }), /bad$/);
+  const invalidProduct = storeAdminError({ status: 400, message: "bad" });
+  assert.match(invalidProduct, /Thông tin sản phẩm chưa hợp lệ/);
+  assert.doesNotMatch(invalidProduct, /bad/);
   assert.match(storeAdminError(new Error("x")), /thử lại/);
 });
 

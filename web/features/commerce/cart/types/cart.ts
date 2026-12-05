@@ -72,6 +72,8 @@ export interface CartContextValue extends CartTotals {
   isHydrated: boolean;
   isReconciling: boolean;
   isCheckoutSubmitting: boolean;
+  storageNotice: string | null;
+  storageRestoreFailed: boolean;
   isDrawerOpen: boolean;
   lastAddedItem: CartItem | null;
   setIsDrawerOpen: (open: boolean) => void;
