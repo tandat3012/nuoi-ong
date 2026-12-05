@@ -10,6 +10,8 @@ export const REPORT_PRESETS = [
 ] as const;
 export type ReportPreset = (typeof REPORT_PRESETS)[number]["key"];
 
+export const REPORT_MONTHS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12] as const;
+
 const DAY = 86_400_000;
 const addDays = (date: string, days: number) =>
   new Date(Date.parse(date) + days * DAY).toISOString().slice(0, 10);
@@ -17,6 +19,20 @@ const addDays = (date: string, days: number) =>
 /** Today in Vietnam as YYYY-MM-DD. */
 export function vietnamToday(now = new Date()) {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Ho_Chi_Minh" }).format(now);
+}
+
+/** Full calendar month range (month is 1..12). */
+export function monthRange(year: number, month: number) {
+  return {
+    dateFrom: new Date(Date.UTC(year, month - 1, 1)).toISOString().slice(0, 10),
+    dateTo: new Date(Date.UTC(year, month, 0)).toISOString().slice(0, 10),
+  };
+}
+
+/** Recent selectable years ending with the current Vietnam year. */
+export function reportYears(today: string, count = 5) {
+  const currentYear = Number(today.slice(0, 4));
+  return Array.from({ length: count }, (_, index) => currentYear - index);
 }
 
 /** 7/30 days and 3 months are rolling (day and week bars); 12 months starts on the 1st (12 month bars). */
