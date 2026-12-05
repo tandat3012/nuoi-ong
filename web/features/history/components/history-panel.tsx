@@ -5,11 +5,12 @@ import { ChevronDown, History } from "lucide-react";
 import { Button } from "@/shared/components/ui/button";
 import { HistoryList } from "./history-list";
 
-export function HistoryPanel({ farmId, entityType, entityId, revision }: {
+export function HistoryPanel({ farmId, entityType, entityId, revision, compactItems = false }: {
   farmId: string;
   entityType: string;
   entityId: string;
   revision: number;
+  compactItems?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [page, setPage] = useState(1);
@@ -28,7 +29,7 @@ export function HistoryPanel({ farmId, entityType, entityId, revision }: {
       </h2>
       <div id={contentId} hidden={!open} className="border-t">
         {open && <HistoryList farmId={farmId} filters={{ entityType, entityId, page, pageSize: 10 }}
-          revision={revision} onPageChange={setPage} />}
+          revision={revision} onPageChange={setPage} compactItems={compactItems} />}
       </div>
     </section>
   );

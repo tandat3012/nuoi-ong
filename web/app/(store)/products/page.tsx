@@ -13,6 +13,7 @@ export default async function StoreProductsPage({
   searchParams: Promise<{
     page?: string | string[];
     category?: string | string[];
+    kind?: string | string[];
     q?: string | string[];
     minPrice?: string | string[];
     maxPrice?: string | string[];
@@ -47,7 +48,7 @@ export default async function StoreProductsPage({
 
   return (
     <Suspense
-      key={`${page}:${category ?? ""}:${query.q ?? ""}:${query.minPrice ?? ""}:${query.maxPrice ?? ""}:${query.sort ?? ""}:${query.inStock ?? ""}`}
+      key={`${page}:${category ?? ""}:${query.kind ?? ""}:${query.q ?? ""}:${query.minPrice ?? ""}:${query.maxPrice ?? ""}:${query.sort ?? ""}:${query.inStock ?? ""}`}
       fallback={<ProductsLoading />}
     >
       <ProductsPage

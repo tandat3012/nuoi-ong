@@ -18,10 +18,10 @@ export type BarSeries = { label: string; data: number[]; color: string };
 
 /** Canvas text colour from the theme token, so axes stay readable in dark mode. */
 function useMutedColor() {
-  const [color, setColor] = useState("#786f66");
+  const [color, setColor] = useState("#78685d");
   useEffect(() => {
     const read = () =>
-      setColor(getComputedStyle(document.documentElement).getPropertyValue("--muted-foreground").trim() || "#786f66");
+      setColor(getComputedStyle(document.body).getPropertyValue("--muted-foreground").trim() || "#78685d");
     read();
     const observer = new MutationObserver(read);
     observer.observe(document.documentElement, { attributes: true, attributeFilter: ["class", "data-theme"] });
@@ -51,7 +51,7 @@ export function ReportBarChart({
     maintainAspectRatio: false,
     interaction: { mode: "index", intersect: false },
     plugins: {
-      legend: { position: "bottom", labels: { color: muted, boxWidth: 12 } },
+      legend: { position: "bottom", labels: { color: muted, boxWidth: 10, usePointStyle: true, padding: 18, font: { size: 12 } } },
       tooltip: {
         callbacks: {
           label: (item) => `${item.dataset.label}: ${formatValue(Number(item.raw))}`,
@@ -59,12 +59,12 @@ export function ReportBarChart({
       },
     },
     scales: {
-      x: { stacked, ticks: { color: muted, maxRotation: 0, autoSkip: true }, grid: { display: false } },
+      x: { stacked, ticks: { color: muted, maxRotation: 0, autoSkip: true, maxTicksLimit: 8, font: { size: 12 } }, grid: { display: false } },
       y: {
         stacked,
         beginAtZero: true,
-        ticks: { color: muted, precision: 0, callback: (value) => formatTick(Number(value)) },
-        grid: { color: `${muted}33` },
+        ticks: { color: muted, precision: 0, padding: 8, callback: (value) => formatTick(Number(value)), font: { size: 12 } },
+        grid: { color: `${muted}26` },
       },
     },
   };
@@ -78,8 +78,9 @@ export function ReportBarChart({
             label,
             data,
             backgroundColor: color,
-            borderRadius: 4,
-            maxBarThickness: 36,
+            borderRadius: 6,
+            borderSkipped: false,
+            maxBarThickness: 30,
           })),
         }}
       />

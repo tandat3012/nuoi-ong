@@ -18,9 +18,9 @@ export function ProductsActiveFilters({
   categoryName,
   className,
 }: ProductsActiveFiltersProps) {
-  const { category, q, minPrice, maxPrice, sort, inStock } = criteria;
+  const { category, kind, q, minPrice, maxPrice, sort, inStock } = criteria;
   const hasPrice = minPrice !== undefined || maxPrice !== undefined;
-  const hasAnyFilter = Boolean(category || q || hasPrice || sort || inStock);
+  const hasAnyFilter = Boolean(category || kind || q || hasPrice || sort || inStock);
 
   if (!hasAnyFilter) {
     return null;
@@ -30,6 +30,10 @@ export function ProductsActiveFilters({
   const removeCategoryHref = buildProductsHref(
     { ...criteria, page: 1 },
     { category: undefined },
+  );
+  const removeKindHref = buildProductsHref(
+    { ...criteria, page: 1 },
+    { kind: undefined },
   );
   const removeQHref = buildProductsHref(
     { ...criteria, page: 1 },
@@ -80,6 +84,19 @@ export function ProductsActiveFilters({
           <Link
             href={removeCategoryHref}
             aria-label={`Xóa bộ lọc danh mục ${categoryName || category}`}
+            className="shrink-0 rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
+          >
+            <X className="size-3" aria-hidden="true" />
+          </Link>
+        </span>
+      )}
+
+      {kind && (
+        <span className="inline-flex min-w-0 max-w-full items-center gap-1.5 rounded-lg border border-border bg-card px-2.5 py-1 text-xs text-foreground shadow-2xs">
+          <span>{kind === 'asset' ? 'Tài sản' : 'Vật tư'}</span>
+          <Link
+            href={removeKindHref}
+            aria-label={`Xóa bộ lọc ${kind === 'asset' ? 'tài sản' : 'vật tư'}`}
             className="shrink-0 rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
           >
             <X className="size-3" aria-hidden="true" />

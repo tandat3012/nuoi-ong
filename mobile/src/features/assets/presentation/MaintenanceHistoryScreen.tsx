@@ -32,10 +32,16 @@ const MaintenanceRecordCard = memo(function MaintenanceRecordCard({
           />
         </View>
         <View style={styles.recordCopy}>
-          <Text style={styles.recordTitle}>{maintenanceTypeLabel(record.maintenanceType)}</Text>
+          <View style={styles.recordTitleRow}>
+            <Text style={styles.recordTitle} numberOfLines={1} ellipsizeMode="tail">
+              {maintenanceTypeLabel(record.maintenanceType)}
+            </Text>
+            <Pill tone={statusTone(record.status)}>
+              <Text style={styles.statusText} numberOfLines={1}>{statusLabel(record.status)}</Text>
+            </Pill>
+          </View>
           <Text style={styles.recordNumber}>Lần {attemptNumber} • Tạo {formatDate(record.createdAt)}</Text>
         </View>
-        <Pill tone={statusTone(record.status)}><Text style={styles.statusText}>{statusLabel(record.status)}</Text></Pill>
       </View>
       {record.description ? <Detail label="Nội dung" value={record.description} /> : null}
       <View style={styles.dateGrid}>
@@ -52,7 +58,9 @@ const MaintenanceRecordCard = memo(function MaintenanceRecordCard({
         <Text style={styles.costValue}>{formatMoney(record.totalCost ?? sumCosts(record))} ₫</Text>
       </View>
       {record.performedByMemberId ? <Detail label="Người thực hiện (member)" value={record.performedByMemberId} /> : null}
-      {record.supplierId ? <Detail label="Nhà cung cấp" value={record.supplierId} /> : null}
+      {record.supplierName || record.supplierId ? (
+        <Detail label="Nhà cung cấp" value={record.supplierName || 'Không có tên nhà cung cấp'} />
+      ) : null}
     </Card>
   );
 });
@@ -342,7 +350,8 @@ const styles = StyleSheet.create({
   recordTop: { flexDirection: 'row', alignItems: 'center', gap: spacing.spaceSm },
   recordIcon: { width: 38, height: 38, borderRadius: radius.full, backgroundColor: colors.surfaceContainer, alignItems: 'center', justifyContent: 'center' },
   recordCopy: { flex: 1, minWidth: 0, gap: 2 },
-  recordTitle: { ...typography.labelLg, color: colors.deepAmber },
+  recordTitleRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.spaceXs, minWidth: 0 },
+  recordTitle: { ...typography.labelLg, color: colors.deepAmber, flex: 1, minWidth: 0 },
   recordNumber: { ...typography.bodySm, color: colors.onSurfaceVariant },
   statusText: { ...typography.labelSm, color: colors.deepAmber },
   detail: { gap: 2, paddingTop: spacing.spaceXs },

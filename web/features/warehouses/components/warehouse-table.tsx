@@ -43,21 +43,22 @@ export function WarehouseTable({
 
   return (
     <Table className="min-w-[640px]">
+      <caption className="sr-only">Danh sách kho của trang trại</caption>
       <TableHeader>
         <TableRow>
-          <TableHead className="w-36 font-semibold uppercase tracking-wider text-[0.7rem]">
+          <TableHead scope="col" className="w-36 font-semibold uppercase tracking-wider text-[0.7rem]">
             Mã kho
           </TableHead>
-          <TableHead className="font-semibold uppercase tracking-wider text-[0.7rem]">
+          <TableHead scope="col" className="font-semibold uppercase tracking-wider text-[0.7rem]">
             Tên kho
           </TableHead>
-          <TableHead className="font-semibold uppercase tracking-wider text-[0.7rem]">
+          <TableHead scope="col" className="font-semibold uppercase tracking-wider text-[0.7rem]">
             Địa chỉ
           </TableHead>
-          <TableHead className="w-32 text-center font-semibold uppercase tracking-wider text-[0.7rem]">
+          <TableHead scope="col" className="w-32 text-center font-semibold uppercase tracking-wider text-[0.7rem]">
             Trạng thái
           </TableHead>
-          <TableHead className="w-36 text-right font-semibold uppercase tracking-wider text-[0.7rem]">
+          <TableHead scope="col" className="w-36 text-right font-semibold uppercase tracking-wider text-[0.7rem]">
             Thao tác
           </TableHead>
         </TableRow>
@@ -114,7 +115,8 @@ export function WarehouseTable({
                 <button
                   type="button"
                   onClick={() => onViewDetail(warehouse)}
-                  className="text-left font-medium text-foreground transition-colors hover:text-primary hover:underline cursor-pointer"
+                  aria-label={`Xem chi tiết kho ${warehouse.code} · ${warehouse.name}`}
+                  className="text-left font-medium text-foreground transition-colors hover:text-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary cursor-pointer"
                 >
                   {warehouse.name}
                 </button>

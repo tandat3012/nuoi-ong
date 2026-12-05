@@ -23,11 +23,25 @@ import {
 import type { StockDocumentViewer } from "@/features/stock-documents/stock-document.logic";
 import { documentCodeLabel, NumberingDetails } from '@/features/stock-documents';
 import { formatInventoryQuantity } from "@/features/inventory";
+import { InventoryTrackingBadge } from "@/features/inventory/components/inventory-tracking-badge";
 import { BeeLoader } from "@/shared/components/ui/bee-loader";
 import { useConfirm } from "@/shared/components/ui/confirm-dialog";
+import { ArrowLeft, Ban, Building2, CalendarDays, Pencil, RefreshCw, Send, Warehouse } from "lucide-react";
+import { StockDocumentActionPanel } from "@/features/stock-documents";
+import { StockDocumentStatusBadge } from "@/features/stock-documents/stock-document-status-badge";
 
 const date = (value: string | null) =>
   value ? value.split("-").reverse().join("/") : "—";
+
+const dateTime = (value: string) => {
+  const parts = new Intl.DateTimeFormat("vi-VN", {
+    day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit", hour12: false,
+  }).formatToParts(new Date(value));
+  const part = (type: string) => parts.find((entry) => entry.type === type)?.value ?? "";
+  return `${part("day")}/${part("month")}/${part("year")} ${part("hour")}:${part("minute")}`;
+};
+
+const displayReference = (value: string) => value.replace(/^([^—]+) — (.+)$/, (_, code: string, name: string) => `${name} (${code.trim()})`);
 
 export function ReceiptDetail({
   farmId,
@@ -91,88 +105,23 @@ export function ReceiptDetail({
   return (
     <section className="space-y-5" aria-label="Chi tiết phiếu nhập">
       {confirmDialog}
-      <PageHeader
-        title="Chi tiết phiếu nhập"
-        actions={
-          <>
-          <Button
-            onClick={onBack}
-            disabled={isCancelling || isConfirming}
-            variant="outline"
-          >
-            Quay lại danh sách
-          </Button>
-          {actions.edit && canEdit && (
-            <Button
-              onClick={() => {
-                if (!detail) return;
-                onEdit({
-                  detail,
-                  warehouseLabel: warehouse,
-                  supplierLabel: supplier,
-                });
-              }}
-              disabled={isCancelling || isConfirming}
-              variant="outline"
-            >
-              Sửa nháp
-            </Button>
-          )}
-          {actions.cancel && (
-            <Button
-              onClick={async () => {
-                if (
-                  await ask({
-                    title: "Hủy phiếu nhập nháp",
-                    description: "Bạn có chắc muốn hủy phiếu nhập nháp này?",
-                    confirmLabel: "Hủy phiếu",
-                    cancelLabel: "Giữ phiếu",
-                    variant: "destructive",
-                  })
-                )
-                  void cancel();
-              }}
-              disabled={isCancelling || isConfirming}
-              variant="outline"
-              className="border-destructive/40 text-destructive hover:bg-destructive/10"
-            >
-              {isCancelling ? "Đang hủy..." : "Hủy phiếu nháp"}
-            </Button>
-          )}
-          {detail && (
-            <StockDocumentReview
-              kind="stock-receipts"
-              farmId={farmId}
-              id={id}
-              code={documentCodeLabel(detail.receipt.receiptCode, detail.receipt.id, "PN")}
-              canSubmit={actions.submit}
-              canReject={actions.reject}
-              disabled={isCancelling || isConfirming}
-              onChanged={refresh}
-              onError={setReviewError}
-            />
-          )}
-          {actions.confirm && canConfirm && (
-            <Button
-              onClick={async () => {
-                if (
-                  await ask({
-                    title: "Xác nhận nhập kho",
-                    description:
-                      "Xác nhận phiếu nhập này? Sau khi xác nhận, hệ thống sẽ cập nhật tồn kho và không thể sửa hoặc hủy phiếu.",
-                    confirmLabel: "Xác nhận nhập kho",
-                  })
-                )
-                  void confirm();
-              }}
-              disabled={isCancelling || isConfirming}
-            >
-              {isConfirming ? "Đang xác nhận..." : "Xác nhận nhập kho"}
-            </Button>
-          )}
-          </>
-        }
-      />
+      <div className="flex min-w-0 flex-wrap items-center gap-4">
+        <Button
+          variant="outline"
+          onClick={onBack}
+          disabled={isCancelling || isConfirming}
+          className="h-9 gap-2 text-sm font-medium"
+        >
+          <ArrowLeft className="size-4" aria-hidden="true" />
+          Quay lại danh sách
+        </Button>
+        {detail && (
+          <nav aria-label="Đường dẫn phiếu" className="hidden items-center gap-2 text-sm text-muted-foreground sm:flex">
+            <span>Kho hàng</span><span>›</span><span>Phiếu nhập</span><span>›</span>
+            <span className="font-medium text-foreground">{documentCodeLabel(detail.receipt.receiptCode, detail.receipt.id, "PN")}</span>
+          </nav>
+        )}
+      </div>
       {isLoading ? (
         <BeeLoader label="Đang tải chi tiết phiếu nhập..." />
       ) : error ? (
@@ -188,6 +137,91 @@ export function ReceiptDetail({
       ) : (
         detail && (
           <>
+            <PageHeader
+              title={`Phiếu nhập ${documentCodeLabel(detail.receipt.receiptCode, detail.receipt.id, "PN")}`}
+              actions={
+                <div className="flex flex-col items-end gap-1">
+                  <Button variant="outline" onClick={reload} disabled={isLoading || isCancelling || isConfirming} className="h-9 gap-2 text-sm font-medium">
+                    <RefreshCw className={`size-4 ${isLoading ? "animate-spin" : ""}`} aria-hidden="true" />
+                    Làm mới
+                  </Button>
+                  {detail.receipt.updatedAt && <span className="text-xs text-muted-foreground">Cập nhật: {dateTime(detail.receipt.updatedAt)}</span>}
+                </div>
+              }
+              badge={<StockDocumentStatusBadge status={detail.receipt.status} label={RECEIPT_STATUS_LABELS[detail.receipt.status]} size="large" />}
+            />
+            {(actions.edit && canEdit || actions.cancel || actions.submit || actions.reject || actions.confirm && canConfirm) && (
+              <StockDocumentActionPanel>
+                {actions.edit && canEdit && (
+                  <Button
+                    onClick={() => onEdit({
+                      detail,
+                      warehouseLabel: warehouse,
+                      supplierLabel: supplier,
+                    })}
+                    disabled={isCancelling || isConfirming}
+                    className="gap-2"
+                    variant="outline"
+                  >
+                    <Pencil className="size-4" aria-hidden="true" />
+                    Sửa phiếu nháp
+                  </Button>
+                )}
+                <StockDocumentReview
+                  kind="stock-receipts"
+                  farmId={farmId}
+                  id={id}
+                  code={documentCodeLabel(detail.receipt.receiptCode, detail.receipt.id, "PN")}
+                  canSubmit={actions.submit}
+                  canReject={actions.reject}
+                  disabled={isCancelling || isConfirming}
+                  onChanged={refresh}
+                  onError={setReviewError}
+                />
+                {actions.confirm && canConfirm && (
+                  <Button
+                    onClick={async () => {
+                      if (
+                        await ask({
+                          title: "Xác nhận nhập kho",
+                          description:
+                            "Xác nhận phiếu nhập này? Sau khi xác nhận, hệ thống sẽ cập nhật tồn kho và không thể sửa hoặc hủy phiếu.",
+                          confirmLabel: "Xác nhận nhập kho",
+                        })
+                      )
+                        void confirm();
+                    }}
+                    disabled={isCancelling || isConfirming}
+                    className="gap-2 bg-[#e67a08] text-white hover:bg-[#c96908]"
+                  >
+                    <Send className="size-4" aria-hidden="true" />
+                    {isConfirming ? "Đang xác nhận..." : "Xác nhận nhập"}
+                  </Button>
+                )}
+                {actions.cancel && (
+                  <Button
+                    onClick={async () => {
+                      if (
+                        await ask({
+                          title: "Hủy phiếu nhập nháp",
+                          description: "Bạn có chắc muốn hủy phiếu nhập nháp này?",
+                          confirmLabel: "Hủy phiếu",
+                          cancelLabel: "Giữ phiếu",
+                          variant: "destructive",
+                        })
+                      )
+                        void cancel();
+                    }}
+                    disabled={isCancelling || isConfirming}
+                    variant="outline"
+                    className="gap-2 border-destructive/40 text-destructive hover:bg-destructive/10"
+                  >
+                    <Ban className="size-4" aria-hidden="true" />
+                    {isCancelling ? "Đang hủy..." : "Hủy phiếu"}
+                  </Button>
+                )}
+              </StockDocumentActionPanel>
+            )}
             {cancelError && (
               <div
                 role="alert"
@@ -254,60 +288,71 @@ export function ReceiptDetail({
                 </button>
               </p>
             )}
-            <dl className="grid gap-4 rounded-xl border bg-card p-5 sm:grid-cols-2">
+            <section aria-labelledby="receipt-overview-heading" className="space-y-4 rounded-2xl border border-border bg-card p-4 shadow-2xs sm:p-5">
+              <h2 id="receipt-overview-heading" className="text-lg font-semibold text-foreground">Thông tin chung</h2>
+              <div className="grid gap-5 md:grid-cols-[minmax(0,2fr)_minmax(16rem,1fr)] md:gap-8">
+              <dl className="space-y-3 [&>div]:grid [&>div]:min-w-0 [&>div]:grid-cols-[minmax(7rem,0.45fr)_minmax(0,1fr)] [&>div]:gap-3 [&_dd]:min-w-0 [&_dd]:break-words [&_dd]:font-medium [&_dt]:text-sm [&_dt]:text-muted-foreground">
               <div>
-                <dt className="text-sm text-muted-foreground">Mã phiếu</dt>
-                <dd className="break-words font-mono">
-                  {documentCodeLabel(detail.receipt.receiptCode, detail.receipt.id, "PN")}
-                </dd>
-              </div>
-              <NumberingDetails document={detail.receipt} />
-              <div>
-                <dt className="text-sm text-muted-foreground">Ngày nhập</dt>
-                <dd>{date(detail.receipt.receiptDate)}</dd>
-              </div>
-              <div>
-                <dt className="text-sm text-muted-foreground">Kho</dt>
-                <dd className="break-words">
-                  {warehouse ??
-                    `Không tải được thông tin kho (${detail.receipt.warehouseId})`}
+                <dt>Kho nhập</dt>
+                <dd className="flex min-w-0 items-start gap-2">
+                  <Warehouse className="mt-1 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                  <span className="min-w-0 break-words">
+                    {warehouse ? displayReference(warehouse) :
+                      `Không tải được thông tin kho (${detail.receipt.warehouseId})`}
+                  </span>
                 </dd>
               </div>
               <div>
-                <dt className="text-sm text-muted-foreground">Nhà cung cấp</dt>
-                <dd className="break-words">
-                  {detail.receipt.supplierId
-                    ? (supplier ??
-                      `Không tải được thông tin nhà cung cấp (${detail.receipt.supplierId})`)
-                    : "—"}
+                <dt>Nhà cung cấp</dt>
+                <dd className="flex min-w-0 items-start gap-2">
+                  {detail.receipt.supplierId && <Building2 className="mt-1 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />}
+                  <span className="min-w-0 break-words">
+                    {detail.receipt.supplierId
+                      ? (supplier ? displayReference(supplier) :
+                        `Không tải được thông tin nhà cung cấp (${detail.receipt.supplierId})`)
+                      : "—"}
+                  </span>
                 </dd>
               </div>
               <div>
-                <dt className="text-sm text-muted-foreground">Trạng thái</dt>
-                <dd>{RECEIPT_STATUS_LABELS[detail.receipt.status]}</dd>
-              </div>
-              <div className="sm:col-span-2">
-                <dt className="text-sm text-muted-foreground">Ghi chú</dt>
+                <dt>Ghi chú</dt>
                 <dd className="whitespace-pre-wrap break-words">
                   {detail.receipt.note || "—"}
                 </dd>
               </div>
-            </dl>
+              <NumberingDetails document={detail.receipt} />
+              </dl>
+              <div className="flex items-start gap-4 border-t border-border/70 pt-4 md:border-l md:border-t-0 md:pl-8 md:pt-0">
+                <CalendarDays className="mt-0.5 size-5 shrink-0 text-[#e67a08]" aria-hidden="true" />
+                <div><p className="text-sm text-muted-foreground">Ngày nhập</p><p className="mt-1 text-lg font-semibold tabular-nums text-foreground">{date(detail.receipt.receiptDate)}</p></div>
+              </div>
+              </div>
+            </section>
+            <section aria-labelledby="receipt-lines-heading" className="space-y-3 rounded-2xl border border-border bg-card p-4 shadow-2xs sm:p-5">
+              <div className="flex flex-wrap items-end justify-between gap-2">
+                <div>
+                  <h2 id="receipt-lines-heading" className="text-lg font-semibold text-foreground">Hàng hóa nhập</h2>
+                </div>
+                <span className="rounded-full border border-border bg-card px-3 py-1 text-base font-medium text-muted-foreground">
+                  {detail.items.length} mặt hàng
+                </span>
+              </div>
             {detail.items.length === 0 ? (
-              <p>Phiếu nhập chưa có dòng hàng.</p>
+              <p className="rounded-xl border border-border p-5 text-base text-muted-foreground">Phiếu nhập chưa có dòng hàng.</p>
             ) : (
               <div className="overflow-x-auto rounded-xl border bg-card">
-                <table className="w-full text-left text-sm">
+                <table className="w-full min-w-[900px] text-left text-base">
                   <caption className="sr-only">
                     Các dòng hàng của phiếu nhập {documentCodeLabel(detail.receipt.receiptCode, detail.receipt.id, "PN")}
                   </caption>
                   <thead className="border-b bg-muted/50">
                     <tr>
                       {[
-                        "Hàng hóa",
+                        "Vật tư / thiết bị",
+                        "Theo dõi",
+                        "Lô / tài sản",
                         "Số lượng",
-                        "Đơn giá",
-                        "Lô / Tài sản",
+                        "Đơn vị",
                         "Ghi chú",
                       ].map((label) => (
                         <th key={label} scope="col" className="px-4 py-3">
@@ -335,8 +380,8 @@ export function ReceiptDetail({
                           <td className="px-4 py-3">
                             {line.itemCode ? (
                               <>
-                                <p className="font-mono">{line.itemCode}</p>
-                                <p>{line.itemName}</p>
+                                <p className="font-medium">{line.itemName}</p>
+                                <p className="font-mono text-sm text-muted-foreground">{line.itemCode}</p>
                               </>
                             ) : (
                               <span className="break-all">
@@ -344,18 +389,7 @@ export function ReceiptDetail({
                               </span>
                             )}
                           </td>
-                          <td className="whitespace-nowrap px-4 py-3">
-                            {formatInventoryQuantity(line.quantity)} {line.unitSymbol || line.unitName}
-                            {Number(line.rejectedQuantity ?? 0) > 0 && (
-                              <p className="whitespace-normal text-xs text-destructive">
-                                Không đạt: {formatInventoryQuantity(line.rejectedQuantity!)}
-                                {line.rejectionReason ? ` — ${line.rejectionReason}` : ""}
-                              </p>
-                            )}
-                          </td>
-                          <td className="whitespace-nowrap px-4 py-3">
-                            {line.unitPrice}
-                          </td>
+                          <td className="px-4 py-3">{line.trackingMode ? <InventoryTrackingBadge mode={line.trackingMode} size="large" /> : "—"}</td>
                           <td className="px-4 py-3">
                             {line.lotCode && (
                               <p className="font-medium">Mã lô: {line.lotCode}</p>
@@ -387,14 +421,19 @@ export function ReceiptDetail({
                                   : `Không tìm thấy vị trí (${line.locationId})`}
                               </p>
                             )}
-                            {!hasLot &&
-                              !manufacturedDate &&
-                              !expiryDate &&
-                              !assetCode &&
-                              !serialNumber &&
-                              !line.locationId &&
-                              "—"}
+                            {!hasLot && !manufacturedDate && !expiryDate && !assetCode && !serialNumber && !line.locationId && "—"}
                           </td>
+                          <td className="whitespace-nowrap px-4 py-3 tabular-nums">
+                            {formatInventoryQuantity(line.quantity)}
+                            <p className="text-sm text-muted-foreground">Đơn giá: {line.unitPrice}</p>
+                            {Number(line.rejectedQuantity ?? 0) > 0 && (
+                              <p className="whitespace-normal text-sm text-destructive">
+                                Không đạt: {formatInventoryQuantity(line.rejectedQuantity!)}
+                                {line.rejectionReason ? ` — ${line.rejectionReason}` : ""}
+                              </p>
+                            )}
+                          </td>
+                          <td className="px-4 py-3">{line.unitSymbol || line.unitName || "—"}</td>
                           <td className="whitespace-pre-wrap break-words px-4 py-3">
                             {line.note || "—"}
                           </td>
@@ -405,6 +444,7 @@ export function ReceiptDetail({
                 </table>
               </div>
             )}
+            </section>
           </>
         )
       )}

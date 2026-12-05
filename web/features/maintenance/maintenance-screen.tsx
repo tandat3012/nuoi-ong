@@ -89,6 +89,9 @@ function MaintenanceList({
     };
   }, [request, farmId, query]);
   const current = result?.query === query ? result : null;
+  const hasActiveFilters = Boolean(
+    query.status || query.recordId || query.assetId || query.dateFrom || query.dateTo,
+  );
   return (
     <div className="min-w-0 space-y-6">
       <PageHeader
@@ -158,11 +161,7 @@ function MaintenanceList({
           )}
           {query.recordId && <Badge variant="info">Đang xem một hồ sơ</Badge>}
           {query.assetId && <Badge variant="info">Đang xem lịch của tài sản</Badge>}
-          {(query.status ||
-            query.recordId ||
-            query.assetId ||
-            query.dateFrom ||
-            query.dateTo) && (
+          {hasActiveFilters && (
             <Button
               variant="ghost"
               onClick={() => {
@@ -201,22 +200,23 @@ function MaintenanceList({
                 <EmptyState
                   icon={Wrench}
                   title={
-                    query.status || query.recordId || query.assetId
+                    hasActiveFilters
                       ? "Không tìm thấy hồ sơ phù hợp"
                       : "Chưa có lịch bảo trì"
                   }
                   description={
-                    query.status || query.recordId || query.assetId
+                    hasActiveFilters
                       ? "Thử chọn trạng thái khác hoặc xem tất cả hồ sơ của trang trại."
                       : "Mở tài sản và chọn Lên lịch bảo trì để bắt đầu theo dõi."
                   }
                   action={
-                    query.status || query.recordId || query.assetId ? (
+                    hasActiveFilters ? (
                       <Button
                         variant="outline"
                         onClick={() => {
                           router.replace("/maintenance");
                           setQuery({ page: 1, status: "" });
+                          setRangeKey((value) => value + 1);
                         }}
                       >
                         Xem tất cả hồ sơ

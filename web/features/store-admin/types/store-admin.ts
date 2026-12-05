@@ -16,6 +16,7 @@ export type StoreProductRow = {
 export type StoreVariant = {
   id: string;
   unitId: string;
+  imageId: string | null;
   name: string;
   price: string;
   quantityStep: string;
@@ -94,6 +95,7 @@ export type StoreProductInput = {
 
 export type StoreVariantInput = {
   itemId?: string;
+  imageId?: string | null;
   name: string;
   price: string;
   quantityStep: string;

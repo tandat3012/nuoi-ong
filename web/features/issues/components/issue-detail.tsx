@@ -7,21 +7,22 @@ import { useCancelIssue } from "../hooks/use-cancel-issue";
 import { useConfirmIssue } from "../hooks/use-confirm-issue";
 import {
   ISSUE_STATUS_LABELS,
-  ISSUE_TYPE_LABELS,
   type IssueDetail as IssueDetailData,
 } from "../types/issue";
 import { supportsIssueDraftEdit } from "./issue-draft.logic";
 import { formatInventoryQuantity } from "@/features/inventory/inventory.logic";
+import { InventoryTrackingBadge } from "@/features/inventory/components/inventory-tracking-badge";
+import { IssueTypeBadge } from "./issue-type-badge";
 import { IssueMaintenancePicker } from "./issue-maintenance-picker";
 import { IssueReceipt } from "./issue-receipt";
 import { IssueReturn } from "./issue-return";
 import { PageHeader } from "@/shared/components/ui/page-header";
 import { Button } from "@/shared/components/ui/button";
-import { Badge } from "@/shared/components/ui/badge";
 import { HistoryPanel } from "@/features/history";
 import {
   RejectionNotice,
   StockDocumentReview,
+  StockDocumentActionPanel,
   stockDocumentActions,
   documentCodeLabel,
   NumberingDetails,
@@ -29,6 +30,16 @@ import {
 import type { StockDocumentViewer } from "@/features/stock-documents/stock-document.logic";
 import { BeeLoader } from "@/shared/components/ui/bee-loader";
 import { type ConfirmOptions, useConfirm } from "@/shared/components/ui/confirm-dialog";
+import { ArrowLeft, Ban, CalendarDays, Pencil, RefreshCw, Send, Warehouse } from "lucide-react";
+import { StockDocumentStatusBadge } from "@/features/stock-documents/stock-document-status-badge";
+
+const dateTime = (value: string) => {
+  const parts = new Intl.DateTimeFormat("vi-VN", {
+    day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit", hour12: false,
+  }).formatToParts(new Date(value));
+  const part = (type: string) => parts.find((entry) => entry.type === type)?.value ?? "";
+  return `${part("day")}/${part("month")}/${part("year")} ${part("hour")}:${part("minute")}`;
+};
 
 export function IssueDetail({
   farmId,
@@ -91,23 +102,23 @@ export function IssueDetail({
   return (
     <section className="space-y-6" aria-label="Chi tiết phiếu xuất">
       {confirmDialog}
-      <div className="flex flex-wrap gap-3">
+      <div className="flex min-w-0 flex-wrap items-center gap-4">
         <Button variant="outline"
           onClick={() => {
             if (!actionPending.current) onBack();
           }}
           disabled={isProcessing}
+          className="h-9 gap-2 text-sm font-medium"
         >
+          <ArrowLeft className="size-4" aria-hidden="true" />
           Quay lại danh sách
         </Button>
-        <Button variant="outline"
-          onClick={() => {
-            if (!actionPending.current) reload();
-          }}
-          disabled={isLoading || isProcessing}
-        >
-          Tải lại chi tiết
-        </Button>
+        {detail && (
+          <nav aria-label="Đường dẫn phiếu" className="hidden items-center gap-2 text-sm text-muted-foreground sm:flex">
+            <span>Kho hàng</span><span>›</span><span>Phiếu xuất</span><span>›</span>
+            <span className="font-medium text-foreground">{documentCodeLabel(detail.issue.issueCode, detail.issue.id, "PX")}</span>
+          </nav>
+        )}
       </div>
       {isCancelling && <p role="status">Đang hủy phiếu xuất...</p>}
       {isConfirming && <p role="status">Đang xác nhận phiếu xuất...</p>}
@@ -152,35 +163,19 @@ export function IssueDetail({
           <>
             <PageHeader
               title={`Phiếu xuất ${documentCodeLabel(detail.issue.issueCode, detail.issue.id, "PX")}`}
-              badge={
-                <span
-                  className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium ${
-                    detail.issue.status === "CONFIRMED"
-                      ? "border-emerald-500/20 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
-                      : detail.issue.status === "DRAFT"
-                        ? "border-amber-500/20 bg-amber-500/10 text-amber-700 dark:text-amber-400"
-                        : detail.issue.status === "PENDING_APPROVAL"
-                          ? "border-sky-500/20 bg-sky-500/10 text-sky-700 dark:text-sky-400"
-                          : "border-border bg-muted text-muted-foreground"
-                  }`}
-                >
-                  <span
-                    className={`size-1.5 shrink-0 rounded-full ${
-                      detail.issue.status === "CONFIRMED"
-                        ? "bg-emerald-500"
-                        : detail.issue.status === "DRAFT"
-                          ? "bg-amber-500"
-                          : detail.issue.status === "PENDING_APPROVAL"
-                            ? "bg-sky-500"
-                            : "bg-zinc-400"
-                    }`}
-                    aria-hidden="true"
-                  />
-                  {ISSUE_STATUS_LABELS[detail.issue.status]}
-                </span>
-              }
               actions={
-                <>
+                <div className="flex flex-col items-end gap-1">
+                  <Button variant="outline" onClick={() => { if (!actionPending.current) reload(); }} disabled={isLoading || isProcessing} className="h-9 gap-2 text-sm font-medium">
+                    <RefreshCw className={`size-4 ${isLoading ? "animate-spin" : ""}`} aria-hidden="true" />
+                    Làm mới
+                  </Button>
+                  {detail.issue.updatedAt && <span className="text-xs text-muted-foreground">Cập nhật: {dateTime(detail.issue.updatedAt)}</span>}
+                </div>
+              }
+              badge={<StockDocumentStatusBadge status={detail.issue.status} label={ISSUE_STATUS_LABELS[detail.issue.status]} size="large" />}
+            />
+            {(actions.edit && supportsIssueDraftEdit(detail) || actions.submit || actions.reject || actions.confirm || actions.cancel) && (
+              <StockDocumentActionPanel>
                   {actions.edit && supportsIssueDraftEdit(detail) && (
                     <Button
                       onClick={() => {
@@ -188,7 +183,9 @@ export function IssueDetail({
                       }}
                       disabled={isProcessing}
                       variant="outline"
+                      className="gap-2"
                     >
+                      <Pencil className="size-4" aria-hidden="true" />
                       Sửa phiếu nháp
                     </Button>
                   )}
@@ -206,6 +203,7 @@ export function IssueDetail({
                   {actions.confirm && (
                     <Button
                       disabled={isProcessing}
+                      className="gap-2 bg-[#e67a08] text-white hover:bg-[#c96908]"
                       onClick={() =>
                         void runAction(confirm, {
                           title: "Xác nhận phiếu xuất",
@@ -214,7 +212,8 @@ export function IssueDetail({
                         })
                       }
                     >
-                      Xác nhận phiếu xuất
+                      <Send className="size-4" aria-hidden="true" />
+                      Xác nhận xuất
                     </Button>
                   )}
                   {actions.cancel && (
@@ -230,14 +229,14 @@ export function IssueDetail({
                         })
                       }
                       variant="outline"
-                      className="border-destructive/40 text-destructive hover:bg-destructive/10"
+                      className="gap-2 border-destructive/40 text-destructive hover:bg-destructive/10"
                     >
-                      Hủy phiếu nháp
+                      <Ban className="size-4" aria-hidden="true" />
+                      Hủy phiếu
                     </Button>
                   )}
-                </>
-              }
-            />
+              </StockDocumentActionPanel>
+            )}
             <RejectionNotice reason={detail.issue.rejectionReason} />
             {actions.edit && !supportsIssueDraftEdit(detail) && (
                 <p className="text-sm text-muted-foreground">
@@ -265,27 +264,24 @@ export function IssueDetail({
                 )}
               </p>
             )}
-            <dl className="grid gap-4 rounded-xl border bg-card p-5 sm:grid-cols-2">
+            <section aria-labelledby="issue-overview-heading" className="space-y-4 rounded-2xl border border-border bg-card p-4 shadow-2xs sm:p-5">
+              <h2 id="issue-overview-heading" className="text-lg font-semibold text-foreground">Thông tin chung</h2>
+            <div className="grid gap-5 md:grid-cols-[minmax(0,2fr)_minmax(16rem,1fr)] md:gap-8">
+            <dl className="space-y-3 [&>div]:grid [&>div]:min-w-0 [&>div]:grid-cols-[minmax(7rem,0.45fr)_minmax(0,1fr)] [&>div]:gap-3 [&_dd]:min-w-0 [&_dd]:break-words [&_dd]:font-medium [&_dt]:text-sm [&_dt]:text-muted-foreground">
               <div>
-                <dt className="text-sm text-muted-foreground">Kho nguồn</dt>
-                <dd>
-                  {detail.issue.warehouseName
-                    ? `${detail.issue.warehouseCode ?? ""} — ${detail.issue.warehouseName}`
-                    : "Không có thông tin kho"}
+                <dt>Kho xuất</dt>
+                <dd className="flex min-w-0 items-start gap-2">
+                  {detail.issue.warehouseName && <Warehouse className="mt-1 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />}
+                  <span className="min-w-0 break-words">
+                    {detail.issue.warehouseName
+                      ? `${detail.issue.warehouseName}${detail.issue.warehouseCode ? ` (${detail.issue.warehouseCode})` : ""}`
+                      : "Không có thông tin kho"}
+                  </span>
                 </dd>
               </div>
               <div>
-                <dt className="text-sm text-muted-foreground">Ngày xuất</dt>
-                <dd>{detail.issue.issueDate.split("-").reverse().join("/")}</dd>
-              </div>
-              <NumberingDetails document={detail.issue} />
-              <div>
                 <dt className="text-sm text-muted-foreground">Loại phiếu</dt>
-                <dd>{ISSUE_TYPE_LABELS[detail.issue.issueType]}</dd>
-              </div>
-              <div>
-                <dt className="text-sm text-muted-foreground">Số dòng hàng</dt>
-                <dd>{detail.items.length}</dd>
+                <dd><IssueTypeBadge type={detail.issue.issueType} size="large" /></dd>
               </div>
               <div>
                 <dt className="text-sm text-muted-foreground">Lý do</dt>
@@ -299,19 +295,28 @@ export function IssueDetail({
                   {detail.issue.note || "—"}
                 </dd>
               </div>
+              <NumberingDetails document={detail.issue} />
             </dl>
-            <IssueReceipt
-              farmId={farmId}
-              issue={detail.issue}
-              viewer={viewer}
-              onChanged={refresh}
-            />
-            <IssueReturn farmId={farmId} detail={detail} roles={viewer.roles} />
+            <div className="flex items-start gap-4 border-t border-border/70 pt-4 md:border-l md:border-t-0 md:pl-8 md:pt-0">
+              <CalendarDays className="mt-0.5 size-5 shrink-0 text-[#e67a08]" aria-hidden="true" />
+              <div><p className="text-sm text-muted-foreground">Ngày xuất</p><p className="mt-1 text-lg font-semibold tabular-nums text-foreground">{detail.issue.issueDate.split("-").reverse().join("/")}</p></div>
+            </div>
+            </div>
+            </section>
+            <section aria-labelledby="issue-lines-heading" className="space-y-3 rounded-2xl border border-border bg-card p-4 shadow-2xs sm:p-5">
+            <div className="flex flex-wrap items-end justify-between gap-2">
+              <div>
+                <h2 id="issue-lines-heading" className="text-lg font-semibold text-foreground">Hàng hóa xuất</h2>
+              </div>
+              <span className="rounded-full border border-border bg-card px-3 py-1 text-base font-medium text-muted-foreground">
+                {detail.items.length} mặt hàng
+              </span>
+            </div>
             {detail.items.length === 0 ? (
-              <p role="status">Phiếu xuất chưa có dòng hàng.</p>
+              <p role="status" className="rounded-2xl border border-border bg-card p-5 text-base text-muted-foreground">Phiếu xuất chưa có dòng hàng.</p>
             ) : (
               <div className="overflow-x-auto rounded-xl border bg-card">
-                <table className="w-full text-left text-sm">
+                <table className="w-full min-w-[900px] text-left text-base">
                   <caption className="sr-only">
                     Các dòng hàng trong phiếu xuất {documentCodeLabel(detail.issue.issueCode, detail.issue.id, "PX")}
                   </caption>
@@ -342,17 +347,13 @@ export function IssueDetail({
                           <p className="font-medium">
                             {line.itemName || "Không có thông tin vật tư"}
                           </p>
-                          <p className="break-all text-xs text-muted-foreground">
+                          <p className="break-all text-sm text-muted-foreground">
                             {line.itemCode || line.itemId}
                           </p>
                         </td>
                         <td className="px-4 py-3">
                           {line.trackingMode
-                            ? {
-                                QUANTITY: "Số lượng",
-                                LOT: "Theo lô",
-                                ASSET: "Tài sản",
-                              }[line.trackingMode]
+                            ? <InventoryTrackingBadge mode={line.trackingMode} size="large" />
                             : "Chưa có thông tin"}
                         </td>
                         <td className="px-4 py-3">
@@ -360,11 +361,11 @@ export function IssueDetail({
                             <>
                               <p>{line.lotCode || "Không có thông tin lô"}</p>
                               {!line.lotCode && (
-                                <p className="break-all text-xs text-muted-foreground">
+                                <p className="break-all text-sm text-muted-foreground">
                                   {line.lotId}
                                 </p>
                               )}
-                              <p className="text-xs text-muted-foreground">
+                              <p className="text-sm text-muted-foreground">
                                 Hạn dùng:{" "}
                                 {line.lotExpiryDate
                                   ? line.lotExpiryDate
@@ -381,12 +382,12 @@ export function IssueDetail({
                                 {line.assetCode || "Không có thông tin tài sản"}
                               </p>
                               {!line.assetCode && (
-                                <p className="break-all text-xs text-muted-foreground">
+                                <p className="break-all text-sm text-muted-foreground">
                                   {line.assetId}
                                 </p>
                               )}
                               {line.serialNumber && (
-                                <p className="text-xs text-muted-foreground">
+                                <p className="text-sm text-muted-foreground">
                                   Serial: {line.serialNumber}
                                 </p>
                               )}
@@ -397,7 +398,7 @@ export function IssueDetail({
                         <td className="px-4 py-3 text-right tabular-nums">
                           {formatInventoryQuantity(line.quantity)}
                           {Number(line.returnedQuantity ?? 0) > 0 && (
-                            <p className="text-xs text-muted-foreground">
+                            <p className="text-sm text-muted-foreground">
                               Đã hoàn trả {formatInventoryQuantity(line.returnedQuantity!)}
                             </p>
                           )}
@@ -414,6 +415,14 @@ export function IssueDetail({
                 </table>
               </div>
             )}
+            </section>
+            <IssueReceipt
+              farmId={farmId}
+              issue={detail.issue}
+              viewer={viewer}
+              onChanged={refresh}
+            />
+            <IssueReturn farmId={farmId} detail={detail} roles={viewer.roles} />
           </>
         )
       )}

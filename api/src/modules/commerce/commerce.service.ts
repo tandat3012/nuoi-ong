@@ -65,6 +65,7 @@ type AvailabilityFlags = {
 export interface ProductListFilters {
   region?: StoreRegion;
   category?: string;
+  kind?: 'asset' | 'stock';
   q?: string;
   minPrice?: number;
   maxPrice?: number;
@@ -121,7 +122,7 @@ export class CommerceService {
     filters: ProductListFilters = {},
   ) {
     this.assertPagination(pagination);
-    const { category, minPrice, maxPrice, sort } = filters;
+    const { category, kind, minPrice, maxPrice, sort } = filters;
     const keyword = filters.q?.trim();
 
     if (
@@ -136,6 +137,22 @@ export class CommerceService {
     const conditions: SQL[] = [];
 
     if (category) conditions.push(eq(catalog.categorySlug, category));
+
+    if (kind) {
+      const trackingModeCondition =
+        kind === 'asset'
+          ? sql`${items.trackingMode} = 'ASSET'`
+          : sql`${items.trackingMode} IN ('QUANTITY', 'LOT')`;
+      conditions.push(
+        sql`EXISTS (
+          SELECT 1 FROM ${storeProductVariants}
+          JOIN ${units} ON ${units.id} = ${storeProductVariants.unitId}
+          WHERE ${storeProductVariants.productId} = ${catalog.id}
+            AND ${this.eligibleVariantConditions()}
+            AND ${this.soldBy(trackingModeCondition)}
+        )`,
+      );
+    }
 
     if (keyword) {
       conditions.push(
@@ -203,13 +220,18 @@ export class CommerceService {
     if (!row) throw new NotFoundException('Product not found');
 
     const imagesQuery = this.databaseService.db
-      .select({ src: storeProductImages.url, alt: storeProductImages.alt })
+      .select({
+        id: storeProductImages.id,
+        src: storeProductImages.url,
+        alt: storeProductImages.alt,
+      })
       .from(storeProductImages)
       .where(eq(storeProductImages.productId, row.id))
       .orderBy(asc(storeProductImages.position));
     const variantsQuery = this.databaseService.db
       .select({
         id: storeProductVariants.id,
+        imageId: storeProductVariants.imageId,
         name: storeProductVariants.name,
         price: storeProductVariants.price,
         quantityStep: storeProductVariants.quantityStep,
@@ -238,11 +260,15 @@ export class CommerceService {
       )
       .orderBy(asc(storeProductVariants.id));
 
-    const [stockByProduct, images, variants] = await Promise.all([
+    const [stockByProduct, imageRows, variants] = await Promise.all([
       this.loadProductAvailability([row.id], region, quantity),
       imagesQuery,
       variantsQuery,
     ]);
+    const imageById = new Map(
+      imageRows.map((img) => [img.id, { src: img.src, alt: img.alt }]),
+    );
+    const images = imageRows.map(({ src, alt }) => ({ src, alt }));
     const [image] = images;
     const extras = {
       ...(stockByProduct.get(row.id) ?? this.toAvailability(NO_STOCK, region)),
@@ -262,14 +288,18 @@ export class CommerceService {
       warrantyMonths: primary?.warrantyMonths ?? null,
       images,
       variants: variants.map(
-        ({ anywhere, served, regionStep, regionQty, ...variant }) => ({
-          ...variant,
-          price: this.toPrice(variant.price),
-          ...this.toAvailability(
-            { anywhere, served, regionStep, regionQty },
-            region,
-          ),
-        }),
+        ({ anywhere, served, regionStep, regionQty, imageId, ...variant }) => {
+          const variantImage = imageId ? imageById.get(imageId) : undefined;
+          return {
+            ...variant,
+            ...(variantImage ? { image: variantImage } : {}),
+            price: this.toPrice(variant.price),
+            ...this.toAvailability(
+              { anywhere, served, regionStep, regionQty },
+              region,
+            ),
+          };
+        },
       ),
     };
   }

@@ -1,10 +1,11 @@
 'use client';
 
 import * as React from 'react';
-import { FileEdit, CheckCircle2, XCircle, ArrowRight, Warehouse, Building2, Calendar } from 'lucide-react';
+import { ArrowRight, Warehouse, Building2, Calendar } from 'lucide-react';
 import { RECEIPT_STATUS_LABELS, type Receipt } from '../types/receipt';
 import { Button } from '@/shared/components/ui/button';
 import { documentCodeLabel } from '@/features/stock-documents';
+import { StockDocumentStatusBadge } from '@/features/stock-documents/stock-document-status-badge';
 
 interface ReceiptTableProps {
   receipts: Receipt[];
@@ -26,9 +27,9 @@ function formatReceiptDate(dateString: string) {
 export function ReceiptTable({ receipts, onOpen }: ReceiptTableProps) {
   return (
     <div className="overflow-x-auto rounded-xl border border-border bg-card shadow-2xs">
-      <table className="w-full min-w-[950px] table-fixed text-left text-sm">
+      <table className="w-full min-w-[950px] text-left text-base">
         <caption className="sr-only">Danh sách phiếu nhập kho</caption>
-        <thead className="border-b border-border bg-muted/60 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+        <thead className="border-b border-border bg-muted/60 text-sm font-semibold uppercase tracking-wider text-muted-foreground">
           <tr>
             <th scope="col" className="w-[13%] px-4 py-3.5">Mã phiếu</th>
             <th scope="col" className="w-[13%] px-4 py-3.5">Ngày nhập</th>
@@ -42,9 +43,6 @@ export function ReceiptTable({ receipts, onOpen }: ReceiptTableProps) {
         <tbody className="divide-y divide-border/50">
           {receipts.map((receipt) => {
             const code = documentCodeLabel(receipt.receiptCode, receipt.id, 'PN');
-            const isConfirmed = receipt.status === 'CONFIRMED';
-            const isDraft = receipt.status === 'DRAFT';
-
             return (
               <tr
                 key={receipt.id}
@@ -53,15 +51,15 @@ export function ReceiptTable({ receipts, onOpen }: ReceiptTableProps) {
               >
                 {/* Receipt Code */}
                 <td className="px-4 py-3">
-                  <span title={code} className="inline-block max-w-full truncate align-middle font-mono text-xs font-semibold px-2.5 py-1 rounded-md bg-muted text-foreground border border-border/80 group-hover:border-primary/40 group-hover:text-primary transition-colors">
+                  <span className="font-mono text-sm font-semibold px-2.5 py-1 rounded-md bg-muted text-foreground border border-border/80 group-hover:border-primary/40 group-hover:text-primary transition-colors">
                     {code}
                   </span>
                 </td>
 
                 {/* Receipt Date */}
                 <td className="whitespace-nowrap px-4 py-3">
-                  <div className="flex items-center gap-1.5 text-xs text-foreground font-medium">
-                    <Calendar className="size-3.5 text-muted-foreground shrink-0" />
+                  <div className="flex items-center gap-1.5 text-sm text-foreground font-medium">
+                    <Calendar className="size-4 text-muted-foreground shrink-0" />
                     <span>{formatReceiptDate(receipt.receiptDate)}</span>
                   </div>
                 </td>
@@ -70,12 +68,12 @@ export function ReceiptTable({ receipts, onOpen }: ReceiptTableProps) {
                 <td className="px-4 py-3">
                   {receipt.warehouseName ? (
                     <div>
-                      <div className="font-semibold text-xs text-foreground flex items-center gap-1">
-                        <Warehouse className="size-3 text-muted-foreground shrink-0" />
-                        <span className="min-w-0 truncate" title={receipt.warehouseName}>{receipt.warehouseName}</span>
+                      <div className="font-semibold text-sm text-foreground flex items-center gap-1">
+                        <Warehouse className="size-3.5 text-muted-foreground shrink-0" />
+                        <span>{receipt.warehouseName}</span>
                       </div>
                       {receipt.warehouseCode && (
-                        <div title={receipt.warehouseCode} className="truncate text-[0.7rem] font-mono text-muted-foreground pl-4">
+                        <div className="text-[0.8125rem] font-mono text-muted-foreground pl-4">
                           {receipt.warehouseCode}
                         </div>
                       )}
@@ -89,12 +87,12 @@ export function ReceiptTable({ receipts, onOpen }: ReceiptTableProps) {
                 <td className="px-4 py-3">
                   {receipt.supplierName ? (
                     <div>
-                      <div className="font-medium text-xs text-foreground flex items-center gap-1">
-                        <Building2 className="size-3 text-muted-foreground shrink-0" />
-                        <span className="min-w-0 truncate" title={receipt.supplierName}>{receipt.supplierName}</span>
+                      <div className="font-medium text-sm text-foreground flex items-center gap-1">
+                        <Building2 className="size-3.5 text-muted-foreground shrink-0" />
+                        <span>{receipt.supplierName}</span>
                       </div>
                       {receipt.supplierCode && (
-                        <div title={receipt.supplierCode} className="truncate text-[0.7rem] font-mono text-muted-foreground pl-4">
+                        <div className="text-[0.8125rem] font-mono text-muted-foreground pl-4">
                           {receipt.supplierCode}
                         </div>
                       )}
@@ -106,27 +104,16 @@ export function ReceiptTable({ receipts, onOpen }: ReceiptTableProps) {
 
                 {/* Status Semantic Badge */}
                 <td className="whitespace-nowrap px-4 py-3">
-                  {isConfirmed ? (
-                    <span className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-200/50">
-                      <CheckCircle2 className="size-3 shrink-0" />
-                      <span>{RECEIPT_STATUS_LABELS[receipt.status]}</span>
-                    </span>
-                  ) : isDraft ? (
-                    <span className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium bg-amber-500/10 text-amber-800 dark:text-amber-300 border border-amber-200/50">
-                      <FileEdit className="size-3 shrink-0" />
-                      <span>{RECEIPT_STATUS_LABELS[receipt.status]}</span>
-                    </span>
-                  ) : (
-                    <span className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium bg-destructive/10 text-destructive border border-destructive/20">
-                      <XCircle className="size-3 shrink-0" />
-                      <span>{RECEIPT_STATUS_LABELS[receipt.status]}</span>
-                    </span>
-                  )}
+                  <StockDocumentStatusBadge
+                    status={receipt.status}
+                    label={RECEIPT_STATUS_LABELS[receipt.status]}
+                    size="medium"
+                  />
                 </td>
 
                 {/* Note */}
-                <td className="px-4 py-3 text-xs text-muted-foreground">
-                  <span className="block truncate" title={receipt.note ?? undefined}>
+                <td className="max-w-xs px-4 py-3 text-sm text-muted-foreground">
+                  <span className="line-clamp-2" title={receipt.note ?? undefined}>
                     {receipt.note || '—'}
                   </span>
                 </td>
@@ -137,11 +124,11 @@ export function ReceiptTable({ receipts, onOpen }: ReceiptTableProps) {
                     variant="ghost"
                     size="sm"
                     onClick={() => onOpen(receipt.id)}
-                    className="h-8 gap-1 text-xs font-medium text-primary hover:bg-secondary/60"
+                    className="h-9 gap-1 text-sm font-medium text-primary hover:bg-secondary/60"
                     aria-label={`Chi tiết phiếu ${code}`}
                   >
                     <span>Chi tiết</span>
-                    <ArrowRight className="size-3 transition-transform group-hover:translate-x-0.5" />
+                    <ArrowRight className="size-3.5 transition-transform group-hover:translate-x-0.5" />
                   </Button>
                 </td>
               </tr>

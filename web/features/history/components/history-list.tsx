@@ -11,12 +11,13 @@ import { historyEntityIdError, historyErrorMessage } from "../history.logic";
 import type { AuditLogPage, HistoryFilters } from "../types/history";
 import { HistoryEntry } from "./history-entry";
 
-export function HistoryList({ farmId, filters, revision, onPageChange, showEntity = false }: {
+export function HistoryList({ farmId, filters, revision, onPageChange, showEntity = false, compactItems = false }: {
   farmId: string;
   filters: HistoryFilters;
   revision: number;
   onPageChange: (page: number) => void;
   showEntity?: boolean;
+  compactItems?: boolean;
 }) {
   const request = useAuthenticatedRequest();
   const { entityType, entityId, action, page, pageSize } = filters;
@@ -92,7 +93,7 @@ export function HistoryList({ farmId, filters, revision, onPageChange, showEntit
         </div>
       )}
       <ul aria-label="Các thay đổi" className="divide-y bg-card text-card-foreground">
-        {current.response.data.map((log) => <li key={log.id}><HistoryEntry log={log} references={references} showEntity={showEntity} /></li>)}
+        {current.response.data.map((log) => <li key={log.id}><HistoryEntry log={log} references={references} showEntity={showEntity} compactItems={compactItems} /></li>)}
       </ul>
       <Pagination pageInfo={current.response.page} itemLabel="thay đổi" onPageChange={onPageChange} />
     </>

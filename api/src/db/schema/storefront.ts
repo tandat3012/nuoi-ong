@@ -2,6 +2,7 @@ import { sql } from 'drizzle-orm';
 import {
   boolean,
   check,
+  date,
   foreignKey,
   index,
   integer,
@@ -116,6 +117,12 @@ export const storePaymentStatus = pgEnum('store_payment_status', [
   'UNPAID',
   'PAID',
 ]);
+export const codSettlementStatus = pgEnum('cod_settlement_status', [
+  'PENDING_APPROVAL',
+  'CONFIRMED',
+  'REJECTED',
+  'CANCELLED',
+]);
 
 export const storeOrders = pgTable(
   'store_orders',
@@ -209,6 +216,11 @@ export const storeOrders = pgTable(
       () => farmMembers.id,
       { onDelete: 'restrict' },
     ),
+    // Set while included in a pending or confirmed daily COD settlement; cleared on reject/cancel.
+    codSettlementId: uuid('cod_settlement_id').references(
+      (): AnyPgColumn => codSettlements.id,
+      { onDelete: 'set null' },
+    ),
     createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' })
       .defaultNow()
       .notNull(),
@@ -239,6 +251,7 @@ export const storeOrders = pgTable(
       table.id,
     ),
     index('idx_store_orders_completed').on(table.farmId, table.completedAt),
+    index('idx_store_orders_cod_settlement').on(table.codSettlementId),
     check(
       'ck_store_orders_money',
       sql`${table.subtotal} >= 0 AND ${table.shippingFee} >= 0 AND ${table.total} = ${table.subtotal} + ${table.shippingFee} AND ${table.total} <= 9007199254740991`,
@@ -379,6 +392,9 @@ export const storeProductVariants = pgTable(
     unitId: uuid('unit_id')
       .notNull()
       .references(() => units.id, { onDelete: 'restrict' }),
+    imageId: uuid('image_id').references(() => storeProductImages.id, {
+      onDelete: 'set null',
+    }),
     name: varchar({ length: 255 }).notNull(),
     price: numeric({ precision: 18, scale: 0 }).notNull(),
     quantityStep: numeric('quantity_step', { precision: 18, scale: 3 })
@@ -394,6 +410,7 @@ export const storeProductVariants = pgTable(
   },
   (table) => [
     index('idx_store_product_variants_product').on(table.productId),
+    index('idx_store_product_variants_image').on(table.imageId),
     check(
       'ck_store_product_variants_name',
       sql`length(trim(${table.name})) > 0`,
@@ -737,5 +754,104 @@ export const storeWarrantyRequests = pgTable(
       'ck_store_warranty_cancelled',
       sql`(${table.status} = 'CANCELLED') = (btrim(coalesce(${table.cancelReason}, '')) <> '')`,
     ),
+  ],
+).enableRLS();
+
+export const codSettlements = pgTable(
+  'cod_settlements',
+  {
+    id: uuid().defaultRandom().primaryKey(),
+    settlementNumber: integer('settlement_number')
+      .generatedAlwaysAsIdentity()
+      .notNull(),
+    farmId: uuid('farm_id')
+      .notNull()
+      .references(() => farms.id, { onDelete: 'restrict' }),
+    warehouseId: uuid('warehouse_id')
+      .notNull()
+      .references(() => warehouses.id, { onDelete: 'restrict' }),
+    shipperMemberId: uuid('shipper_member_id')
+      .notNull()
+      .references(() => farmMembers.id, { onDelete: 'restrict' }),
+    settlementDate: date('settlement_date', { mode: 'string' }).notNull(),
+    status: codSettlementStatus().default('PENDING_APPROVAL').notNull(),
+    orderCount: integer('order_count').notNull(),
+    totalAmount: numeric('total_amount', { precision: 18, scale: 0 }).notNull(),
+    note: text(),
+    submittedAt: timestamp('submitted_at', {
+      withTimezone: true,
+      mode: 'string',
+    })
+      .defaultNow()
+      .notNull(),
+    reviewedByMemberId: uuid('reviewed_by_member_id').references(
+      () => farmMembers.id,
+      { onDelete: 'restrict' },
+    ),
+    reviewedAt: timestamp('reviewed_at', {
+      withTimezone: true,
+      mode: 'string',
+    }),
+    rejectionReason: text('rejection_reason'),
+    cancelledAt: timestamp('cancelled_at', {
+      withTimezone: true,
+      mode: 'string',
+    }),
+    createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' })
+      .defaultNow()
+      .notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'string' })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    unique('uq_cod_settlements_number').on(table.settlementNumber),
+    index('idx_cod_settlements_farm_status_submitted').on(
+      table.farmId,
+      table.status,
+      table.submittedAt.desc(),
+      table.id,
+    ),
+    index('idx_cod_settlements_shipper_submitted').on(
+      table.farmId,
+      table.shipperMemberId,
+      table.submittedAt.desc(),
+      table.id,
+    ),
+    check(
+      'ck_cod_settlements_totals',
+      sql`${table.orderCount} > 0 AND ${table.totalAmount} >= 0 AND ${table.totalAmount} <= 9007199254740991`,
+    ),
+    check(
+      'ck_cod_settlements_review',
+      sql`
+        (${table.status} = 'PENDING_APPROVAL' AND ${table.reviewedAt} IS NULL AND ${table.reviewedByMemberId} IS NULL AND ${table.rejectionReason} IS NULL AND ${table.cancelledAt} IS NULL)
+        OR (${table.status} = 'CONFIRMED' AND ${table.reviewedAt} IS NOT NULL AND ${table.reviewedByMemberId} IS NOT NULL AND ${table.rejectionReason} IS NULL AND ${table.cancelledAt} IS NULL)
+        OR (${table.status} = 'REJECTED' AND ${table.reviewedAt} IS NOT NULL AND ${table.reviewedByMemberId} IS NOT NULL AND ${table.rejectionReason} IS NOT NULL AND length(trim(${table.rejectionReason})) > 0 AND ${table.cancelledAt} IS NULL)
+        OR (${table.status} = 'CANCELLED' AND ${table.cancelledAt} IS NOT NULL AND ${table.reviewedAt} IS NULL AND ${table.reviewedByMemberId} IS NULL AND ${table.rejectionReason} IS NULL)
+      `,
+    ),
+  ],
+).enableRLS();
+
+export const codSettlementOrders = pgTable(
+  'cod_settlement_orders',
+  {
+    id: uuid().defaultRandom().primaryKey(),
+    settlementId: uuid('settlement_id')
+      .notNull()
+      .references(() => codSettlements.id, { onDelete: 'cascade' }),
+    orderId: uuid('order_id')
+      .notNull()
+      .references(() => storeOrders.id, { onDelete: 'restrict' }),
+    amount: numeric({ precision: 18, scale: 0 }).notNull(),
+  },
+  (table) => [
+    unique('uq_cod_settlement_orders_pair').on(
+      table.settlementId,
+      table.orderId,
+    ),
+    index('idx_cod_settlement_orders_order').on(table.orderId),
+    check('ck_cod_settlement_orders_amount', sql`${table.amount} >= 0`),
   ],
 ).enableRLS();

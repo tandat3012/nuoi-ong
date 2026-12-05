@@ -2,12 +2,14 @@
 
 import * as React from 'react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useSearchParams } from 'next/navigation';
 import { cn } from '@/shared/lib/utils';
 import { STOREFRONT_CONFIG } from '../config/storefront-config';
+import { isStoreNavItemActive } from './store-nav-active';
 
 export function StoreDesktopNav() {
   const pathname = usePathname();
+  const searchParams = useSearchParams();
 
   return (
     <nav
@@ -17,7 +19,13 @@ export function StoreDesktopNav() {
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <ul className="flex items-center justify-center gap-1 sm:gap-2 lg:gap-3 py-2 text-sm font-medium">
           {STOREFRONT_CONFIG.navigation.map((item) => {
-            const isActive = item.isImplemented && item.href === pathname;
+            const isActive =
+              item.isImplemented &&
+              isStoreNavItemActive(
+                item.href,
+                pathname,
+                new URLSearchParams(searchParams.toString()),
+              );
 
             return (
               <li key={item.label} className="shrink-0">

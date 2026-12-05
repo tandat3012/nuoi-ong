@@ -5,6 +5,10 @@ export function orderCode(number: number) {
   return `DH${String(number).padStart(6, '0')}`;
 }
 
+export function settlementCode(number: number) {
+  return `KT${String(number).padStart(6, '0')}`;
+}
+
 export function checkedMoney(value: bigint) {
   if (value < 0n || value > MAX_MONEY)
     throw new BadRequestException('Order amount exceeds the supported range');

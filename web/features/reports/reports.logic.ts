@@ -109,12 +109,12 @@ export function reportErrorMessage(error: unknown) {
 const vnd = new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND", maximumFractionDigits: 0 });
 export const formatVnd = (value: number) => vnd.format(value);
 
-/** Short axis ticks: 1,2 tr / 350 N. */
+/** Short axis ticks: 1,2 tr / 350 nghìn. */
 export function formatCompactVnd(value: number) {
   const abs = Math.abs(value);
   if (abs >= 1e9) return `${+(value / 1e9).toFixed(1)} tỷ`;
   if (abs >= 1e6) return `${+(value / 1e6).toFixed(1)} tr`;
-  if (abs >= 1e3) return `${+(value / 1e3).toFixed(0)} N`;
+  if (abs >= 1e3) return `${+(value / 1e3).toFixed(0)} nghìn`;
   return String(value);
 }
 

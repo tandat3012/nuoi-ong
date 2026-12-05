@@ -74,6 +74,13 @@ export class CommerceController {
     description: 'Lọc theo slug danh mục cửa hàng.',
   })
   @ApiQuery({
+    name: 'kind',
+    required: false,
+    enum: ['asset', 'stock'],
+    description:
+      'Lọc theo cách quản lý hàng bán được: asset gồm trackingMode ASSET; stock gồm QUANTITY hoặc LOT.',
+  })
+  @ApiQuery({
     name: 'q',
     required: false,
     type: String,
@@ -119,6 +126,7 @@ export class CommerceController {
     @Query('page') page?: string,
     @Query('pageSize') pageSize?: string,
     @Query('category') category?: string,
+    @Query('kind') kind?: string,
     @Query('q') q?: unknown,
     @Query('minPrice') minPriceValue?: string,
     @Query('maxPrice') maxPriceValue?: string,
@@ -133,6 +141,9 @@ export class CommerceController {
         !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(category))
     ) {
       throw new BadRequestException('category must be a valid slug');
+    }
+    if (kind !== undefined && kind !== 'asset' && kind !== 'stock') {
+      throw new BadRequestException('kind must be one of: asset, stock');
     }
 
     if (q !== undefined && (typeof q !== 'string' || q.trim().length > 100)) {
@@ -166,6 +177,7 @@ export class CommerceController {
     return this.commerceService.listProducts(parsePagination(page, pageSize), {
       region: parseRegion(region),
       category,
+      kind: kind as 'asset' | 'stock' | undefined,
       q: q?.trim(),
       minPrice,
       maxPrice,

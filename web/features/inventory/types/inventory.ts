@@ -37,6 +37,7 @@ export interface InventoryFilters {
   warehouseId?: string;
   itemId?: string;
   lotId?: string;
+  search?: string;
   page: number;
   pageSize: number;
 }

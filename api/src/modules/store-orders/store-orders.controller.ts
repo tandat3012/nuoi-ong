@@ -22,6 +22,7 @@ import { FarmRoles } from '../auth/farm-access/farm-access.decorator';
 import { FarmAccessGuard } from '../auth/farm-access/farm-access.guard';
 import {
   AssignDeliveryDto,
+  HandoverDeliveryDto,
   MarkStoreOrderPaidDto,
   RefundStoreOrderDto,
   StaffCancelStoreOrderDto,
@@ -150,6 +151,30 @@ export class StoreOrdersController {
         auth.clerkUserId,
         requireUuid(id, 'id'),
         input.memberId,
+      ),
+    };
+  }
+
+  @Post(':id/handover-delivery')
+  @ApiOperation({
+    summary:
+      'Bàn giao khẩn cấp đơn đang giao sang nhân viên khác hoặc thu hồi về chờ giao (bắt buộc lý do)',
+  })
+  async handoverDelivery(
+    @CurrentAuth() auth: { clerkUserId: string },
+    @Query('farmId') farmId: string,
+    @Param('id') id: string,
+    @Body() input: HandoverDeliveryDto,
+  ) {
+    if (input.memberId === undefined)
+      throw new BadRequestException('memberId is required');
+    return {
+      data: await this.orders.handoverDelivery(
+        requireUuid(farmId, 'farmId'),
+        auth.clerkUserId,
+        requireUuid(id, 'id'),
+        input.memberId,
+        input.reason,
       ),
     };
   }

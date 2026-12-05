@@ -21,6 +21,7 @@ import {
   History,
   PackageCheck,
   Truck,
+  Banknote,
   ChartColumnBig,
   ShieldCheck,
 } from 'lucide-react';
@@ -36,7 +37,7 @@ export type NavigationItem = {
   storeOnly?: boolean;
 };
 
-type NavigationRequirement = 'manageFarm' | 'manageWarehouse' | 'manageStore' | 'deliver' | 'farmArea' | 'restock' | 'masterData' | 'history';
+type NavigationRequirement = 'manageFarm' | 'manageWarehouse' | 'manageStore' | 'deliver' | 'codSettlements' | 'farmArea' | 'restock' | 'masterData' | 'history';
 
 export type NavigationSection = {
   title: string;
@@ -86,6 +87,7 @@ export const primaryNavigationSections: readonly NavigationSection[] = [
       { href: '/store-stock', label: 'Tồn bán hàng', icon: PackageCheck, requires: 'manageStore', storeOnly: true, description: 'Tồn vật lý, đang giữ và khả dụng tại kho bán.' },
       { href: '/store-orders', label: 'Đơn hàng', icon: ShoppingCart, requires: 'manageStore', storeOnly: true, description: 'Xác nhận đơn, theo dõi giao hàng và thanh toán.' },
       { href: '/deliveries', label: 'Đơn giao', icon: Truck, requires: 'deliver', storeOnly: true, description: 'Nhận đơn đã xác nhận, giao cho khách và báo giao xong.' },
+      { href: '/cod-settlements', label: 'Kết toán COD', icon: Banknote, requires: 'codSettlements', storeOnly: true, description: 'Nhân viên giao hàng nộp tiền COD cuối ngày và quản lý xác nhận nhận tiền.' },
       { href: '/store-warranties', label: 'Bảo hành', icon: ShieldCheck, requires: 'manageStore', storeOnly: true, description: 'Tiếp nhận bảo hành, sửa có phí và đổi hàng cho thiết bị khách đã mua.' },
       { href: '/store-payments', label: 'Thanh toán', icon: Landmark, requires: 'manageStore', storeOnly: true, description: 'Giao dịch chuyển khoản VietQR và đối soát đơn.' },
       { href: '/store-reports', label: 'Báo cáo bán hàng', icon: ChartNoAxesCombined, requires: 'manageStore', storeOnly: true, description: 'Doanh thu, sản phẩm và khách hàng.' },
@@ -105,6 +107,7 @@ export type NavigationAccess = {
   canManageWarehouse: boolean;
   canManageStore: boolean;
   canDeliver: boolean;
+  canAccessCodSettlements: boolean;
   canAccessFarmArea: boolean;
   canAccessRestock: boolean;
   canAccessMasterData: boolean;
@@ -117,6 +120,7 @@ const requirementAccess = {
   manageWarehouse: 'canManageWarehouse',
   manageStore: 'canManageStore',
   deliver: 'canDeliver',
+  codSettlements: 'canAccessCodSettlements',
   farmArea: 'canAccessFarmArea',
   restock: 'canAccessRestock',
   masterData: 'canAccessMasterData',

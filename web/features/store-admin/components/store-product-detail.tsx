@@ -1,15 +1,16 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Image from "next/image";
 import Link from "next/link";
-import { ArrowLeft, Link2, Pencil, Plus } from "lucide-react";
+import { ArrowLeft, ImageOff, Link2, Pencil, Plus } from "lucide-react";
 import { useAuthenticatedRequest, useFarmMembership } from "@/features/auth";
 import { ConfirmDialog } from "@/shared/components/ui/confirm-dialog";
 import { FormDialog } from "@/shared/components/ui/form-dialog";
 import { Badge } from "@/shared/components/ui/badge";
 import { Button } from "@/shared/components/ui/button";
-import { Input } from "@/shared/components/ui/input";
 import { Card, CardContent } from "@/shared/components/ui/card";
+import { imageLoader } from "@/shared/lib/cloudinary-image";
 import { cn } from "@/shared/lib/utils";
 import { ErrorAlert } from "@/shared/components/ui/error-alert";
 import { PageHeader } from "@/shared/components/ui/page-header";
@@ -30,11 +31,11 @@ import {
   setStoreVariantItem,
   updateStoreProduct,
   updateStoreProductStatus,
-  updateStoreVariantPrice,
 } from "../api/store-admin.api";
-import { isVndAmount, storeAdminError, storeStatusLabels } from "../store-admin.logic";
+import { storeAdminError, storeStatusLabels } from "../store-admin.logic";
 import type {
   StoreCategory,
+  StoreImage,
   StoreProduct,
   StoreProductStatus,
   StoreVariant,
@@ -79,7 +80,6 @@ export function StoreProductDetail({
   const [actionError, setActionError] = useState<string | null>(null);
   const [pendingStatus, setPendingStatus] = useState<StoreProductStatus>();
   const [editing, setEditing] = useState(false);
-  const [priceVariant, setPriceVariant] = useState<StoreVariant | null>(null);
   const [variant, setVariant] = useState<StoreVariant | "new" | null>(null);
   const [reload, setReload] = useState(0);
 
@@ -121,6 +121,23 @@ export function StoreProductDetail({
     }
   };
 
+  const handleImagesChange = (images: StoreImage[]) => {
+    const ids = new Set(images.map((image) => image.id));
+    setProduct((current) =>
+      current
+        ? {
+            ...current,
+            images,
+            variants: current.variants.map((item) =>
+              item.imageId && !ids.has(item.imageId)
+                ? { ...item, imageId: null }
+                : item,
+            ),
+          }
+        : current,
+    );
+  };
+
   const mappedCount = product.variants.filter((v) => v.item).length;
   const prices = product.variants.map((v) => Number(v.price));
 
@@ -151,25 +168,28 @@ export function StoreProductDetail({
           </Badge>
         }
         actions={
-          canEditCatalog && (
+          (canManageStore || canEditCatalog) && (
             <>
-              <Button variant="outline" onClick={() => setEditing(true)}>
-                <Pencil className="size-4" aria-hidden="true" />
-                Sửa
-              </Button>
-              {statusActions[product.status].map((action) => (
-                <Button
-                  key={action.status}
-                  variant={
-                    action.status === "PUBLISHED" ? "default" : "outline"
-                  }
-                  isLoading={pendingStatus === action.status}
-                  disabled={pendingStatus !== undefined}
-                  onClick={() => void changeStatus(action.status)}
-                >
-                  {action.label}
+              {canManageStore && (
+                <Button variant="outline" onClick={() => setEditing(true)}>
+                  <Pencil className="size-4" aria-hidden="true" />
+                  Sửa thông tin
                 </Button>
-              ))}
+              )}
+              {canEditCatalog &&
+                statusActions[product.status].map((action) => (
+                  <Button
+                    key={action.status}
+                    variant={
+                      action.status === "PUBLISHED" ? "default" : "outline"
+                    }
+                    isLoading={pendingStatus === action.status}
+                    disabled={pendingStatus !== undefined}
+                    onClick={() => void changeStatus(action.status)}
+                  >
+                    {action.label}
+                  </Button>
+                ))}
             </>
           )
         }
@@ -240,9 +260,39 @@ export function StoreProductDetail({
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {product.variants.map((row) => (
+                {product.variants.map((row) => {
+                  const variantImage = row.imageId
+                    ? product.images.find((image) => image.id === row.imageId)
+                    : undefined;
+                  const displayImage = variantImage ?? product.images[0];
+                  return (
                   <TableRow key={row.id}>
-                    <TableCell className="font-medium">{row.name}</TableCell>
+                    <TableCell className="font-medium">
+                      <div className="flex items-center gap-3">
+                        {displayImage ? (
+                          <Image
+                            src={displayImage.url}
+                            loader={imageLoader(displayImage.url)}
+                            alt={displayImage.alt || row.name}
+                            width={40}
+                            height={40}
+                            className="size-10 shrink-0 rounded-md border border-border object-cover"
+                          />
+                        ) : (
+                          <span className="flex size-10 shrink-0 items-center justify-center rounded-md border border-dashed border-border text-muted-foreground">
+                            <ImageOff className="size-4" aria-hidden="true" />
+                          </span>
+                        )}
+                        <div className="min-w-0">
+                          <span className="block">{row.name}</span>
+                          {variantImage && (
+                            <span className="block text-xs font-normal text-muted-foreground">
+                              Ảnh riêng
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    </TableCell>
                     <TableCell>
                       {row.item ? (
                         <>
@@ -292,11 +342,6 @@ export function StoreProductDetail({
                         </Button>
                       )}
                       {canManageStore && (
-                        <Button size="sm" variant="ghost" onClick={() => setPriceVariant(row)}>
-                          Sửa giá
-                        </Button>
-                      )}
-                      {canEditCatalog && (
                         <Button
                           size="sm"
                           variant="ghost"
@@ -308,7 +353,8 @@ export function StoreProductDetail({
                       )}
                     </TableCell>
                   </TableRow>
-                ))}
+                  );
+                })}
                 {product.variants.length === 0 && (
                   <TableRow>
                     <TableCell
@@ -325,16 +371,14 @@ export function StoreProductDetail({
         </CardContent>
       </Card>
 
-      {canEditCatalog && (
+      {canManageStore && (
         <Card>
           <CardContent className="pt-6">
             <StoreProductImages
               farmId={farmId}
               productId={id}
               images={product.images}
-              onChange={(images) =>
-                setProduct((current) => current && { ...current, images })
-              }
+              onChange={handleImagesChange}
             />
           </CardContent>
         </Card>
@@ -342,8 +386,10 @@ export function StoreProductDetail({
 
       {editing && (
         <StoreProductForm
+          farmId={farmId}
           product={product}
           categories={categories}
+          onImagesChange={handleImagesChange}
           onClose={() => setEditing(false)}
           onSubmit={async (input) =>
             setProduct(
@@ -372,7 +418,12 @@ export function StoreProductDetail({
             )
           }
         >
-          <StoreItemPicker farmId={farmId} />
+          <StoreItemPicker
+            farmId={farmId}
+            unitId={mapping.unitId}
+            variantId={mapping.id}
+            currentItem={mapping.item}
+          />
         </FormDialog>
       )}
       <ConfirmDialog
@@ -394,34 +445,17 @@ export function StoreProductDetail({
           setUnmapping(null);
         }}
       />
-      {priceVariant && (
-        <FormDialog
-          title={`Sửa giá bán "${priceVariant.name}"`}
-          description="Giá dùng chung cho tất cả các trại; đơn đã đặt giữ giá tại thời điểm đặt."
-          errorMessage={(failure) => {
-            const status = failure && typeof failure === "object" && "status" in failure ? failure.status : null;
-            if (status === 403) return "Bạn không có quyền sửa giá bán sản phẩm.";
-            if (status === 400) return "Giá bán phải là số nguyên từ 0 đến 9.007.199.254.740.991 đồng.";
-            return storeAdminError(failure);
-          }}
-          onClose={() => setPriceVariant(null)}
-          onSubmit={async (data) => {
-            const price = String(data.get("price") ?? "").trim();
-            if (!isVndAmount(price)) throw { status: 400, message: "Giá bán phải là số nguyên từ 0 đến 9.007.199.254.740.991 đồng." };
-            await updateStoreVariantPrice(request, farmId, id, priceVariant.id, price);
-            setReload((n) => n + 1);
-          }}
-        >
-          <label className="block space-y-2 text-sm font-medium">
-            Giá bán (VNĐ)
-            <Input name="price" required inputMode="numeric" defaultValue={priceVariant.price} />
-          </label>
-        </FormDialog>
-      )}
       {variant && (
         <StoreVariantForm
           farmId={farmId}
+          productId={id}
           variant={variant === "new" ? undefined : variant}
+          images={product.images}
+          onImageUploaded={(image) =>
+            setProduct((current) =>
+              current ? { ...current, images: [...current.images, image] } : current,
+            )
+          }
           onClose={() => setVariant(null)}
           onSubmit={async (input) => {
             await saveStoreVariant(

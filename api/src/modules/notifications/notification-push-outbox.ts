@@ -2,6 +2,7 @@ import { and, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import type { DatabaseService } from '../../db/database.service';
 import {
   assetTransferRequests,
+  codSettlements,
   devicePushTokens,
   farms,
   farmMembers,
@@ -19,6 +20,7 @@ import {
 } from '../../db/schema';
 import {
   FARM_ADMIN_ROLES,
+  STORE_MANAGE_ROLES,
   WAREHOUSE_MANAGE_ROLES,
 } from '../auth/farm-access/farm-role-groups';
 
@@ -268,12 +270,58 @@ export function documentPushEligibility() {
     )
   )`;
 
+  const codSettlementApprover = sql`(
+    EXISTS (
+      SELECT 1 FROM ${farmMembers} AS push_cod_member
+      JOIN ${farmMemberRoles} AS push_cod_link ON push_cod_link.farm_member_id = push_cod_member.id
+      JOIN ${roles} AS push_cod_role ON push_cod_role.id = push_cod_link.role_id
+      WHERE push_cod_member.user_id = ${notifications.userId}
+        AND push_cod_member.farm_id = ${notifications.farmId}
+        AND push_cod_member.status = 'ACTIVE'
+        AND (
+          push_cod_role.code IN (${sql.join(
+            STORE_MANAGE_ROLES.map((code) => sql`${code}`),
+            sql`, `,
+          )})
+          OR (
+            push_cod_role.code = 'WAREHOUSE_MANAGER'
+            AND EXISTS (
+              SELECT 1 FROM farm_member_warehouses fmw
+              WHERE fmw.farm_member_id = push_cod_member.id
+                AND fmw.warehouse_id = push_cod.warehouse_id
+            )
+          )
+        )
+    )
+  )`;
+  const codSettlementCondition = sql`(
+    ${notifications.entityType} = 'COD_SETTLEMENT' AND EXISTS (
+      SELECT 1 FROM ${codSettlements} AS push_cod
+      WHERE push_cod.id = ${notifications.entityId}
+        AND push_cod.farm_id = ${notifications.farmId}
+        AND (
+          (${notifications.type} = 'COD_SETTLEMENT_PENDING_APPROVAL'
+            AND push_cod.status = 'PENDING_APPROVAL'
+            AND ${codSettlementApprover})
+          OR (((${notifications.type} = 'COD_SETTLEMENT_CONFIRMED' AND push_cod.status = 'CONFIRMED')
+              OR (${notifications.type} = 'COD_SETTLEMENT_REJECTED' AND push_cod.status = 'REJECTED'))
+            AND EXISTS (
+              SELECT 1 FROM ${farmMembers} AS push_shipper
+              WHERE push_shipper.id = push_cod.shipper_member_id
+                AND push_shipper.user_id = ${notifications.userId}
+                AND push_shipper.farm_id = ${notifications.farmId}
+                AND push_shipper.status = 'ACTIVE'
+            ))
+        )
+    )
+  )`;
+
   return sql`(
     EXISTS (SELECT 1 FROM ${users} AS push_user
       WHERE push_user.id = ${notifications.userId} AND push_user.status = 'ACTIVE')
     AND EXISTS (SELECT 1 FROM ${farms} AS push_farm
       WHERE push_farm.id = ${notifications.farmId} AND push_farm.status = 'ACTIVE')
-    AND (${sql.join([...documentConditions, ...requestConditions, maintenanceCondition], sql` OR `)})
+    AND (${sql.join([...documentConditions, ...requestConditions, maintenanceCondition, codSettlementCondition], sql` OR `)})
   )`;
 }
 

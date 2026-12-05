@@ -1,0 +1,3 @@
+ALTER TABLE "store_product_variants" ADD COLUMN "image_id" uuid;--> statement-breakpoint
+ALTER TABLE "store_product_variants" ADD CONSTRAINT "store_product_variants_image_id_store_product_images_id_fk" FOREIGN KEY ("image_id") REFERENCES "public"."store_product_images"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
+CREATE INDEX "idx_store_product_variants_image" ON "store_product_variants" USING btree ("image_id");

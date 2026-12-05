@@ -1,7 +1,8 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
-import { MapPin, Phone, Truck } from "lucide-react";
+import { Banknote, MapPin, Phone, Truck } from "lucide-react";
 import { useAuthenticatedRequest, useFarmMembership } from "@/features/auth";
 import {
   formatOrderMoney,
@@ -107,6 +108,17 @@ function Deliveries({ farmId, canAct }: { farmId: string; canAct: boolean }) {
       <PageHeader
         title="Giao hàng"
         description="Nhận đơn đã xác nhận, giao cho khách rồi báo giao xong."
+        actions={
+          canAct ? (
+            <Link
+              href="/cod-settlements"
+              className="inline-flex h-10 items-center justify-center gap-2 whitespace-nowrap rounded-md border border-border bg-card px-4 py-2 text-sm font-medium text-foreground hover:bg-muted active:bg-muted/80"
+            >
+              <Banknote className="size-4" aria-hidden="true" />
+              Kết toán COD
+            </Link>
+          ) : undefined
+        }
       />
       <div role="tablist" className="flex gap-2">
         {tabs.map((tab) => (

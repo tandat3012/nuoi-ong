@@ -92,7 +92,7 @@ const actorOf = (farmId: string, auth: { clerkUserId: string }) => ({
 @ApiFarmIdQuery()
 @ApiForbiddenResponse({
   description:
-    'Xem catalog: quản trị viên, chủ trại, quản lý cửa hàng. Sửa catalog và phí giao hàng chung: chỉ ADMIN; giá biến thể: ADMIN, chủ trại hoặc quản lý cửa hàng. Cấu hình bán của trại: ADMIN hoặc chủ trại.',
+    'Xem catalog: quản trị viên, chủ trại, quản lý cửa hàng. Tạo mới, đổi trạng thái, thêm biến thể, danh mục và phí giao hàng chung: chỉ ADMIN. Sửa thông tin sản phẩm, biến thể, giá và ảnh: ADMIN, chủ trại hoặc quản lý cửa hàng. Cấu hình bán của trại: ADMIN hoặc chủ trại.',
 })
 export class StoreAdminController {
   constructor(private readonly storeAdminService: StoreAdminService) {}
@@ -154,7 +154,7 @@ export class StoreAdminController {
     };
   }
 
-  @FarmRoles(CATALOG_ROLE)
+  @FarmRoles(...STORE_MANAGE_ROLES)
   @Patch('products/:id')
   @ApiOperation({ summary: 'Sửa thông tin sản phẩm' })
   @ApiUuidParam('id', 'ID sản phẩm.')
@@ -223,7 +223,7 @@ export class StoreAdminController {
     };
   }
 
-  @FarmRoles(CATALOG_ROLE)
+  @FarmRoles(...STORE_MANAGE_ROLES)
   @Patch('products/:id/variants/:variantId')
   @ApiOperation({ summary: 'Sửa biến thể; tắt bằng active=false' })
   @ApiUuidParam('id', 'ID sản phẩm.')
@@ -265,7 +265,7 @@ export class StoreAdminController {
     };
   }
 
-  @FarmRoles(CATALOG_ROLE)
+  @FarmRoles(...STORE_MANAGE_ROLES)
   @Post('products/:id/images')
   @UseInterceptors(
     FileInterceptor('file', { limits: { fileSize: STORE_IMAGE_MAX_BYTES } }),
@@ -304,7 +304,7 @@ export class StoreAdminController {
     };
   }
 
-  @FarmRoles(CATALOG_ROLE)
+  @FarmRoles(...STORE_MANAGE_ROLES)
   @Put('products/:id/images/order')
   @ApiOperation({ summary: 'Sắp xếp lại ảnh; ảnh đầu là ảnh đại diện' })
   @ApiUuidParam('id', 'ID sản phẩm.')
@@ -323,7 +323,7 @@ export class StoreAdminController {
     };
   }
 
-  @FarmRoles(CATALOG_ROLE)
+  @FarmRoles(...STORE_MANAGE_ROLES)
   @Patch('products/:id/images/:imageId')
   @ApiOperation({ summary: 'Sửa mô tả (alt) ảnh' })
   @ApiUuidParam('id', 'ID sản phẩm.')
@@ -345,7 +345,7 @@ export class StoreAdminController {
     };
   }
 
-  @FarmRoles(CATALOG_ROLE)
+  @FarmRoles(...STORE_MANAGE_ROLES)
   @Delete('products/:id/images/:imageId')
   @HttpCode(204)
   @ApiOperation({ summary: 'Xóa ảnh khỏi sản phẩm và Cloudinary' })
@@ -486,15 +486,29 @@ export class StoreAdminController {
   @ApiOperation({
     summary: 'Tra cứu vật tư để gắn quy cách bán (chỉ mã, tên, đơn vị)',
   })
+  @ApiPageQueries()
   @ApiSearchQuery()
+  @ApiUuidQuery('unitId', 'Chỉ lấy vật tư cùng đơn vị với quy cách.')
+  @ApiUuidQuery(
+    'variantId',
+    'Giữ lại vật tư đang gắn của quy cách này khi bật excludeMapped.',
+  )
   lookupItems(
     @Query('farmId') farmId: string,
     @Query('search') search?: string,
+    @Query('unitId') unitId?: string,
+    @Query('variantId') variantId?: string,
+    @Query('excludeMapped') excludeMapped?: string,
+    @Query('page') page?: string,
+    @Query('pageSize') pageSize?: string,
   ) {
-    return this.storeAdminService.lookupItems(
-      requireUuid(farmId, 'farmId'),
-      normalizeSearch(search),
-    );
+    return this.storeAdminService.lookupItems(requireUuid(farmId, 'farmId'), {
+      search: normalizeSearch(search),
+      unitId: unitId ? requireUuid(unitId, 'unitId') : undefined,
+      variantId: variantId ? requireUuid(variantId, 'variantId') : undefined,
+      excludeMapped: excludeMapped === 'true',
+      ...parsePagination(page, pageSize),
+    });
   }
 
   @Get('categories')

@@ -17,7 +17,7 @@ const roleLabels: Record<FarmRoleCode, string> = {
   GUEST: "Khách",
 };
 
-export function FarmSwitcher({ className = "" }: { className?: string }) {
+export function FarmSwitcher({ className = "", wide = false }: { className?: string; wide?: boolean }) {
   const id = useId();
   const { data, selectedFarmId, selectFarm } = useAuthContext();
   const membership = data.memberships.find(
@@ -40,7 +40,7 @@ export function FarmSwitcher({ className = "" }: { className?: string }) {
           aria-describedby={`${id}-role`}
           onChange={(event) => selectFarm(event.target.value)}
           className={cn(
-            "h-9 w-full min-w-0 sm:min-w-44 max-w-64 appearance-none truncate rounded-lg border border-input bg-card pl-8 pr-8 text-xs font-semibold text-foreground shadow-2xs transition-colors",
+            cn("h-9 w-full min-w-0 sm:min-w-44 appearance-none truncate rounded-lg border border-input bg-card pl-8 pr-8 text-xs font-semibold text-foreground shadow-2xs transition-colors", wide ? "max-w-sm" : "max-w-64"),
             "hover:bg-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:border-primary",
             data.memberships.length < 2 ? "cursor-default" : "cursor-pointer",
           )}

@@ -13,7 +13,9 @@ import {
   eq,
   gte,
   ilike,
+  inArray,
   isNull,
+  lte,
   or,
   sql,
   SQL,
@@ -75,6 +77,8 @@ type Filters = PaginationParams & {
   clerkUserId: string;
   status?: typeof stockTransfers.$inferSelect.status;
   search?: string;
+  dateFrom?: string;
+  dateTo?: string;
 };
 @Injectable()
 export class StockTransfersService {
@@ -98,12 +102,26 @@ export class StockTransfersService {
     if (readMemberId)
       c.push(eq(stockTransfers.createdByMemberId, readMemberId));
     if (f.status) c.push(eq(stockTransfers.status, f.status));
+    if (f.dateFrom) c.push(gte(stockTransfers.transferDate, f.dateFrom));
+    if (f.dateTo) c.push(lte(stockTransfers.transferDate, f.dateTo));
     if (f.search) {
       const pattern = `%${f.search.replace(/[\\%_]/g, '\\$&')}%`;
+      const matchingWarehouses = await this.databaseService.db
+        .select({ id: warehouses.id })
+        .from(warehouses)
+        .where(and(eq(warehouses.farmId, f.farmId), ilike(warehouses.name, pattern)));
       c.push(
         or(
           ilike(stockTransfers.transferCode, pattern),
+          ilike(stockTransfers.externalReference, pattern),
+          ilike(stockTransfers.requestedCode, pattern),
           ilike(stockTransfers.note, pattern),
+          ...(matchingWarehouses.length
+            ? [
+                inArray(stockTransfers.fromWarehouseId, matchingWarehouses.map(({ id }) => id)),
+                inArray(stockTransfers.toWarehouseId, matchingWarehouses.map(({ id }) => id)),
+              ]
+            : []),
         )!,
       );
     }
