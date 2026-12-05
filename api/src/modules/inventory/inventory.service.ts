@@ -1064,6 +1064,7 @@ export class InventoryService {
       code: string;
       name: string;
       unit: string;
+      trackingMode?: 'QUANTITY' | 'LOT' | 'ASSET';
       quantityOnHand: number;
       averageDailyOutflow: number;
       estimatedDaysRemaining: number;
@@ -1107,6 +1108,7 @@ export class InventoryService {
             i.code AS "code",
             i.name AS "name",
             COALESCE(NULLIF(u.symbol, ''), u.name, '') AS "unit",
+            i.tracking_mode AS "trackingMode",
             s.quantity_on_hand::double precision AS "quantityOnHand",
             (o.total_outflow::double precision / GREATEST(1.0, LEAST(30.0, EXTRACT(EPOCH FROM (now() - o.oldest_created_at)) / 86400.0))) AS "averageDailyOutflow",
             (s.quantity_on_hand::double precision / NULLIF((o.total_outflow::double precision / GREATEST(1.0, LEAST(30.0, EXTRACT(EPOCH FROM (now() - o.oldest_created_at)) / 86400.0))), 0)) AS "estimatedDaysRemaining"
@@ -1136,6 +1138,7 @@ export class InventoryService {
         code: row.code,
         name: row.name,
         unit: row.unit,
+        ...(row.trackingMode ? { trackingMode: row.trackingMode } : {}),
         quantityOnHand: Number(row.quantityOnHand),
         averageDailyOutflow: Number(row.averageDailyOutflow),
         estimatedDaysRemaining: Number(row.estimatedDaysRemaining),
