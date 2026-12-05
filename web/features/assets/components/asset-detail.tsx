@@ -153,12 +153,13 @@ export function AssetDetail({
   const asset = view?.asset;
   const writable = canWriteAssets(roles);
   useEffect(() => {
+    const availableActions: readonly string[] = asset ? assetActions(asset.status) : [];
     if (
       !initialTransfer ||
       !asset ||
       !writable ||
       initialTransferOpened.current ||
-      !assetActions(asset.status).includes("transfer")
+      !availableActions.includes("transfer")
     ) return;
     initialTransferOpened.current = true;
     setAction("transfer");

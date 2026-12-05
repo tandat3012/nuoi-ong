@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
-import { ArrowLeft, Check, CheckCircle2, Clock3, ExternalLink, FileText, Home, Package } from "lucide-react";
+import { ArrowLeft, Check, CheckCircle2, CircleX, Clock3, ExternalLink, FileText, Home, Package } from "lucide-react";
 import { useAuthContext, useAuthenticatedRequest } from "@/features/auth";
 import { STORE_MANAGE_ROLES, hasAnyRole } from "@/features/auth/farm-roles";
 import type { OrderDetail, PaymentTransaction } from "@/features/commerce/orders/types/order";
@@ -10,7 +10,6 @@ import { formatOrderMoney, orderErrorMessage } from "@/features/commerce/orders/
 import { OrderStatusBadge, PaymentResultBadge, paymentMethodLabel } from "@/features/commerce/orders/components/order-presentation";
 import { getStoreOrder } from "@/features/store-orders/store-orders.api";
 import { BeeLoader } from "@/shared/components/ui/bee-loader";
-import { Button } from "@/shared/components/ui/button";
 import { ErrorAlert } from "@/shared/components/ui/error-alert";
 import { PAYMENT_PROVIDER_LABELS, PAYMENT_RESULT_LABELS } from "@/features/commerce/orders/types/order";
 import { getStorePayments } from "../store-payments.api";
@@ -32,8 +31,6 @@ function PaymentDetail({ farmId, id }: { farmId: string; id: string }) {
 
   useEffect(() => {
     let cancelled = false;
-    setTransaction(null);
-    setError(null);
     void (async () => {
       try {
         const first = await getStorePayments(request, farmId, { page: 1, pageSize: 20 });
@@ -51,21 +48,27 @@ function PaymentDetail({ farmId, id }: { farmId: string; id: string }) {
   }, [request, farmId, id, attempt]);
 
   useEffect(() => {
-    if (!transaction?.orderId) { setOrder(null); return; }
+    if (!transaction?.orderId) return;
     let cancelled = false;
-    setOrder(null);
-    setOrderError(null);
     void getStoreOrder(request, farmId, transaction.orderId)
       .then(({ data: detail }) => { if (!cancelled) setOrder(detail); })
       .catch((failure: unknown) => { if (!cancelled) setOrderError(orderErrorMessage(failure)); });
     return () => { cancelled = true; };
   }, [request, farmId, transaction?.orderId]);
 
-  if (error) return <div className="space-y-4"><BackLink /><ErrorAlert message={error} onRetry={() => setAttempt((value) => value + 1)} /></div>;
+  if (error) return <div className="space-y-4"><BackLink /><ErrorAlert message={error} onRetry={() => { setError(null); setAttempt((value) => value + 1); }} /></div>;
   if (!transaction) return <div className="flex min-h-80 items-center justify-center"><BeeLoader label="Đang tải chi tiết giao dịch…" /></div>;
 
   const resultTone = transaction.result === "MATCHED" ? "green" : transaction.result === "AMOUNT_MISMATCH" ? "amber" : "red";
   const reconciliationSucceeded = transaction.result === "MATCHED";
+  const reasons: Record<string, string> = {
+    MATCHED: `Giao dịch đã được khớp với đơn hàng ${transaction.orderCode ?? "liên kết"} theo kết quả đối soát từ hệ thống.`,
+    AMOUNT_MISMATCH: "Đã nhận diện được đơn hàng nhưng số tiền chuyển khoản không khớp với tổng tiền đơn.",
+    ORDER_NOT_FOUND: "Không tìm thấy mã đơn hàng phù hợp trong nội dung chuyển khoản.",
+    ORDER_NOT_PAYABLE: "Đơn hàng không ở trạng thái được phép nhận thanh toán chuyển khoản.",
+    ALREADY_PAID: "Đơn hàng đã được ghi nhận thanh toán trước giao dịch này.",
+    WRONG_ACCOUNT: "Giao dịch được chuyển vào tài khoản không hợp lệ của cửa hàng.",
+  };
   const historySteps = [
     {
       title: "Tiếp nhận giao dịch",
@@ -91,14 +94,6 @@ function PaymentDetail({ farmId, id }: { farmId: string; id: string }) {
     },
   ];
   const orderAmountMatches = order && Number(transaction.amount) === Number(order.order.total);
-  const reasons: Record<string, string> = {
-    MATCHED: `Giao dịch đã được khớp với đơn hàng ${transaction.orderCode ?? "liên kết"} theo kết quả đối soát từ hệ thống.`,
-    AMOUNT_MISMATCH: "Đã nhận diện được đơn hàng nhưng số tiền chuyển khoản không khớp với tổng tiền đơn.",
-    ORDER_NOT_FOUND: "Không tìm thấy mã đơn hàng phù hợp trong nội dung chuyển khoản.",
-    ORDER_NOT_PAYABLE: "Đơn hàng không ở trạng thái được phép nhận thanh toán chuyển khoản.",
-    ALREADY_PAID: "Đơn hàng đã được ghi nhận thanh toán trước giao dịch này.",
-    WRONG_ACCOUNT: "Giao dịch được chuyển vào tài khoản không hợp lệ của cửa hàng.",
-  };
 
   return (
     <div className="space-y-4">
