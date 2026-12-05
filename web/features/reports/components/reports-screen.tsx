@@ -58,7 +58,7 @@ const COLORS = {
 };
 
 export function ReportsScreen() {
-  const { membership, canManageWarehouse, canManageFarm } = useFarmMembership();
+  const { membership, canManageWarehouse, canManageFarm, canManageStore, isStoreFarm } = useFarmMembership();
   if (!membership || !canManageWarehouse)
     return <ErrorAlert message="Chỉ quản trị viên, chủ trại hoặc quản lý kho mới xem được thống kê." />;
   return (
@@ -69,13 +69,23 @@ export function ReportsScreen() {
         farmId={membership.farm.id}
         farmName={membership.farm.name}
         allLabel={canManageFarm ? "Tất cả kho" : "Tất cả kho được phân"}
+        canManageWarehouse={canManageWarehouse}
+        canManageStore={canManageStore}
+        isStoreFarm={isStoreFarm}
       />
     </div>
   );
 }
 
 type Range = { dateFrom: string; dateTo: string };
-type ReportsProps = { farmId: string; farmName: string; allLabel: string };
+type ReportsProps = {
+  farmId: string;
+  farmName: string;
+  allLabel: string;
+  canManageWarehouse: boolean;
+  canManageStore: boolean;
+  isStoreFarm: boolean;
+};
 
 /** The question box and the report share one warehouse list; a report link (?tab=stock&…) remounts the report on it. */
 function ReportsWorkspace(props: ReportsProps) {
@@ -116,7 +126,14 @@ function ReportsWorkspace(props: ReportsProps) {
 
   return (
     <>
-      <ReportQuestion farmId={props.farmId} warehouses={warehouses} onOpenReport={openReport} />
+      <ReportQuestion
+        farmId={props.farmId}
+        warehouses={warehouses}
+        canManageWarehouse={props.canManageWarehouse}
+        canManageStore={props.canManageStore}
+        isStoreFarm={props.isStoreFarm}
+        onOpenReport={openReport}
+      />
       <StockReports
         key={link ? `${search}#${opened}` : ""}
         {...props}
@@ -157,7 +174,7 @@ function StockReports({
   const [customError, setCustomError] = useState<string | null>(null);
   const [warehouseId, setWarehouseId] = useState(link?.warehouseId ?? "");
   const [mode, setMode] = useState<StockMode>("value");
-  const [tab, setTab] = useState<Tab>(link ? "stock" : "charts");
+  const [tab, setTab] = useState<Tab>(link?.tab ?? "charts");
   const [attempt, setAttempt] = useState(0);
   const [stockAttempt, setStockAttempt] = useState(0);
   const range = useMemo(
