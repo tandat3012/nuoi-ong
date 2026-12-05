@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { Button } from "@/shared/components/ui/button";
 import {
   Dialog,
@@ -11,11 +11,14 @@ import {
   DialogTitle,
 } from "@/shared/components/ui/dialog";
 import { ErrorAlert } from "@/shared/components/ui/error-alert";
+import { cn } from "@/shared/lib/utils";
 
 export function FormDialog({
   title,
   description,
   submitLabel = "Lưu",
+  contentClassName,
+  afterFields,
   onSubmit,
   onClose,
   errorMessage,
@@ -24,11 +27,14 @@ export function FormDialog({
   title: string;
   description: string;
   submitLabel?: string;
+  contentClassName?: string;
+  afterFields?: ReactNode;
   onSubmit: (data: FormData) => Promise<unknown>;
   onClose: () => void;
   errorMessage: (failure: unknown) => string;
   children: ReactNode;
 }) {
+  const formId = useId();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   return (
@@ -40,13 +46,17 @@ export function FormDialog({
     >
       <DialogContent
         hideCloseButton={pending}
-        className="max-h-[90dvh] w-[calc(100%_-_2rem)] overflow-y-auto rounded-xl"
+        className={cn(
+          "max-h-[90dvh] w-[calc(100%_-_2rem)] overflow-y-auto rounded-xl",
+          contentClassName,
+        )}
       >
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>{description}</DialogDescription>
         </DialogHeader>
         <form
+          id={formId}
           className="min-w-0 space-y-4"
           onSubmit={async (event) => {
             event.preventDefault();
@@ -67,21 +77,22 @@ export function FormDialog({
           <fieldset disabled={pending} className="min-w-0 space-y-4">
             {children}
           </fieldset>
-          {error && <ErrorAlert message={error} />}
-          <DialogFooter className="gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              disabled={pending}
-              onClick={onClose}
-            >
-              Đóng
-            </Button>
-            <Button type="submit" isLoading={pending}>
-              {submitLabel}
-            </Button>
-          </DialogFooter>
         </form>
+        {afterFields}
+        {error && <ErrorAlert message={error} />}
+        <DialogFooter className="gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            disabled={pending}
+            onClick={onClose}
+          >
+            Đóng
+          </Button>
+          <Button type="submit" form={formId} isLoading={pending}>
+            {submitLabel}
+          </Button>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   );

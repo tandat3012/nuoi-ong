@@ -57,7 +57,7 @@ export function storeAdminError(error: unknown): string {
   if (status === 401)
     return "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.";
   if (status === 403)
-    return "Bạn không có quyền với thao tác này. Chỉ quản trị viên được sửa catalog chung; chủ trại cấu hình bán hàng của trại.";
+    return "Bạn không có quyền với thao tác này. Quản lý cửa hàng, chủ trại hoặc quản trị viên được sửa sản phẩm; chỉ quản trị viên tạo mới hoặc sửa phí giao hàng chung.";
   if (status === 404) return "Dữ liệu không tồn tại hoặc đã bị xóa.";
   if (status === 409)
     return message.includes("Kho bán")

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { Box, ExternalLink, Image as ImageIcon, Layers3, Link2, Pencil, Plus, Radio, Tag } from "lucide-react";
 import { useAuthenticatedRequest, useFarmMembership } from "@/features/auth";
@@ -25,6 +26,7 @@ import {
 import { isVndAmount, storeAdminError, storeStatusLabels } from "../store-admin.logic";
 import type {
   StoreCategory,
+  StoreImage,
   StoreProduct,
   StoreProductStatus,
   StoreVariant,
@@ -35,7 +37,6 @@ import { StoreItemPicker } from "./store-item-picker";
 import { StoreVariantForm } from "./store-variant-form";
 import { formatInventoryQuantity } from "@/features/inventory";
 import { BeeLoader } from "@/shared/components/ui/bee-loader";
-import Image from "next/image";
 import { imageLoader } from "@/shared/lib/cloudinary-image";
 
 const statusActions: Record<
@@ -118,6 +119,23 @@ export function StoreProductDetail({
     }
   };
 
+  const handleImagesChange = (images: StoreImage[]) => {
+    const ids = new Set(images.map((image) => image.id));
+    setProduct((current) =>
+      current
+        ? {
+            ...current,
+            images,
+            variants: current.variants.map((item) =>
+              item.imageId && !ids.has(item.imageId)
+                ? { ...item, imageId: null }
+                : item,
+            ),
+          }
+        : current,
+    );
+  };
+
   const mappedCount = product.variants.filter((v) => v.item).length;
   const productCode = product.variants.find((item) => item.item?.code)?.item?.code ?? product.slug;
   const categoryName = categories.find((c) => c.id === product.categoryId)?.name ?? "Chưa có danh mục";
@@ -175,7 +193,7 @@ export function StoreProductDetail({
           <section className="border-t border-[#e8c9aa] pt-4" aria-labelledby="store-images-title">
             <h2 id="store-images-title" className="mb-3 flex items-center gap-3 text-xl font-bold text-[#542810]"><ImageIcon className="size-6" aria-hidden="true" />Ảnh sản phẩm</h2>
             {product.images.length ? <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">{product.images.map((image) => <Image key={image.id} src={image.url} loader={imageLoader(image.url)} alt={image.alt || product.name} width={240} height={200} className="aspect-square w-full rounded-xl object-cover" />)}</div> : <p className="rounded-lg border border-dashed border-border p-5 text-sm text-muted-foreground">Chưa có ảnh sản phẩm.</p>}
-            {canEditCatalog && <div className="mt-4"><StoreProductImages farmId={farmId} productId={id} images={product.images} onChange={(images) => setProduct((current) => current && { ...current, images })} /></div>}
+            {canEditCatalog && <div className="mt-4"><StoreProductImages farmId={farmId} productId={id} images={product.images} onChange={handleImagesChange} /></div>}
           </section>
         </section>
         <section className="space-y-6" aria-label="Giá bán và trạng thái sản phẩm">
@@ -188,10 +206,15 @@ export function StoreProductDetail({
             <CardContent className="p-3 sm:p-4">
               {product.variants.length > 0 ? (
                 <div className="space-y-3">
-                  {product.variants.map((row) => (
-                    <div key={row.id} className="rounded-xl border border-[#ead4c0] bg-white p-3 text-[#45291b] sm:p-4">
+                  {product.variants.map((row) => {
+                    const variantImage = product.images.find((image) => image.id === row.imageId);
+                    const displayImage = variantImage ?? product.images[0];
+                    return <div key={row.id} className="rounded-xl border border-[#ead4c0] bg-white p-3 text-[#45291b] sm:p-4">
                       <div className="flex flex-wrap items-start justify-between gap-2 border-b border-[#ead4c0] pb-3">
-                        <h3 className="font-semibold text-[#542810]">{row.name}</h3>
+                        <div className="flex min-w-0 items-center gap-3">
+                          {displayImage ? <Image src={displayImage.url} loader={imageLoader(displayImage.url)} alt={displayImage.alt || row.name} width={48} height={48} className="size-12 shrink-0 rounded-lg border border-[#ead4c0] object-cover" /> : <span className="flex size-12 shrink-0 items-center justify-center rounded-lg border border-[#ead4c0] bg-orange-50 text-[#a65b24]"><ImageIcon className="size-5" aria-hidden="true" /></span>}
+                          <div className="min-w-0"><h3 className="font-semibold text-[#542810]">{row.name}</h3>{variantImage && <span className="text-xs text-[#78685d]">Ảnh riêng của quy cách</span>}</div>
+                        </div>
                         <Badge variant="outline" className={`whitespace-nowrap gap-1.5 ${row.active ? "border-[#cce9c5] bg-[#e9f8e6] text-[#18752c]" : "border-[#ddd7d2] bg-[#f1efed] text-[#625b56]"}`}>
                           <span className={`size-2 rounded-full ${row.active ? "bg-[#188238]" : "bg-[#78716c]"}`} aria-hidden="true" />
                           {row.active ? "Đang bán" : "Tạm ngừng"}
@@ -241,8 +264,8 @@ export function StoreProductDetail({
                           )}
                         </div>
                       )}
-                    </div>
-                  ))}
+                    </div>;
+                  })}
                 </div>
               ) : (
                 <p className="rounded-lg border border-dashed border-[#ead4c0] px-4 py-8 text-center text-sm text-[#78685d]">Chưa có quy cách bán.</p>
@@ -264,8 +287,10 @@ export function StoreProductDetail({
 
       {editing && (
         <StoreProductForm
+          farmId={farmId}
           product={product}
           categories={categories}
+          onImagesChange={handleImagesChange}
           onClose={() => setEditing(false)}
           onSubmit={async (input) =>
             setProduct(
@@ -294,7 +319,12 @@ export function StoreProductDetail({
             )
           }
         >
-          <StoreItemPicker farmId={farmId} />
+          <StoreItemPicker
+            farmId={farmId}
+            unitId={mapping.unitId}
+            variantId={mapping.id}
+            currentItem={mapping.item}
+          />
         </FormDialog>
       )}
       <ConfirmDialog
@@ -343,7 +373,14 @@ export function StoreProductDetail({
       {variant && (
         <StoreVariantForm
           farmId={farmId}
+          productId={id}
           variant={variant === "new" ? undefined : variant}
+          images={product.images}
+          onImageUploaded={(image) =>
+            setProduct((current) =>
+              current ? { ...current, images: [...current.images, image] } : current,
+            )
+          }
           onClose={() => setVariant(null)}
           onSubmit={async (input) => {
             await saveStoreVariant(

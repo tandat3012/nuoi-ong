@@ -392,6 +392,9 @@ export const storeProductVariants = pgTable(
     unitId: uuid('unit_id')
       .notNull()
       .references(() => units.id, { onDelete: 'restrict' }),
+    imageId: uuid('image_id').references(() => storeProductImages.id, {
+      onDelete: 'set null',
+    }),
     name: varchar({ length: 255 }).notNull(),
     price: numeric({ precision: 18, scale: 0 }).notNull(),
     quantityStep: numeric('quantity_step', { precision: 18, scale: 3 })
@@ -407,6 +410,7 @@ export const storeProductVariants = pgTable(
   },
   (table) => [
     index('idx_store_product_variants_product').on(table.productId),
+    index('idx_store_product_variants_image').on(table.imageId),
     check(
       'ck_store_product_variants_name',
       sql`length(trim(${table.name})) > 0`,
