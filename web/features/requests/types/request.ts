@@ -86,4 +86,6 @@ export interface RequestsQuery {
   status: RequestStatusFilter;
   page: number;
   id?: string;
+  dateFrom?: string;
+  dateTo?: string;
 }

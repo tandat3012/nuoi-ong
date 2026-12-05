@@ -2,10 +2,12 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   formatCompactVnd,
+  monthRange,
   periodLabel,
   presetRange,
   rangeError,
   reportTotals,
+  reportYears,
   stockSeries,
   vietnamToday,
 } from "./reports.logic.ts";
@@ -23,6 +25,15 @@ test("presets give day, week and month sized ranges ending today", () => {
 
 test("today follows Vietnam time", () => {
   assert.equal(vietnamToday(new Date("2026-11-04T17:30:00Z")), "2026-11-05");
+});
+
+test("monthRange covers full calendar months including leap years", () => {
+  assert.deepEqual(monthRange(2026, 1), { dateFrom: "2026-01-01", dateTo: "2026-01-31" });
+  assert.deepEqual(monthRange(2026, 2), { dateFrom: "2026-02-01", dateTo: "2026-02-28" });
+  assert.deepEqual(monthRange(2024, 2), { dateFrom: "2024-02-01", dateTo: "2024-02-29" });
+  assert.deepEqual(monthRange(2026, 4), { dateFrom: "2026-04-01", dateTo: "2026-04-30" });
+  assert.deepEqual(monthRange(2026, 12), { dateFrom: "2026-12-01", dateTo: "2026-12-31" });
+  assert.deepEqual(reportYears("2026-12-05", 3), [2026, 2025, 2024]);
 });
 
 test("custom ranges need both dates, in order, within 366 days", () => {

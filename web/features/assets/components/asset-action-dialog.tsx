@@ -29,17 +29,19 @@ export function AssetActionDialog({
   asset,
   action,
   selfReceipt = false,
+  initialWarehouse,
   ...feedback
 }: AssetMutationFeedback & {
   farmId: string;
   asset: Asset;
   action: AssetActionKind;
+  initialWarehouse?: AssetChoice;
   /** Start-use by the assignee; otherwise a manager records it and must give the basis. */
   selfReceipt?: boolean;
 }) {
   const request = useAuthenticatedRequest();
   const [member, setMember] = useState<AssetChoice | null>(null);
-  const [warehouse, setWarehouse] = useState<AssetChoice | null>(null);
+  const [warehouse, setWarehouse] = useState<AssetChoice | null>(initialWarehouse ?? null);
   const [location, setLocation] = useState<AssetChoice | null>(null);
   const [incidentType, setIncidentType] = useState("DAMAGE");
   const description =

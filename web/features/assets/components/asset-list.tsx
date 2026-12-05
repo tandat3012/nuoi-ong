@@ -42,13 +42,18 @@ import { AssetStatusBadge } from "./asset-status-badge";
 import { AssetEditor } from "./asset-editor";
 import { AssetSummaryBar } from "./asset-summary-bar";
 import type { AssetWriteError } from "./asset-mutation-dialog";
+import { managementPrimaryActionClassName } from "@/shared/lib/management-ui";
 
 export function AssetList({
   farmId,
   roles = [],
+  initialItem,
+  initialTransfer,
 }: {
   farmId: string;
   roles?: readonly string[];
+  initialItem?: AssetChoice;
+  initialTransfer?: { warehouse: AssetChoice };
 }) {
   const request = useAuthenticatedRequest();
   const [createOpen, setCreateOpen] = useState(false);
@@ -60,17 +65,42 @@ export function AssetList({
   const [filters, setFilters] = useState<AssetFilters>({
     page: 1,
     pageSize: 20,
+    ...(initialItem && { itemId: initialItem.id }),
   });
   const [choices, setChoices] = useState<{
     item: AssetChoice | null;
     warehouse: AssetChoice | null;
     location: AssetChoice | null;
-  }>({ item: null, warehouse: null, location: null });
+  }>({ item: initialItem ?? null, warehouse: null, location: null });
   const [result, setResult] = useState<{
     filters: AssetFilters;
     response?: AssetListResponse;
     error?: string;
   } | null>(null);
+
+  useEffect(() => {
+    if (!initialItem) return;
+    setChoices((current) =>
+      current.item?.id === initialItem.id && current.item.label === initialItem.label
+        ? current
+        : { ...current, item: initialItem },
+    );
+    setFilters((current) =>
+      current.itemId === initialItem.id && current.page === 1
+        ? current
+        : { ...current, page: 1, itemId: initialItem.id },
+    );
+  }, [initialItem?.id, initialItem?.label]);
+
+  const assetHref = (assetId: string) => {
+    if (!initialTransfer) return `/assets/${assetId}`;
+    const params = new URLSearchParams({
+      startTransfer: "1",
+      transferWarehouseId: initialTransfer.warehouse.id,
+      transferWarehouseLabel: initialTransfer.warehouse.label,
+    });
+    return `/assets/${assetId}?${params.toString()}`;
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -125,13 +155,25 @@ export function AssetList({
         description="Tra cứu hồ sơ tài sản, theo dõi vòng đời thiết bị, vị trí lưu trữ và kế hoạch bảo trì."
         actions={
           <div className="flex items-center gap-2">
+            {canWriteAssets(roles) && (
+              <Button
+                ref={createTrigger}
+                size="sm"
+                onClick={() => setCreateOpen(true)}
+                disabled={createError?.reloadRequired}
+                className={`h-10 gap-1.5 text-sm font-semibold shadow-xs ${managementPrimaryActionClassName}`}
+              >
+                <Plus className="size-4" aria-hidden="true" />
+                <span>Thêm tài sản</span>
+              </Button>
+            )}
             <Button
               ref={refreshTrigger}
               variant="outline"
               size="sm"
               onClick={reload}
               disabled={!current}
-              className="h-9 gap-1.5 text-xs font-medium"
+              className="h-10 gap-1.5 text-sm font-medium"
             >
               <RefreshCw
                 className={`size-3.5 ${!current ? "motion-safe:animate-spin" : ""}`}
@@ -139,18 +181,6 @@ export function AssetList({
               />
               <span>Tải lại</span>
             </Button>
-            {canWriteAssets(roles) && (
-              <Button
-                ref={createTrigger}
-                size="sm"
-                onClick={() => setCreateOpen(true)}
-                disabled={createError?.reloadRequired}
-                className="h-9 gap-1.5 text-xs font-semibold shadow-xs"
-              >
-                <Plus className="size-4" aria-hidden="true" />
-                <span>Thêm tài sản</span>
-              </Button>
-            )}
           </div>
         }
       />
@@ -200,10 +230,10 @@ export function AssetList({
         aria-label="Bộ lọc tài sản"
         className="min-w-0 rounded-xl border border-border bg-card p-4 sm:p-5 shadow-2xs"
       >
-        <div className="mb-3.5 flex items-center justify-between gap-3">
-          <h2 className="flex items-center gap-2 text-xs font-semibold text-foreground">
+        <div className="mb-4 flex items-center justify-between gap-3 border-b border-border/50 pb-2">
+          <h2 className="flex items-center gap-2 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
             <SlidersHorizontal
-              className="size-3.5 text-muted-foreground"
+              className="size-4 text-muted-foreground"
               aria-hidden="true"
             />
             Bộ lọc tìm kiếm
@@ -222,7 +252,7 @@ export function AssetList({
         </div>
 
         <div className="grid min-w-0 items-start gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-[minmax(15rem,2fr)_repeat(4,minmax(0,1fr))]">
-          <div className="block min-w-0 space-y-1.5 text-xs font-semibold text-foreground">
+          <div className="block min-w-0 space-y-1.5 text-sm font-medium text-foreground">
             <span>Tìm tài sản</span>
             <div className="relative">
               <Search
@@ -230,7 +260,7 @@ export function AssetList({
                 aria-hidden="true"
               />
               <Input
-                className="h-9 pl-8.5 pr-8 text-xs font-normal"
+                className="h-10 pl-9 pr-9 text-sm font-normal"
                 placeholder="Mã tài sản, serial hoặc tên vật tư…"
                 maxLength={100}
                 value={filters.search ?? ""}
@@ -243,16 +273,16 @@ export function AssetList({
                   aria-label="Xóa tìm kiếm"
                   className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
                 >
-                  <X className="size-3" aria-hidden="true" />
+                <X className="size-4" aria-hidden="true" />
                 </button>
               )}
             </div>
           </div>
 
-          <div className="block min-w-0 space-y-1.5 text-xs font-semibold text-foreground">
+          <div className="block min-w-0 space-y-1.5 text-sm font-medium text-foreground">
             <span>Trạng thái</span>
             <Select
-              className="h-9 text-xs font-medium"
+              className="h-10 text-sm font-normal"
               value={filters.status ?? ""}
               onChange={(e) =>
                 change({
@@ -294,7 +324,7 @@ export function AssetList({
             id="asset-more-filters"
             className={`${moreFiltersOpen ? "contents" : "hidden"} sm:contents`}
           >
-            <div className="space-y-1.5 text-xs font-semibold text-foreground">
+            <div className="min-w-0">
               <AssetLookup
                 compactLabel="Vật tư / Thiết bị"
                 farmId={farmId}
@@ -307,7 +337,7 @@ export function AssetList({
               />
             </div>
 
-            <div className="space-y-1.5 text-xs font-semibold text-foreground">
+            <div className="min-w-0">
               <AssetLookup
                 compactLabel="Kho lưu trữ"
                 farmId={farmId}
@@ -320,7 +350,7 @@ export function AssetList({
               />
             </div>
 
-            <div className="space-y-1.5 text-xs font-semibold text-foreground">
+            <div className="min-w-0">
               <AssetLookup
                 compactLabel="Vị trí trong kho"
                 key={choices.warehouse?.id ?? "all"}
@@ -344,19 +374,6 @@ export function AssetList({
         aria-busy={!current}
         className="overflow-hidden rounded-xl border border-border bg-card shadow-2xs"
       >
-        <div className="flex items-center justify-between border-b border-border px-4 py-3.5 sm:px-5">
-          <div className="flex items-center gap-2.5">
-            <h2 className="text-sm font-semibold text-foreground">Danh sách tài sản</h2>
-            {current?.response ? (
-              <span className="rounded-md border border-border bg-muted/60 px-2 py-0.5 text-xs font-semibold tabular-nums text-muted-foreground">
-                {current.response.page.totalItems} tài sản
-              </span>
-            ) : (
-              <span className="sr-only">Đang tải số lượng</span>
-            )}
-          </div>
-        </div>
-
         {!current ? (
           <div role="status" aria-label="Đang tải tài sản" className="divide-y divide-border">
             <span className="sr-only">Đang tải tài sản…</span>
@@ -399,7 +416,7 @@ export function AssetList({
         ) : (
           <div>
             <div
-              className="hidden grid-cols-[1.2fr_1.5fr_1fr_1fr_1.5fr_1fr] gap-4 border-b border-border bg-muted/40 px-5 py-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground xl:grid"
+              className="hidden grid-cols-[1.2fr_1.5fr_1fr_1fr_1.5fr_1fr] gap-4 border-b border-border bg-muted/40 px-5 py-3.5 text-sm font-semibold uppercase tracking-wider text-muted-foreground xl:grid"
               aria-hidden="true"
             >
               {[
@@ -416,30 +433,28 @@ export function AssetList({
 
             <ul className="divide-y divide-border" aria-label="Danh sách tài sản">
               {current.response?.data.map((row) => (
-                <li
-                  key={row.asset.id}
-                  className="grid min-w-0 grid-cols-2 items-start gap-x-4 gap-y-3 p-4 text-sm transition-colors hover:bg-muted/30 focus-within:bg-muted/30 sm:p-5 xl:grid-cols-[1.2fr_1.5fr_1fr_1fr_1.5fr_1fr]"
-                >
+                <li key={row.asset.id}>
+                  <Link
+                    href={assetHref(row.asset.id)}
+                    className="group grid min-w-0 cursor-pointer grid-cols-2 items-start gap-x-4 gap-y-3 p-4 text-base transition-colors hover:bg-muted/40 focus-visible:bg-muted/40 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-primary sm:p-5 xl:grid-cols-[1.2fr_1.5fr_1fr_1fr_1.5fr_1fr]"
+                  >
                   {/* Asset Code */}
                   <div className="order-1 flex min-h-8 min-w-0 items-center xl:min-h-0">
-                    <Link
-                      className="inline-flex items-center rounded-md border border-border bg-muted/60 px-2 py-0.5 font-mono text-xs font-bold text-foreground transition-colors hover:border-primary hover:bg-primary/5 hover:text-primary focus-visible:outline-2 focus-visible:outline-primary"
-                      href={`/assets/${row.asset.id}`}
-                    >
+                    <span className="inline-flex items-center rounded-md border border-border/80 bg-muted px-2.5 py-1 font-mono text-sm font-semibold text-foreground transition-colors group-hover:border-primary/40 group-hover:text-primary">
                       {row.asset.assetCode}
-                    </Link>
+                    </span>
                   </div>
 
                   {/* Material / Equipment */}
                   <div className="order-3 col-span-2 min-w-0 break-words xl:order-2 xl:col-span-1">
-                    <p className="text-xs font-medium text-foreground">{row.itemName}</p>
-                    <p className="font-mono text-[0.6875rem] text-muted-foreground">
+                    <p className="text-sm font-medium text-foreground">{row.itemName}</p>
+                    <p className="font-mono text-[0.8125rem] text-muted-foreground">
                       {row.itemCode}
                     </p>
                   </div>
 
                   {/* Serial */}
-                  <p className="order-4 col-span-2 break-all font-mono text-xs tabular-nums text-muted-foreground xl:order-3 xl:col-span-1">
+                  <p className="order-4 col-span-2 break-all font-mono text-sm tabular-nums text-muted-foreground xl:order-3 xl:col-span-1">
                     <span className="text-muted-foreground xl:sr-only">
                       Serial:{" "}
                     </span>
@@ -448,13 +463,13 @@ export function AssetList({
 
                   {/* Status Badge */}
                   <div className="order-2 flex min-h-8 items-center justify-end xl:order-4 xl:min-h-0 xl:justify-start">
-                    <AssetStatusBadge status={row.asset.status} />
+                    <AssetStatusBadge status={row.asset.status} size="medium" />
                   </div>
 
                   {/* Location */}
-                  <div className="order-5 col-span-2 flex min-w-0 items-start gap-1.5 border-t border-border pt-3 text-xs text-muted-foreground xl:col-span-1 xl:border-0 xl:pt-0">
+                  <div className="order-5 col-span-2 flex min-w-0 items-start gap-1.5 border-t border-border pt-3 text-sm text-muted-foreground xl:col-span-1 xl:border-0 xl:pt-0">
                     <MapPin
-                      className="mt-0.5 size-3.5 shrink-0 text-muted-foreground"
+                      className="mt-0.5 size-4 shrink-0 text-muted-foreground"
                       aria-hidden="true"
                     />
                     <p className="min-w-0 break-words">
@@ -466,15 +481,16 @@ export function AssetList({
                   </div>
 
                   {/* Next Maintenance Date */}
-                  <div className="order-6 col-span-2 flex items-center gap-1.5 text-xs text-muted-foreground xl:col-span-1">
+                  <div className="order-6 col-span-2 flex items-center gap-1.5 text-sm text-muted-foreground xl:col-span-1">
                     <CalendarDays
-                      className="size-3.5 shrink-0 text-muted-foreground"
+                      className="size-4 shrink-0 text-muted-foreground"
                       aria-hidden="true"
                     />
                     <span className="tabular-nums">
                       {formatAssetDate(row.asset.nextMaintenanceDate)}
                     </span>
                   </div>
+                  </Link>
                 </li>
               ))}
             </ul>

@@ -179,7 +179,7 @@ export function WarehouseForm({
               <div>
                 <label
                   htmlFor="warehouse-code"
-                  className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-muted-foreground"
+                  className="mb-1.5 block text-xs font-semibold text-foreground"
                 >
                   Mã kho <span className="text-destructive">*</span>
                 </label>
@@ -203,7 +203,7 @@ export function WarehouseForm({
                     {errors.code}
                   </p>
                 )}
-                <p className="mt-1 text-[0.7rem] text-muted-foreground">
+                <p className="mt-1 text-xs text-muted-foreground">
                   Mã định danh duy nhất (tối đa 50 ký tự, tự động viết hoa).
                 </p>
               </div>
@@ -212,7 +212,7 @@ export function WarehouseForm({
               <div>
                 <label
                   htmlFor="warehouse-name"
-                  className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-muted-foreground"
+                  className="mb-1.5 block text-xs font-semibold text-foreground"
                 >
                   Tên kho <span className="text-destructive">*</span>
                 </label>
@@ -242,7 +242,7 @@ export function WarehouseForm({
               <div className="sm:col-span-2">
                 <label
                   htmlFor="warehouse-address"
-                  className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-muted-foreground"
+                  className="mb-1.5 block text-xs font-semibold text-foreground"
                 >
                   Địa chỉ kho
                 </label>
@@ -271,7 +271,7 @@ export function WarehouseForm({
               <div className="sm:col-span-2">
                 <label
                   htmlFor="warehouse-description"
-                  className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-muted-foreground"
+                  className="mb-1.5 block text-xs font-semibold text-foreground"
                 >
                   Mô tả / Ghi chú
                 </label>

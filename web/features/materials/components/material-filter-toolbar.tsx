@@ -87,10 +87,10 @@ export function MaterialFilterToolbar({
     >
       <form onSubmit={handleSearchSubmit} className="space-y-4">
         {/* Header row */}
-        <div className="flex items-center justify-between gap-3">
-          <h2 className="flex items-center gap-2 text-xs font-semibold text-foreground">
+        <div className="flex items-center justify-between gap-3 border-b border-border/50 pb-2">
+          <h2 className="flex items-center gap-2 text-sm font-semibold uppercase tracking-wider text-muted-foreground">
             <SlidersHorizontal
-              className="size-3.5 text-muted-foreground"
+              className="size-4 text-muted-foreground"
               aria-hidden="true"
             />
             Bộ lọc tìm kiếm
@@ -101,7 +101,7 @@ export function MaterialFilterToolbar({
               variant="ghost"
               size="sm"
               onClick={handleClearFilters}
-              className="h-7 gap-1 px-2 text-xs text-muted-foreground hover:text-foreground cursor-pointer"
+              className="h-9 gap-1.5 px-2 text-sm text-muted-foreground hover:text-foreground cursor-pointer"
             >
               <RotateCcw className="size-3" aria-hidden="true" />
               <span>Xóa bộ lọc</span>
@@ -115,13 +115,13 @@ export function MaterialFilterToolbar({
           <div className="sm:col-span-2 lg:col-span-2 space-y-1.5">
             <label
               htmlFor="search-material"
-              className="block text-xs font-semibold text-foreground"
+              className="block text-sm font-medium text-foreground"
             >
               Tìm kiếm vật tư
             </label>
             <div className="relative">
               <Search
-                className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground"
+                className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
                 aria-hidden="true"
               />
               <Input
@@ -131,7 +131,7 @@ export function MaterialFilterToolbar({
                 value={searchInput}
                 onChange={(event) => handleSearchInputChange(event.target.value)}
                 placeholder="Mã vật tư, tên hoặc mã vạch barcode…"
-                className="h-9 pl-8.5 pr-8 text-xs font-normal"
+                className="h-10 pl-9 pr-8 text-sm font-medium"
               />
               {searchInput && (
                 <button
@@ -150,13 +150,13 @@ export function MaterialFilterToolbar({
           <div className="space-y-1.5">
             <label
               htmlFor="filter-status"
-              className="block text-xs font-semibold text-foreground"
+              className="block text-sm font-medium text-foreground"
             >
               Trạng thái
             </label>
             <Select
               id="filter-status"
-              className="h-9 text-xs font-medium"
+              className="h-10 text-sm font-medium"
               value={filters.status ?? ""}
               onChange={(event) =>
                 onStatusChange(
@@ -181,13 +181,13 @@ export function MaterialFilterToolbar({
           <div className="space-y-1.5">
             <label
               htmlFor="filter-kind"
-              className="block text-xs font-semibold text-foreground"
+              className="block text-sm font-medium text-foreground"
             >
               Phân loại
             </label>
             <Select
               id="filter-kind"
-              className="h-9 text-xs font-medium"
+              className="h-10 text-sm font-medium"
               value={filters.kind ?? ""}
               onChange={(event) =>
                 onKindChange(
@@ -212,13 +212,13 @@ export function MaterialFilterToolbar({
           <div className="space-y-1.5">
             <label
               htmlFor="filter-tracking"
-              className="block text-xs font-semibold text-foreground"
+              className="block text-sm font-medium text-foreground"
             >
               Phương thức theo dõi
             </label>
             <Select
               id="filter-tracking"
-              className="h-9 text-xs font-medium"
+              className="h-10 text-sm font-medium"
               value={filters.trackingMode ?? ""}
               onChange={(event) =>
                 onTrackingModeChange(
@@ -245,9 +245,9 @@ export function MaterialFilterToolbar({
         <div className="flex flex-wrap items-center gap-3">
           {/* Active Filter Chips */}
           {hasFilters && (
-            <div className="flex flex-wrap items-center gap-1.5 text-xs">
+            <div className="flex flex-wrap items-center gap-1.5 text-sm">
               {filters.search && (
-                <Badge variant="outline" className="gap-1 border-border bg-muted/60 text-xs py-0.5 font-normal">
+                <Badge variant="outline" className="gap-1 border-border bg-muted/60 text-sm py-0.5 font-normal">
                   <span>Từ khóa: &quot;{filters.search}&quot;</span>
                   <button
                     type="button"
@@ -259,7 +259,7 @@ export function MaterialFilterToolbar({
                 </Badge>
               )}
               {filters.status && (
-                <Badge variant="outline" className="gap-1 border-border bg-muted/60 text-xs py-0.5 font-normal">
+                <Badge variant="outline" className="gap-1 border-border bg-muted/60 text-sm py-0.5 font-normal">
                   <span>{RECORD_STATUS_LABELS[filters.status]}</span>
                   <button
                     type="button"
@@ -271,7 +271,7 @@ export function MaterialFilterToolbar({
                 </Badge>
               )}
               {filters.kind && (
-                <Badge variant="outline" className="gap-1 border-border bg-muted/60 text-xs py-0.5 font-normal">
+                <Badge variant="outline" className="gap-1 border-border bg-muted/60 text-sm py-0.5 font-normal">
                   <span>{MATERIAL_KIND_LABELS[filters.kind]}</span>
                   <button
                     type="button"
@@ -283,7 +283,7 @@ export function MaterialFilterToolbar({
                 </Badge>
               )}
               {filters.trackingMode && (
-                <Badge variant="outline" className="gap-1 border-border bg-muted/60 text-xs py-0.5 font-normal">
+                <Badge variant="outline" className="gap-1 border-border bg-muted/60 text-sm py-0.5 font-normal">
                   <span>{MATERIAL_TRACKING_MODE_LABELS[filters.trackingMode]}</span>
                   <button
                     type="button"

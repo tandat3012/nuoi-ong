@@ -44,12 +44,12 @@ export function AssetHolderCard({
   const current = result?.attempt === attempt ? result : null;
   return (
     <section
-      className="min-w-0 rounded-xl border bg-card p-5"
+      className="min-w-0 rounded-xl border bg-card p-4"
       aria-label="Người đang giữ tài sản"
     >
-      <h2 className="mb-3 flex items-center gap-2 text-sm font-semibold">
+      <h2 className="mb-3 flex items-center gap-2 text-base font-semibold">
         <UserRound
-          className="size-4 text-muted-foreground"
+          className="size-5 text-primary"
           aria-hidden="true"
         />
         Người đang giữ
@@ -62,7 +62,7 @@ export function AssetHolderCard({
           onRetry={() => setAttempt((value) => value + 1)}
         />
       ) : current.holder ? (
-        <div className="space-y-1 text-sm">
+        <div className="space-y-1 text-sm sm:text-base">
           <p className="font-medium break-words">{current.holder.memberName}</p>
           <p className="text-muted-foreground">
             Nhận ngày{" "}
@@ -92,7 +92,7 @@ export function AssetHolderCard({
             )}
         </div>
       ) : (
-        <p className="text-sm text-muted-foreground">
+        <p className="text-sm text-muted-foreground sm:text-base">
           Chưa có cấp phát đang hoạt động.
         </p>
       )}

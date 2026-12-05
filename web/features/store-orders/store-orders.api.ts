@@ -65,8 +65,10 @@ export function getStoreOrderStats(
   farmId: string,
   from: string,
   to: string,
+  signal?: AbortSignal,
 ) {
   return request<{ data: StoreOrderStats }>("/store-orders/stats", {
     params: { farmId, from, to },
+    signal,
   });
 }

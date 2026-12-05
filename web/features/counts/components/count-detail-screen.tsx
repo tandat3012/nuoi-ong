@@ -432,13 +432,13 @@ function FarmCountDetailScreen({
           {actions.submit && (
             <StockDocumentReview kind="stock-counts" farmId={farmId} id={id} code={code} canSubmit canReject={false} lock={lock} onChanged={reload} onError={setActionError} buttonClassName={managementPrimaryActionClassName} />
           )}
-          {actions.reject && (
-            <StockDocumentReview kind="stock-counts" farmId={farmId} id={id} code={code} canSubmit={false} canReject lock={lock} onChanged={reload} onError={setActionError} />
-          )}
           {actions.confirm && (
             <Button onClick={() => void confirmCount()} disabled={lock.locked} className={`gap-2 ${managementPrimaryActionClassName}`}>
               <Check className="size-4" aria-hidden="true" />Xác nhận phiếu
             </Button>
+          )}
+          {actions.reject && (
+            <StockDocumentReview kind="stock-counts" farmId={farmId} id={id} code={code} canSubmit={false} canReject lock={lock} onChanged={reload} onError={setActionError} />
           )}
         </StockDocumentActionPanel>
       )}

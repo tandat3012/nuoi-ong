@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { RefreshCw, Plus, ScanLine, ArrowDownToLine, ArrowUpFromLine, ClipboardCheck, CalendarDays } from 'lucide-react';
 import { Badge } from '@/shared/components/ui/badge';
 import { Button } from '@/shared/components/ui/button';
+import { managementPrimaryActionClassName } from '@/shared/lib/management-ui';
 import { FarmSwitcher } from '@/features/auth/components/farm-switcher';
 import { NotificationBell } from '@/features/notifications';
 import { UserButton } from '@clerk/nextjs';
@@ -103,7 +104,7 @@ export function DashboardHeader({
               variant="default"
               size="sm"
               onClick={() => setQuickMenuOpen((prev) => !prev)}
-              className="h-10 gap-2 rounded-lg bg-[#d97706] px-4 text-sm font-semibold text-white shadow-sm hover:bg-[#b85f08]"
+              className={`h-10 gap-2 rounded-lg px-4 text-sm font-semibold ${managementPrimaryActionClassName}`}
               aria-expanded={quickMenuOpen}
               aria-haspopup="menu"
             >

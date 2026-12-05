@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { History } from "lucide-react";
 import { useAuthenticatedRequest } from "@/features/auth";
 import type { PaginatedResponse } from "@/shared/api/contracts";
 import { Button } from "@/shared/components/ui/button";
@@ -71,7 +72,10 @@ export function AssetHistory({
       className="min-w-0 rounded-xl border bg-card"
     >
       <div className="flex flex-wrap items-center justify-between gap-3 border-b p-4">
-        <h2 className="font-semibold">Lịch sử và xử lý</h2>
+        <h2 className="flex items-center gap-2 font-semibold">
+          <History className="size-5 text-primary" aria-hidden="true" />
+          Lịch sử và xử lý
+        </h2>
         <Button
           size="sm"
           variant="outline"

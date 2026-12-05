@@ -53,8 +53,17 @@ function FarmReceiptsPage({ farmId }: { farmId: string }) {
   const [searchQuery, setSearchQuery] = useState('');
 
   useEffect(() => {
+    const preset = receiptPresetFromQuery(searchParams);
+    if (!preset) return;
+    setPresetDraft(preset);
+    setEditing(null);
+    setCreating(true);
+  }, [searchParams]);
+
+  useEffect(() => {
+    if (receiptPresetFromQuery(searchParams)) return;
     startTransition(() => { setCreating(false); setEditing(null); });
-  }, [selectedId]);
+  }, [selectedId, searchParams]);
 
   const {
     filters,

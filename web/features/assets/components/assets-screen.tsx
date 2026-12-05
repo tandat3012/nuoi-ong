@@ -9,9 +9,13 @@ import { BeeLoader } from "@/shared/components/ui/bee-loader";
 export function AssetsScreen({
   id,
   assetCode,
+  initialItem,
+  initialTransfer,
 }: {
   id?: string;
   assetCode?: string;
+  initialItem?: { id: string; label: string };
+  initialTransfer?: { warehouse: { id: string; label: string } };
 }) {
   const { selectedFarmId, data, isLoading, error } = useAuthContext();
   if (isLoading) return <BeeLoader label="Đang tải thông tin trang trại…" />;
@@ -32,8 +36,9 @@ export function AssetsScreen({
       identity={assetCode ?? id ?? ""}
       byCode={assetCode !== undefined}
       roles={roles}
+      initialTransfer={initialTransfer}
     />
   ) : (
-    <AssetList key={selectedFarmId} farmId={selectedFarmId} roles={roles} />
+    <AssetList key={selectedFarmId} farmId={selectedFarmId} roles={roles} initialItem={initialItem} initialTransfer={initialTransfer} />
   );
 }

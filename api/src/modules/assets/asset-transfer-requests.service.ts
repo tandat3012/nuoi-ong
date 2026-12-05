@@ -56,6 +56,8 @@ export interface AssetTransferRequestFilters extends PaginationParams {
   clerkUserId: string;
   status?: (typeof documentStatus.enumValues)[number];
   assetId?: string;
+  dateFrom?: string;
+  dateTo?: string;
 }
 
 const fromLocations = alias(locations, 'transfer_from_locations');
@@ -100,6 +102,10 @@ export class AssetTransferRequestsService {
       conditions.push(eq(assetTransferRequests.status, filters.status));
     if (filters.assetId)
       conditions.push(eq(assetTransferRequests.assetId, filters.assetId));
+    if (filters.dateFrom)
+      conditions.push(sql`${assetTransferRequests.createdAt} >= (${filters.dateFrom}::date::timestamp AT TIME ZONE 'Asia/Ho_Chi_Minh')`);
+    if (filters.dateTo)
+      conditions.push(sql`${assetTransferRequests.createdAt} < ((${filters.dateTo}::date + 1)::timestamp AT TIME ZONE 'Asia/Ho_Chi_Minh')`);
     const where = and(...conditions);
     const [data, [total]] = await Promise.all([
       this.detailQuery()

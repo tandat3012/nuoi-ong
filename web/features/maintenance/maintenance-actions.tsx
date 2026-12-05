@@ -117,13 +117,13 @@ export function MaintenanceActions({
           key={value}
           variant={
             value === "cancel" || value === "return-receipt/reject"
-              ? "ghost"
+              ? "outline"
               : "default"
           }
           size="sm"
           className={
             value === "cancel" || value === "return-receipt/reject"
-              ? "min-h-9 text-muted-foreground hover:text-destructive"
+              ? "min-h-9 border-destructive/40 text-destructive hover:bg-destructive/10 hover:text-destructive"
               : "min-h-9"
           }
           onClick={() => {
