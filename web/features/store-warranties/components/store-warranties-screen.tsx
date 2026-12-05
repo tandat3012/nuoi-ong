@@ -15,6 +15,7 @@ import { BeeLoader } from "@/shared/components/ui/bee-loader";
 import { Button } from "@/shared/components/ui/button";
 import { ErrorAlert } from "@/shared/components/ui/error-alert";
 import { Input } from "@/shared/components/ui/input";
+import { FieldError } from "@/shared/components/ui/field-error";
 import { PageHeader } from "@/shared/components/ui/page-header";
 import { Select } from "@/shared/components/ui/select";
 import { Textarea } from "@/shared/components/ui/textarea";
@@ -287,9 +288,45 @@ function CreateWarranty({
   const units = lineAssets(order?.deliveredAssets, line);
   const coverage = line ? warrantyCoverage(order?.order.completedAt, line.warrantyMonths) : null;
 
+  const [formErrors, setFormErrors] = useState<Record<string, string>>({});
+  const clearFormError = (field: string) => {
+    setFormErrors((prev) => {
+      if (!(field in prev)) return prev;
+      const next = { ...prev };
+      delete next[field];
+      return next;
+    });
+  };
+
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!order || !line || busy) return;
+    if (!order || busy) return;
+    const nextErrors: Record<string, string> = {};
+    if (!line) {
+      nextErrors.lineId = "Vui lòng chọn sản phẩm trong đơn.";
+    }
+    if (units.length > 0 && !form.assetId) {
+      nextErrors.assetId = "Vui lòng chọn tài sản (mã/serial) khách mang đến.";
+    } else if (!units.length && line) {
+      const qty = Number(form.quantity);
+      if (!form.quantity.trim() || !Number.isInteger(qty) || qty < 1) {
+        nextErrors.quantity = "Số lượng phải là số nguyên từ 1 trở lên.";
+      } else if (qty > line.quantity) {
+        nextErrors.quantity = `Số lượng không được vượt quá số đã mua (${line.quantity}).`;
+      }
+    }
+    if (!form.issueDescription.trim()) {
+      nextErrors.issueDescription = "Vui lòng nhập mô tả lỗi khách báo.";
+    } else if (form.issueDescription.trim().length > 4000) {
+      nextErrors.issueDescription = "Mô tả lỗi không được quá 4.000 ký tự.";
+    }
+    if (Object.keys(nextErrors).length > 0) {
+      setFormErrors(nextErrors);
+      setError(null);
+      return;
+    }
+    setFormErrors({});
+    if (!line) return;
     setBusy(true);
     setError(null);
     try {
@@ -321,30 +358,71 @@ function CreateWarranty({
       </div>
       {error && <p role="alert" className="text-sm font-semibold text-destructive">{error}</p>}
       {order && (
-        <form onSubmit={submit} className="grid gap-3 md:grid-cols-2">
+        <form noValidate onSubmit={submit} className="grid gap-3 md:grid-cols-2">
           <p className="text-sm md:col-span-2">
             Đơn <strong>{order.order.code}</strong> · {order.customer.fullName ?? order.order.recipientName} · giao thành công {date(order.order.completedAt)}{" "}
             <Link href={`/store-orders/${order.order.id}`} className="underline">Xem đơn</Link>
           </p>
-          <Select aria-label="Dòng sản phẩm" required value={form.lineId} onChange={(event) => setForm({ ...form, lineId: event.target.value, assetId: "" })}>
-            <option value="">Chọn sản phẩm trong đơn</option>
-            {order.items.map((item) => (
-              <option key={item.id} value={item.id}>
-                {item.productName} — {item.variantName} (đã mua {item.quantity})
-              </option>
-            ))}
-          </Select>
-          {units.length ? (
-            <Select aria-label="Tài sản đã giao" required value={form.assetId} onChange={(event) => setForm({ ...form, assetId: event.target.value })}>
-              <option value="">Chọn tài sản (mã/serial) khách mang đến</option>
-              {units.map((asset) => (
-                <option key={asset.id} value={asset.id}>
-                  {asset.assetCode}{asset.serialNumber ? ` · Serial ${asset.serialNumber}` : ""}
+          <div className="space-y-1">
+            <Select
+              aria-label="Dòng sản phẩm"
+              required
+              hasError={!!formErrors.lineId}
+              value={form.lineId}
+              onChange={(event) => {
+                setForm({ ...form, lineId: event.target.value, assetId: "" });
+                clearFormError("lineId");
+                clearFormError("assetId");
+                clearFormError("quantity");
+              }}
+            >
+              <option value="">Chọn sản phẩm trong đơn</option>
+              {order.items.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.productName} — {item.variantName} (đã mua {item.quantity})
                 </option>
               ))}
             </Select>
+            <FieldError message={formErrors.lineId} />
+          </div>
+          {units.length ? (
+            <div className="space-y-1">
+              <Select
+                aria-label="Tài sản đã giao"
+                required
+                hasError={!!formErrors.assetId}
+                value={form.assetId}
+                onChange={(event) => {
+                  setForm({ ...form, assetId: event.target.value });
+                  clearFormError("assetId");
+                }}
+              >
+                <option value="">Chọn tài sản (mã/serial) khách mang đến</option>
+                {units.map((asset) => (
+                  <option key={asset.id} value={asset.id}>
+                    {asset.assetCode}{asset.serialNumber ? ` · Serial ${asset.serialNumber}` : ""}
+                  </option>
+                ))}
+              </Select>
+              <FieldError message={formErrors.assetId} />
+            </div>
           ) : (
-            <Input aria-label="Số lượng" type="number" min={1} max={line?.quantity} required value={form.quantity} onChange={(event) => setForm({ ...form, quantity: event.target.value })} />
+            <div className="space-y-1">
+              <Input
+                aria-label="Số lượng"
+                type="number"
+                min={1}
+                max={line?.quantity}
+                required
+                hasError={!!formErrors.quantity}
+                value={form.quantity}
+                onChange={(event) => {
+                  setForm({ ...form, quantity: event.target.value });
+                  clearFormError("quantity");
+                }}
+              />
+              <FieldError message={formErrors.quantity} />
+            </div>
           )}
           {coverage && <p className="text-sm text-muted-foreground md:col-span-2">{coverage.label}</p>}
           <Select aria-label="Loại yêu cầu" value={coverage?.inWarranty ? form.kind : "PAID_REPAIR"} disabled={!coverage?.inWarranty} onChange={(event) => setForm({ ...form, kind: event.target.value as WarrantyKind })}>
@@ -352,8 +430,22 @@ function CreateWarranty({
             <option value="PAID_REPAIR">Sửa có phí</option>
           </Select>
           <Input aria-label="Cách nhận sản phẩm" placeholder="Cách nhận sản phẩm (khách mang đến, shipper nhận…)" value={form.intakeNote} onChange={(event) => setForm({ ...form, intakeNote: event.target.value })} />
-          <Textarea aria-label="Mô tả lỗi" required maxLength={4000} placeholder="Mô tả lỗi khách báo" value={form.issueDescription} onChange={(event) => setForm({ ...form, issueDescription: event.target.value })} className="md:col-span-2" />
-          <Button type="submit" disabled={busy || !line || (units.length > 0 && !form.assetId) || !form.issueDescription.trim()} className="md:col-span-2">
+          <div className="space-y-1 md:col-span-2">
+            <Textarea
+              aria-label="Mô tả lỗi"
+              required
+              maxLength={4000}
+              hasError={!!formErrors.issueDescription}
+              placeholder="Mô tả lỗi khách báo"
+              value={form.issueDescription}
+              onChange={(event) => {
+                setForm({ ...form, issueDescription: event.target.value });
+                clearFormError("issueDescription");
+              }}
+            />
+            <FieldError message={formErrors.issueDescription} />
+          </div>
+          <Button type="submit" disabled={busy} className="md:col-span-2">
             {busy ? "Đang lưu..." : "Tạo yêu cầu"}
           </Button>
         </form>

@@ -11,9 +11,10 @@ import {
   DialogTitle,
 } from "@/shared/components/ui/dialog";
 import { ErrorAlert } from "@/shared/components/ui/error-alert";
+import { FieldError } from "@/shared/components/ui/field-error";
 import { Textarea } from "@/shared/components/ui/textarea";
 import { updateMember } from "../personnel.api";
-import { personnelError } from "../personnel.logic";
+import { personnelError, validateWorkProfileFields } from "../personnel.logic";
 import type { PersonnelDetail, WorkProfile } from "../types";
 import {
   RoleFields,
@@ -70,6 +71,15 @@ export function PersonnelEdit({
   const [confirmed, setConfirmed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const clearFieldError = (field: string) => {
+    setFieldErrors((prev) => {
+      if (!(field in prev)) return prev;
+      const next = { ...prev };
+      delete next[field];
+      return next;
+    });
+  };
   useEffect(() => {
     if (error) errorFocus.current?.focus();
   }, [error]);
@@ -87,6 +97,22 @@ export function PersonnelEdit({
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy) return;
+    const nextErrors: Record<string, string> = {};
+    if (kind === "profile") {
+      Object.assign(nextErrors, validateWorkProfileFields(profile));
+    }
+    if (needsRoles) {
+      if (!roles.length) nextErrors.roleCodes = "Vui lòng chọn ít nhất một quyền trong trại.";
+      else if (roles.length > 3) nextErrors.roleCodes = "Chỉ được chọn tối đa 3 quyền trong trại.";
+    }
+    if (needsConfirmation && !confirmed) {
+      nextErrors.confirmed = "Vui lòng tích xác nhận trước khi lưu thay đổi.";
+    }
+    if (Object.keys(nextErrors).length > 0) {
+      setFieldErrors(nextErrors);
+      setError(null);
+      return;
+    }
     const input =
       kind === "profile"
         ? profile
@@ -106,11 +132,16 @@ export function PersonnelEdit({
               };
     setBusy(true);
     setError(null);
+    setFieldErrors({});
     try {
       await updateMember(request, farmId, member.memberId, kind, input);
       if (alive.current) onSaved();
     } catch (cause) {
-      if (alive.current) setError(personnelError(cause).message);
+      if (alive.current) {
+        const parsed = personnelError(cause);
+        setError(parsed.message);
+        setFieldErrors(parsed.fieldErrors);
+      }
     } finally {
       if (alive.current) setBusy(false);
     }
@@ -146,17 +177,28 @@ export function PersonnelEdit({
             cho tư cách thành viên trong trại này.
           </DialogDescription>
         </DialogHeader>
-        <form onSubmit={submit} className="space-y-5">
+        <form noValidate onSubmit={submit} className="space-y-5">
           <fieldset disabled={busy} className="min-w-0 space-y-5">
             {kind === "profile" && (
-              <WorkProfileFields value={profile} onChange={setProfile} />
+              <WorkProfileFields
+                value={profile}
+                onChange={(next) => {
+                  setProfile(next);
+                  setFieldErrors({});
+                }}
+                errors={fieldErrors}
+              />
             )}
             {needsRoles && (
               <>
                 <RoleFields
                   value={roles}
-                  onChange={setRoles}
+                  onChange={(next) => {
+                    setRoles(next);
+                    clearFieldError("roleCodes");
+                  }}
                   canAssignOwner={canAssignOwner}
+                  error={fieldErrors.roleCodes}
                 />
                 <p className="text-sm text-muted-foreground">
                   Lưu sẽ thay thế các quyền farm hiện tại của thành viên. Quyền
@@ -175,7 +217,11 @@ export function PersonnelEdit({
               <WorkplaceFields
                 farmId={farmId}
                 value={workplaces}
-                onChange={setWorkplaces}
+                onChange={(next) => {
+                  setWorkplaces(next);
+                  clearFieldError("warehouseIds");
+                }}
+                error={fieldErrors.warehouseIds}
               />
             )}
             {kind === "status" && (
@@ -206,19 +252,25 @@ export function PersonnelEdit({
               </>
             )}
             {needsConfirmation && (
-              <label className="flex items-start gap-2 text-sm">
-                <input
-                  type="checkbox"
-                  required
-                  className="mt-1"
-                  checked={confirmed}
-                  onChange={(event) => setConfirmed(event.target.checked)}
-                />
-                <span>
-                  Tôi xác nhận thay đổi quyền truy cập của thành viên tại{" "}
-                  {farmName}.
-                </span>
-              </label>
+              <div className="space-y-1">
+                <label className="flex items-start gap-2 text-sm">
+                  <input
+                    type="checkbox"
+                    required
+                    className="mt-1"
+                    checked={confirmed}
+                    onChange={(event) => {
+                      setConfirmed(event.target.checked);
+                      clearFieldError("confirmed");
+                    }}
+                  />
+                  <span>
+                    Tôi xác nhận thay đổi quyền truy cập của thành viên tại{" "}
+                    {farmName}.
+                  </span>
+                </label>
+                <FieldError id="personnel-confirm-error" message={fieldErrors.confirmed} />
+              </div>
             )}
           </fieldset>
           {error && (
@@ -236,10 +288,6 @@ export function PersonnelEdit({
                 kind === "status" && !reactivating ? "destructive" : "default"
               }
               isLoading={busy}
-              disabled={
-                (needsRoles && !roles.length) ||
-                (needsConfirmation && !confirmed)
-              }
             >
               Lưu thay đổi
             </Button>

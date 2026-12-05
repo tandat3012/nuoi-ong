@@ -12,6 +12,7 @@ import {
   DialogTitle,
 } from "@/shared/components/ui/dialog";
 import { ErrorAlert } from "@/shared/components/ui/error-alert";
+import { validateFormControls } from "@/shared/lib/form-validation";
 import { assetError, maintenanceValidationField } from "../asset.logic";
 
 export type AssetWriteError = ReturnType<typeof assetError> | null;
@@ -100,11 +101,22 @@ export function AssetMutationDialog({
         </div>
 
         <form
+          noValidate
           className="flex min-h-0 flex-1 flex-col"
           onSubmit={async (event) => {
             event.preventDefault();
             if (busy.current || disabled || error?.reloadRequired) return;
             const form = event.currentTarget;
+            const { firstInvalid, messages } = validateFormControls(form);
+            if (messages.length > 0) {
+              onError({
+                message: messages.join(" "),
+                reloadRequired: false,
+                maintenanceConflict: false,
+              });
+              firstInvalid?.focus();
+              return;
+            }
             const data = new FormData(form);
             busy.current = true;
             setPending(true);

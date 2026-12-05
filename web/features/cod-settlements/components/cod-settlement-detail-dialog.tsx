@@ -8,6 +8,7 @@ import { BeeLoader } from "@/shared/components/ui/bee-loader";
 import { Button } from "@/shared/components/ui/button";
 import { useConfirm } from "@/shared/components/ui/confirm-dialog";
 import { ErrorAlert } from "@/shared/components/ui/error-alert";
+import { FieldError } from "@/shared/components/ui/field-error";
 import { Input } from "@/shared/components/ui/input";
 import {
   Sheet,
@@ -446,19 +447,29 @@ export function CodSettlementDetailDialog({
 
             {rejecting && (
               <form
+                noValidate
                 onSubmit={(event) => void handleReject(event)}
                 className="space-y-3 rounded-lg border border-destructive/30 bg-destructive/5 p-3.5"
               >
                 <label className="block space-y-1">
-                  <span className="font-medium">Lý do từ chối *</span>
+                  <span className="font-medium">
+                    Lý do từ chối <span className="text-destructive">*</span>
+                  </span>
                   <Textarea
                     value={reason}
-                    onChange={(event) => setReason(event.target.value)}
+                    hasError={Boolean(actionError && !reason.trim())}
+                    onChange={(event) => {
+                      setReason(event.target.value);
+                      if (actionError) setActionError(null);
+                    }}
                     required
                     minLength={1}
                     maxLength={1000}
                     placeholder="Ví dụ: Thiếu tiền mặt đơn DH000012, vui lòng kiểm tra lại"
                     disabled={isBusy}
+                  />
+                  <FieldError
+                    message={actionError && !reason.trim() ? actionError : null}
                   />
                 </label>
                 <div className="flex flex-wrap justify-end gap-2">

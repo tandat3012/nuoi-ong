@@ -11,9 +11,12 @@ import {
   type IssueDraftTrackingMode,
 } from "../types/issue";
 import {
+  hasIssueDraftFieldErrors,
   preservesIssueItemTotals,
   splitIssueQuantity,
   supportsIssueDraftEdit,
+  validateIssueDraftFields,
+  type IssueDraftFieldErrors,
 } from "./issue-draft.logic";
 import { AddLineTile } from "@/shared/components/ui/add-line-tile";
 import { IssueDraftPicker, type IssueChoice } from "./issue-draft-picker";
@@ -28,6 +31,7 @@ import { Textarea } from "@/shared/components/ui/textarea";
 import { Select } from "@/shared/components/ui/select";
 import { Input } from "@/shared/components/ui/input";
 import { DateInput } from "@/shared/components/ui/date-input";
+import { FieldError } from "@/shared/components/ui/field-error";
 import {
   DOCUMENT_CODE_HINT,
   documentCodeLabel,
@@ -91,6 +95,7 @@ export function IssueDraftForm({
   );
   const [note, setNote] = useState(initial?.issue.note ?? "");
   const [linkedError, setLinkedError] = useState<string | null>(null);
+  const [submittedOnce, setSubmittedOnce] = useState(false);
   const isLinkedSale =
     initial?.issue.issueType === "SALE" && Boolean(initial.issue.orderId);
 
@@ -219,35 +224,42 @@ export function IssueDraftForm({
       </div>
     );
 
+  const buildInput = (): CreateIssueInput => ({
+    warehouseId: warehouse?.id ?? "",
+    issueDate: date || undefined,
+    issueType,
+    maintenanceRecordId: issueType === "MAINTENANCE" ? maintenanceRecordId : null,
+    recipientMemberId: issueType === "SALE" ? null : (recipient?.id ?? null),
+    reason: reason.trim() || null,
+    note: note.trim() || null,
+    ...(isOwner ? numberingOptionsPayload(numbering) : {}),
+    items: lines.map((line) => ({
+      itemId: line.id,
+      quantity: line.trackingMode === "ASSET" ? "1" : line.quantity.trim(),
+      note: line.note.trim() || null,
+      ...(line.trackingMode === "LOT" ? { lotId: line.lot?.id ?? "" } : {}),
+      ...(line.trackingMode === "ASSET" ? { assetId: line.asset?.id ?? "" } : {}),
+    })),
+  });
+
+  const fieldErrors: IssueDraftFieldErrors = submittedOnce
+    ? validateIssueDraftFields(
+        buildInput(),
+        lines.map((line) => line.trackingMode),
+      )
+    : { lines: {} };
+
   return (
     <form
       noValidate
       className="space-y-6 pb-12"
       onSubmit={(event) => {
         event.preventDefault();
-        const input: CreateIssueInput = {
-          warehouseId: warehouse?.id ?? "",
-          issueDate: date || undefined,
-          issueType,
-          maintenanceRecordId:
-            issueType === "MAINTENANCE" ? maintenanceRecordId : null,
-          recipientMemberId: issueType === "SALE" ? null : (recipient?.id ?? null),
-          reason: reason.trim() || null,
-          note: note.trim() || null,
-          ...(isOwner ? numberingOptionsPayload(numbering) : {}),
-          items: lines.map((line) => ({
-            itemId: line.id,
-            quantity:
-              line.trackingMode === "ASSET" ? "1" : line.quantity.trim(),
-            note: line.note.trim() || null,
-            ...(line.trackingMode === "LOT"
-              ? { lotId: line.lot?.id ?? "" }
-              : {}),
-            ...(line.trackingMode === "ASSET"
-              ? { assetId: line.asset?.id ?? "" }
-              : {}),
-          })),
-        };
+        setSubmittedOnce(true);
+        const input = buildInput();
+        const trackingModes = lines.map((line) => line.trackingMode);
+        const nextErrors = validateIssueDraftFields(input, trackingModes);
+        if (hasIssueDraftFieldErrors(nextErrors)) return;
         if (
           isLinkedSale &&
           !preservesIssueItemTotals(
@@ -258,7 +270,7 @@ export function IssueDraftForm({
           setLinkedError("Tổng số lượng của từng vật tư phải giữ nguyên khi phân bổ lại lô.");
           return;
         }
-        void submit(input, lines.map((line) => line.trackingMode));
+        void submit(input, trackingModes);
       }}
     >
       <PageHeader
@@ -303,10 +315,12 @@ export function IssueDraftForm({
               <DateInput
                 id="issue-date"
                 value={date}
+                hasError={!!fieldErrors.issueDate}
                 readOnly={isLinkedSale}
                 onValueChange={(value) => setDate(value)}
                 className="w-full text-xs"
               />
+              <FieldError message={fieldErrors.issueDate} className="mt-1" />
               <p className="mt-1 text-[0.6875rem] text-muted-foreground">
                 Để trống để dùng ngày hiện tại khi tạo phiếu.
               </p>
@@ -319,7 +333,9 @@ export function IssueDraftForm({
             )}
 
             <div>
-              <label className="mb-1 block text-xs font-semibold text-foreground">Kho xuất *</label>
+              <label className="mb-1 block text-xs font-semibold text-foreground">
+                Kho xuất <span className="text-destructive">*</span>
+              </label>
               <IssueDraftPicker
                 farmId={farmId}
                 kind="warehouse"
@@ -327,6 +343,7 @@ export function IssueDraftForm({
                 disabled={isLinkedSale}
                 onSelect={(choice) => select("warehouse", choice)}
               />
+              <FieldError message={fieldErrors.warehouseId} className="mt-1" />
             </div>
 
             <div>
@@ -411,12 +428,13 @@ export function IssueDraftForm({
           </div>
 
           {issueType === "MAINTENANCE" && (
-            <div className="pt-2">
+            <div className="space-y-1 pt-2">
               <IssueMaintenancePicker
                 farmId={farmId}
                 selectedId={maintenanceRecordId}
                 onSelect={setMaintenanceRecordId}
               />
+              <FieldError message={fieldErrors.maintenanceRecordId} />
             </div>
           )}
         </section>
@@ -435,11 +453,14 @@ export function IssueDraftForm({
             </span>
           </div>
 
+          <FieldError message={fieldErrors.items} />
           <div className="grid gap-4 lg:grid-cols-2">
-            {lines.map((line, index) => (
+            {lines.map((line, index) => {
+              const lineErr = fieldErrors.lines[index];
+              return (
               <fieldset
                 key={line.rowKey}
-                className="relative min-w-0 space-y-3 rounded-lg border border-border bg-background p-4 shadow-2xs transition-colors"
+                className={`relative min-w-0 space-y-3 rounded-lg border bg-background p-4 shadow-2xs transition-colors ${lineErr ? "border-destructive/60" : "border-border"}`}
               >
                 <legend className="sr-only">Dòng {index + 1}</legend>
                 
@@ -495,6 +516,7 @@ export function IssueDraftForm({
                       selected={line.lot}
                       onSelect={(lot) => updateLine(line.rowKey, { lot })}
                     />
+                    <FieldError message={lineErr?.lotId} />
                   </div>
                 )}
 
@@ -512,6 +534,7 @@ export function IssueDraftForm({
                         .map((row) => row.asset!.id)}
                       onSelect={(asset) => updateLine(line.rowKey, { asset })}
                     />
+                    <FieldError message={lineErr?.assetId} />
                   </div>
                 )}
 
@@ -521,7 +544,7 @@ export function IssueDraftForm({
                       htmlFor={`quantity-${line.rowKey}`}
                       className="mb-1 block text-xs font-semibold text-foreground"
                     >
-                      Số lượng *
+                      Số lượng <span className="text-destructive">*</span>
                     </label>
                     <Input
                       id={`quantity-${line.rowKey}`}
@@ -529,6 +552,7 @@ export function IssueDraftForm({
                       inputMode="decimal"
                       autoComplete="off"
                       required
+                      hasError={!!lineErr?.quantity}
                       value={line.trackingMode === "ASSET" ? "1" : line.quantity}
                       readOnly={isLinkedSale || line.trackingMode === "ASSET"}
                       onChange={(event) =>
@@ -536,6 +560,7 @@ export function IssueDraftForm({
                       }
                       className="h-8 text-xs font-medium tabular-nums"
                     />
+                    <FieldError message={lineErr?.quantity} className="mt-1" />
                   </div>
 
                   <div>
@@ -548,6 +573,7 @@ export function IssueDraftForm({
                     <Input
                       id={`note-${line.rowKey}`}
                       value={line.note}
+                      hasError={!!lineErr?.note}
                       readOnly={isLinkedSale}
                       onChange={(event) =>
                         updateLine(line.rowKey, { note: event.target.value })
@@ -556,6 +582,7 @@ export function IssueDraftForm({
                       placeholder="Ghi chú vật tư..."
                       className="h-8 text-xs"
                     />
+                    <FieldError message={lineErr?.note} className="mt-1" />
                   </div>
                 </div>
 
@@ -585,7 +612,8 @@ export function IssueDraftForm({
                   </div>
                 )}
               </fieldset>
-            ))}
+              );
+            })}
 
             {!isLinkedSale && (
               <AddLineTile label="Thêm vật tư xuất kho">
