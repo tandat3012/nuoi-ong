@@ -1,6 +1,7 @@
 "use client";
 
-import { useAuthContext } from "@/features/auth";
+import { useAuthContext, useFarmMembership } from "@/features/auth";
+import { ReportQuestion } from "@/features/reports";
 import { useCallback, useState } from "react";
 import { STORE_MANAGE_ROLES, hasAnyRole } from "@/features/auth/farm-roles";
 import { ErrorAlert } from "@/shared/components/ui/error-alert";
@@ -75,11 +76,8 @@ export function StoreOrderCustomerScreen({ userId }: { userId: string }) {
 }
 
 export function StoreOrderReportsScreen() {
-  const { data, selectedFarmId } = useAuthContext();
-  const membership = data.memberships.find(
-    ({ farm }) => farm.id === selectedFarmId,
-  );
-  if (!membership || !canManageOrders(membership.roles))
+  const { membership, canManageStore, isStoreFarm } = useFarmMembership();
+  if (!membership || !canManageStore)
     return (
       <ErrorAlert message="Chỉ quản trị viên, chủ trại hoặc quản lý cửa hàng mới được xem báo cáo bán hàng." />
     );
@@ -93,6 +91,15 @@ export function StoreOrderReportsScreen() {
           </Badge>
         }
         description="Tổng quan hiệu quả bán hàng của cửa hàng theo thời gian."
+      />
+      <ReportQuestion
+        key={`ai-${membership.farm.id}`}
+        farmId={membership.farm.id}
+        warehouses={[]}
+        canManageWarehouse={false}
+        canManageStore={canManageStore}
+        isStoreFarm={isStoreFarm}
+        mode="store"
       />
       <StoreOrderReports key={membership.farm.id} farmId={membership.farm.id} />
     </div>
