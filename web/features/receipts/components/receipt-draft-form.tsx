@@ -4,7 +4,13 @@ import { useState } from "react";
 import { Trash2 } from "lucide-react";
 import { useSaveReceiptDraft } from "../hooks/use-save-receipt-draft";
 import { useFarmMembership } from "@/features/auth/hooks/use-farm-membership";
-import { expiryBeforeManufactured, type ReceiptPreset } from "./receipt-draft.logic";
+import {
+  expiryBeforeManufactured,
+  hasReceiptDraftFieldErrors,
+  validateReceiptDraftFields,
+  type ReceiptDraftFieldErrors,
+  type ReceiptPreset,
+} from "./receipt-draft.logic";
 import type { ReceiptDraftInitial } from "../types/receipt";
 import {
   ReceiptDraftPicker,
@@ -21,6 +27,7 @@ import { Textarea } from "@/shared/components/ui/textarea";
 import { Input } from "@/shared/components/ui/input";
 import { Select } from "@/shared/components/ui/select";
 import { DateInput } from "@/shared/components/ui/date-input";
+import { FieldError } from "@/shared/components/ui/field-error";
 import { formatVndCurrency } from "@/shared/lib/currency";
 import {
   DOCUMENT_CODE_HINT,
@@ -122,6 +129,7 @@ export function ReceiptDraftForm({
     numberingDraft(initial?.detail.receipt),
   );
   const [note, setNote] = useState(initial?.detail.receipt.note ?? "");
+  const [submittedOnce, setSubmittedOnce] = useState(false);
   const [lines, setLines] = useState<DraftLine[]>(() =>
     initial
       ? initial.detail.items.map((line) => {
@@ -221,45 +229,55 @@ export function ReceiptDraftForm({
     return sum + (line.trackingMode === "ASSET" ? 1 : Number(line.quantity) || 0);
   }, 0);
 
+  const buildInput = () => ({
+    warehouseId: warehouse?.id ?? "",
+    supplierId: supplier?.id ?? null,
+    receiptDate: date || undefined,
+    note: note.trim() || null,
+    ...(isOwner ? numberingOptionsPayload(numbering) : {}),
+    items: lines.map((line) => ({
+      lineId: line.lineId,
+      itemId: line.id,
+      quantity: line.trackingMode === "ASSET" ? "1" : line.quantity.trim(),
+      unitPrice: line.unitPrice.trim() || "0",
+      note: line.note.trim() || null,
+      ...(line.trackingMode === "LOT" && line.lotMode === "existing"
+        ? { lotId: line.lotId ?? "" }
+        : line.trackingMode === "LOT"
+          ? {
+              supplierLotNumber: line.supplierLotNumber.trim() || undefined,
+              manufacturedDate: line.manufacturedDate || undefined,
+              expiryDate: line.expiryDate || undefined,
+            }
+          : {}),
+      ...(line.trackingMode === "ASSET"
+        ? {
+            assetCode: line.assetCode.trim(),
+            serialNumber: line.serialNumber.trim() || undefined,
+            locationId: line.locationId ?? undefined,
+            ...(line.assetId ? { assetCondition: line.assetCondition } : {}),
+          }
+        : {}),
+    })),
+  });
+
+  const fieldErrors: ReceiptDraftFieldErrors = submittedOnce
+    ? validateReceiptDraftFields(buildInput(), Boolean(initial?.detail.orderReturn))
+    : { lines: {} };
+
   return (
     <form
       noValidate
       onSubmit={(event) => {
         event.preventDefault();
-        void submit({
-          warehouseId: warehouse?.id ?? "",
-          supplierId: supplier?.id ?? null,
-          receiptDate: date || undefined,
-          note: note.trim() || null,
-          ...(isOwner ? numberingOptionsPayload(numbering) : {}),
-          items: lines.map((line) => ({
-            lineId: line.lineId,
-            itemId: line.id,
-            quantity:
-              line.trackingMode === "ASSET" ? "1" : line.quantity.trim(),
-            unitPrice: line.unitPrice.trim() || "0",
-            note: line.note.trim() || null,
-            ...(line.trackingMode === "LOT" && line.lotMode === "existing"
-              ? { lotId: line.lotId ?? "" }
-              : line.trackingMode === "LOT"
-                ? {
-                  supplierLotNumber: line.supplierLotNumber.trim() || undefined,
-                  manufacturedDate: line.manufacturedDate || undefined,
-                  expiryDate: line.expiryDate || undefined,
-                }
-                : {}),
-            ...(line.trackingMode === "ASSET"
-              ? {
-                assetCode: line.assetCode.trim(),
-                serialNumber: line.serialNumber.trim() || undefined,
-                locationId: line.locationId ?? undefined,
-                ...(line.assetId
-                  ? { assetCondition: line.assetCondition }
-                  : {}),
-              }
-              : {}),
-          })),
-        }, initial?.detail.orderReturn);
+        setSubmittedOnce(true);
+        const input = buildInput();
+        const nextErrors = validateReceiptDraftFields(
+          input,
+          Boolean(initial?.detail.orderReturn),
+        );
+        if (hasReceiptDraftFieldErrors(nextErrors)) return;
+        void submit(input, initial?.detail.orderReturn);
       }}
       className="space-y-4"
     >
@@ -296,9 +314,11 @@ export function ReceiptDraftForm({
               Ngày nhập
               <DateInput
                 value={date}
+                hasError={!!fieldErrors.receiptDate}
                 onValueChange={(value) => setDate(value)}
                 className="w-full"
               />
+              <FieldError message={fieldErrors.receiptDate} />
             </label>
             {isOwner && (
               <NumberingOptionsFields value={numbering} onChange={setNumbering} />
@@ -306,7 +326,7 @@ export function ReceiptDraftForm({
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-1">
-              Kho nhập *
+              Kho nhập <span className="text-destructive">*</span>
               <ReceiptDraftPicker
                 farmId={farmId}
                 kind="warehouse"
@@ -314,6 +334,7 @@ export function ReceiptDraftForm({
                 placeholder="Tìm kho theo mã hoặc tên..."
                 onSelect={(choice) => select("warehouse", choice)}
               />
+              <FieldError message={fieldErrors.warehouseId} />
             </div>
             <div className="space-y-1">
               <div className="flex items-baseline justify-between gap-2">
@@ -351,11 +372,14 @@ export function ReceiptDraftForm({
           <h2 className="text-base font-semibold">
             Hàng hóa nhập{lines.length > 0 && ` (${lines.length})`}
           </h2>
+          <FieldError message={fieldErrors.items} />
           <div className="grid gap-4 lg:grid-cols-2">
-            {lines.map((line) => (
+            {lines.map((line, lineIndex) => {
+              const lineErr = fieldErrors.lines[lineIndex];
+              return (
               <div
                 key={line.rowKey}
-                className="flex flex-col gap-3 rounded-xl border border-border bg-card p-4 shadow-2xs hover:border-primary/40 transition-all"
+                className={`flex flex-col gap-3 rounded-xl border bg-card p-4 shadow-2xs transition-all ${lineErr ? "border-destructive/60" : "border-border hover:border-primary/40"}`}
               >
                 <div className="flex items-start justify-between gap-2 border-b border-border/50 pb-2.5">
                   <div className="space-y-1">
@@ -391,11 +415,12 @@ export function ReceiptDraftForm({
                     </div>
                   ) : (
                     <label className="space-y-1 text-xs font-medium">
-                      <span>Số lượng *</span>
+                      <span>Số lượng <span className="text-destructive">*</span></span>
                       <Input
                         aria-label={`Số lượng ${line.label}`}
                         required
                         inputMode="decimal"
+                        hasError={!!lineErr?.quantity}
                         value={line.quantity}
                         onChange={(event) =>
                           setLines((previous) =>
@@ -408,6 +433,7 @@ export function ReceiptDraftForm({
                         }
                         className="w-full text-xs"
                       />
+                      <FieldError message={lineErr?.quantity} />
                     </label>
                   )}
                   <label className="space-y-1 text-xs font-medium">
@@ -415,6 +441,7 @@ export function ReceiptDraftForm({
                     <Input
                       aria-label={`Đơn giá ${line.label}`}
                       inputMode="decimal"
+                      hasError={!!lineErr?.unitPrice}
                       value={line.unitPrice}
                       onChange={(event) =>
                         setLines((previous) =>
@@ -427,6 +454,7 @@ export function ReceiptDraftForm({
                       }
                       className="w-full text-xs"
                     />
+                    <FieldError message={lineErr?.unitPrice} />
                   </label>
                   {Number(line.quantity) > 0 && Number(line.unitPrice) > 0 && (
                     <div className="sm:col-span-2 flex items-center justify-between text-xs pt-1 px-1 text-muted-foreground bg-muted/30 p-2 rounded-md">
@@ -474,6 +502,7 @@ export function ReceiptDraftForm({
                       placeholder="Chọn lô..."
                       onSelect={(choice) => select("lot", choice, line.rowKey)}
                     />
+                    <FieldError message={lineErr?.lotId} />
                   </div>
                 )}
                 {line.trackingMode === "LOT" && line.lotMode === "new" && (
@@ -580,10 +609,11 @@ export function ReceiptDraftForm({
                 {line.trackingMode === "ASSET" && (
                   <div className="grid gap-3 sm:grid-cols-2">
                     <label>
-                      Mã tài sản *
+                      Mã tài sản <span className="text-destructive">*</span>
                       <Input
                         required
                         maxLength={100}
+                        hasError={!!lineErr?.assetCode}
                         // A returned asset keeps its code; it is not a new asset.
                         readOnly={!!line.assetId}
                         value={line.assetCode}
@@ -598,11 +628,13 @@ export function ReceiptDraftForm({
                         }
                         className="w-full"
                       />
+                      <FieldError message={lineErr?.assetCode} />
                     </label>
                     <label>
                       Số serial
                       <Input
                         maxLength={255}
+                        hasError={!!lineErr?.serialNumber}
                         readOnly={!!line.assetId}
                         value={line.serialNumber}
                         onChange={(event) =>
@@ -616,12 +648,14 @@ export function ReceiptDraftForm({
                         }
                         className="w-full"
                       />
+                      <FieldError message={lineErr?.serialNumber} />
                     </label>
                     {line.assetId && (
                       <label className="sm:col-span-2">
-                        Kết quả kiểm nhận *
+                        Kết quả kiểm nhận <span className="text-destructive">*</span>
                         <Select
                           required
+                          hasError={!!lineErr?.assetCondition}
                           value={line.assetCondition}
                           onChange={(event) =>
                             setLines((previous) =>
@@ -644,6 +678,7 @@ export function ReceiptDraftForm({
                             Hỏng: nhập kho nhưng không cấp phát/bán
                           </option>
                         </Select>
+                        <FieldError message={lineErr?.assetCondition} />
                       </label>
                     )}
                     <div className="space-y-1 sm:col-span-2">
@@ -689,6 +724,7 @@ export function ReceiptDraftForm({
                           select("location", choice, line.rowKey)
                         }
                       />
+                      <FieldError message={lineErr?.locationId} />
                     </div>
                   </div>
                 )}
@@ -696,6 +732,7 @@ export function ReceiptDraftForm({
                   Ghi chú dòng
                   <Textarea
                     maxLength={4000}
+                    hasError={!!lineErr?.note}
                     value={line.note}
                     onChange={(event) =>
                       setLines((previous) =>
@@ -708,9 +745,11 @@ export function ReceiptDraftForm({
                     }
                     className="w-full"
                   />
+                  <FieldError message={lineErr?.note} />
                 </label>
               </div>
-            ))}
+              );
+            })}
             <AddLineTile label="Thêm vật tư hoặc thiết bị/tài sản">
               {(close) => (
                 <>

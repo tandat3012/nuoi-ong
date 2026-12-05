@@ -86,6 +86,105 @@ export function validateReceiptDraft(
   return null;
 }
 
+export type ReceiptLineFieldErrors = {
+  quantity?: string;
+  unitPrice?: string;
+  lotId?: string;
+  supplierLotNumber?: string;
+  manufacturedDate?: string;
+  expiryDate?: string;
+  assetCode?: string;
+  serialNumber?: string;
+  locationId?: string;
+  assetCondition?: string;
+  note?: string;
+};
+
+export type ReceiptDraftFieldErrors = {
+  warehouseId?: string;
+  receiptDate?: string;
+  note?: string;
+  items?: string;
+  lines: Record<number, ReceiptLineFieldErrors>;
+};
+
+export function validateReceiptDraftFields(
+  input: CreateReceiptInput,
+  orderReturn = false,
+): ReceiptDraftFieldErrors {
+  const errors: ReceiptDraftFieldErrors = { lines: {} };
+  if (!input.warehouseId) errors.warehouseId = 'Vui lòng chọn kho nhập.';
+  if ((input.note?.length ?? 0) > 4000)
+    errors.note = 'Ghi chú không được quá 4.000 ký tự.';
+  if (input.receiptDate && !isValidDate(input.receiptDate))
+    errors.receiptDate = 'Ngày nhập không hợp lệ.';
+  if (!input.items.length && !orderReturn)
+    errors.items = 'Vui lòng thêm ít nhất một vật tư.';
+  const seenAssets = new Set<string>();
+  const seenSerials = new Set<string>();
+  for (const [index, line] of input.items.entries()) {
+    const row: ReceiptLineFieldErrors = {};
+    if (
+      !/^(0|[1-9]\d{0,14})(\.\d{1,3})?$/.test(line.quantity) ||
+      !/[1-9]/.test(line.quantity)
+    ) {
+      row.quantity = 'Số lượng phải lớn hơn 0, tối đa 3 chữ số thập phân.';
+    }
+    if (
+      line.unitPrice !== undefined &&
+      !/^(0|[1-9]\d{0,15})(\.\d{1,2})?$/.test(line.unitPrice)
+    ) {
+      row.unitPrice = 'Đơn giá phải không âm, tối đa 2 chữ số thập phân.';
+    }
+    if ((line.note?.length ?? 0) > 4000) {
+      row.note = 'Ghi chú dòng không được quá 4.000 ký tự.';
+    }
+    if (line.lotId !== undefined) {
+      if (!line.lotId) row.lotId = 'Vui lòng chọn lô có sẵn.';
+    } else {
+      if ((line.supplierLotNumber?.trim().length ?? 0) > 100)
+        row.supplierLotNumber = 'Số lô trên hàng không được quá 100 ký tự.';
+      if (line.manufacturedDate && !isValidDate(line.manufacturedDate))
+        row.manufacturedDate = 'Ngày sản xuất không hợp lệ.';
+      if (line.expiryDate && !isValidDate(line.expiryDate))
+        row.expiryDate = 'Hạn sử dụng không hợp lệ.';
+      else if (expiryBeforeManufactured(line))
+        row.expiryDate = 'Hạn sử dụng phải từ ngày sản xuất trở đi.';
+    }
+    if (line.assetCode !== undefined) {
+      const assetCode = line.assetCode.trim();
+      if (!assetCode || assetCode.length > 100)
+        row.assetCode = 'Mã tài sản phải có từ 1 đến 100 ký tự.';
+      else if (seenAssets.has(assetCode))
+        row.assetCode = 'Mã tài sản bị trùng trong phiếu.';
+      else seenAssets.add(assetCode);
+      if (!line.locationId)
+        row.locationId = 'Vui lòng chọn vị trí trong kho cho tài sản.';
+    }
+    if (line.assetCondition === '')
+      row.assetCondition = 'Vui lòng chọn kết quả kiểm nhận của tài sản trả về.';
+    if (line.serialNumber) {
+      if (line.serialNumber.length > 255)
+        row.serialNumber = 'Số serial không được quá 255 ký tự.';
+      else if (seenSerials.has(line.serialNumber))
+        row.serialNumber = 'Số serial bị trùng trong phiếu.';
+      else seenSerials.add(line.serialNumber);
+    }
+    if (Object.keys(row).length > 0) errors.lines[index] = row;
+  }
+  return errors;
+}
+
+export function hasReceiptDraftFieldErrors(errors: ReceiptDraftFieldErrors) {
+  return Boolean(
+    errors.warehouseId ||
+      errors.receiptDate ||
+      errors.note ||
+      errors.items ||
+      Object.keys(errors.lines).length > 0,
+  );
+}
+
 export function expiryBeforeManufactured(line: {
   manufacturedDate?: string;
   expiryDate?: string;

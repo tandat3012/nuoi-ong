@@ -79,7 +79,9 @@ export function parseRequestsQuery(
   const validStatus = status === "ALL" || status === "PENDING_APPROVAL" ||
     status === "IN_TRANSIT" || status === "DISCREPANCY" || status === "CONFIRMED" ||
     status === "REJECTED";
-  const fallbackStatus = canApproveRequests(roles) ? "PENDING_APPROVAL" : "ALL";
+  const fallbackStatus = type === "maintenance"
+    ? "ALL"
+    : canApproveRequests(roles) ? "PENDING_APPROVAL" : "ALL";
   const dateFrom = params.get("dateFrom") ?? undefined;
   const dateTo = params.get("dateTo") ?? undefined;
   const validDate = (value?: string) => Boolean(value && /^\d{4}-\d{2}-\d{2}$/.test(value) &&

@@ -25,8 +25,15 @@ describe('CodSettlementsService', () => {
   const settlementId = '66666666-6666-4666-8666-666666666666';
 
   function makeSelectChain(rows: unknown[]) {
-    const chain: Record<string, jest.Mock> & {
-      then?: (resolve: (value: unknown[]) => unknown) => Promise<unknown>;
+    const chain: {
+      from: jest.Mock;
+      innerJoin: jest.Mock;
+      leftJoin: jest.Mock;
+      where: jest.Mock;
+      orderBy: jest.Mock;
+      limit: jest.Mock;
+      for: jest.Mock;
+      then: (resolve: (value: unknown[]) => unknown) => Promise<unknown>;
     } = {
       from: jest.fn(() => chain),
       innerJoin: jest.fn(() => chain),

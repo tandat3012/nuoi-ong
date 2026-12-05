@@ -65,6 +65,7 @@ export function AssetEditor({
               required
               maxLength={100}
               pattern=".*\S.*"
+              title="Mã tài sản không được để trống hoặc chỉ gồm khoảng trắng."
               placeholder="Ví dụ: AST-EXTRACTOR-001"
               autoComplete="off"
               className="h-9 font-mono text-xs"
@@ -130,6 +131,7 @@ export function AssetEditor({
             name="purchasePrice"
             inputMode="decimal"
             pattern="(0|[1-9][0-9]{0,15})(\.[0-9]{1,2})?"
+            title="Giá mua phải là số không âm, tối đa 2 chữ số thập phân (ví dụ: 1250000)."
             placeholder="Ví dụ: 1250000"
             defaultValue={asset?.purchasePrice ?? ""}
             className="h-9 text-xs tabular-nums"

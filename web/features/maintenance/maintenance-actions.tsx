@@ -287,6 +287,7 @@ export function MaintenanceActions({
                       value={costs[name] ?? ""}
                       inputMode="decimal"
                       pattern="(0|[1-9][0-9]{0,2}(\.[0-9]{3}){0,4}|[1-9](\.[0-9]{3}){5})(,[0-9]{1,2})?"
+                      title={`${label} phải là số tiền VNĐ hợp lệ (ví dụ: 500.000).`}
                       placeholder="Để trống để giữ nguyên"
                       className="pr-10"
                       onChange={(event) => {

@@ -20,6 +20,7 @@ import {
   isValidCartPrice,
 } from "@/features/commerce/cart/components/cart.logic";
 import { Button } from "@/shared/components/ui/button";
+import { FieldError } from "@/shared/components/ui/field-error";
 import { Input } from "@/shared/components/ui/input";
 import { Select } from "@/shared/components/ui/select";
 import { Textarea } from "@/shared/components/ui/textarea";
@@ -140,25 +141,28 @@ function failureMessage(failure: unknown, items: CartItem[]) {
 function validateFields(
   fields: CheckoutFields,
   region: StoreRegion | null,
-) {
+): Record<string, string> {
   // Mirrors CreateStoreOrderDto so most mistakes are caught before the request.
+  const errors: Record<string, string> = {};
+  const recipientName = fields.recipientName.trim();
   const phone = fields.phone.trim();
   const address = fields.address.trim();
-  if (!fields.recipientName.trim()) return "Vui lòng nhập tên người nhận.";
-  if (fields.recipientName.trim().length > 255)
-    return "Tên người nhận không được quá 255 ký tự.";
-  if (!phone) return "Vui lòng nhập số điện thoại.";
-  if (!/^0[35789][0-9]{8}$/.test(phone))
-    return "Số điện thoại phải gồm 10 chữ số, bắt đầu bằng 03, 05, 07, 08 hoặc 09.";
-  if (!region) return "Vui lòng chọn miền giao hàng.";
-  if (!address) return "Vui lòng nhập địa chỉ giao hàng.";
-  if (address.length < 5)
-    return "Địa chỉ giao hàng quá ngắn, cần ít nhất 5 ký tự.";
-  if (address.length > 2000)
-    return "Địa chỉ giao hàng không được quá 2.000 ký tự.";
+  if (!recipientName) errors.recipientName = "Vui lòng nhập tên người nhận.";
+  else if (recipientName.length > 255)
+    errors.recipientName = "Tên người nhận không được quá 255 ký tự.";
+  if (!phone) errors.phone = "Vui lòng nhập số điện thoại.";
+  else if (!/^0[35789][0-9]{8}$/.test(phone))
+    errors.phone =
+      "Số điện thoại phải gồm 10 chữ số, bắt đầu bằng 03, 05, 07, 08 hoặc 09.";
+  if (!region) errors.region = "Vui lòng chọn miền giao hàng.";
+  if (!address) errors.address = "Vui lòng nhập địa chỉ giao hàng.";
+  else if (address.length < 5)
+    errors.address = "Địa chỉ giao hàng quá ngắn, cần ít nhất 5 ký tự.";
+  else if (address.length > 2000)
+    errors.address = "Địa chỉ giao hàng không được quá 2.000 ký tự.";
   if (fields.note.trim().length > 2000)
-    return "Ghi chú không được quá 2.000 ký tự.";
-  return null;
+    errors.note = "Ghi chú không được quá 2.000 ký tự.";
+  return errors;
 }
 
 export function CheckoutPage() {
@@ -195,6 +199,15 @@ export function CheckoutPage() {
   const [isVerifying, setIsVerifying] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const clearFieldError = (field: string) => {
+    setFieldErrors((prev) => {
+      if (!(field in prev)) return prev;
+      const next = { ...prev };
+      delete next[field];
+      return next;
+    });
+  };
   const submitPending = useRef(false);
   const autoVerifiedKey = useRef<string | null>(null);
   const currentKey = cartSnapshotKey(items);
@@ -345,11 +358,13 @@ export function CheckoutPage() {
       );
       return;
     }
-    const fieldError = validateFields(fields, storeRegion.region);
-    if (fieldError) {
-      setError(fieldError);
+    const nextFieldErrors = validateFields(fields, storeRegion.region);
+    if (Object.keys(nextFieldErrors).length > 0) {
+      setFieldErrors(nextFieldErrors);
+      setError("Vui lòng kiểm tra lại thông tin nhận hàng bị báo đỏ bên dưới.");
       return;
     }
+    setFieldErrors({});
     if (!verificationIsCurrent || !verified) {
       setError(
         "Đang cập nhật giá và tồn kho mới nhất. Vui lòng chờ giây lát rồi đặt hàng.",
@@ -618,6 +633,7 @@ export function CheckoutPage() {
         </div>
       )}
       <form
+        noValidate
         onSubmit={(event) => void submitOrder(event)}
         className="grid gap-6 lg:grid-cols-[1.2fr_0.8fr]"
       >
@@ -633,38 +649,59 @@ export function CheckoutPage() {
               className="space-y-4 disabled:opacity-70"
             >
               <label className="block space-y-1 text-sm">
-                <span>Tên người nhận *</span>
+                <span>Tên người nhận <span className="text-destructive">*</span></span>
                 <Input
                   required
                   maxLength={200}
-                  value={fields.recipientName}
-                  onChange={(event) =>
-                    setFields({ ...fields, recipientName: event.target.value })
+                  hasError={!!fieldErrors.recipientName}
+                  aria-describedby={
+                    fieldErrors.recipientName ? "checkout-recipient-error" : undefined
                   }
+                  value={fields.recipientName}
+                  onChange={(event) => {
+                    setFields({ ...fields, recipientName: event.target.value });
+                    clearFieldError("recipientName");
+                  }}
+                />
+                <FieldError
+                  id="checkout-recipient-error"
+                  message={fieldErrors.recipientName}
                 />
               </label>
               <label className="block space-y-1 text-sm">
-                <span>Số điện thoại *</span>
+                <span>Số điện thoại <span className="text-destructive">*</span></span>
                 <Input
                   required
                   type="tel"
                   maxLength={10}
                   inputMode="numeric"
                   autoComplete="tel"
-                  value={fields.phone}
-                  onChange={(event) =>
-                    setFields({ ...fields, phone: event.target.value })
+                  placeholder="Ví dụ: 0912345678"
+                  hasError={!!fieldErrors.phone}
+                  aria-describedby={
+                    fieldErrors.phone ? "checkout-phone-error" : undefined
                   }
+                  value={fields.phone}
+                  onChange={(event) => {
+                    setFields({ ...fields, phone: event.target.value });
+                    clearFieldError("phone");
+                  }}
                 />
+                <FieldError id="checkout-phone-error" message={fieldErrors.phone} />
               </label>
               <label className="block space-y-1 text-sm">
-                <span>Miền giao hàng *</span>
+                <span>Miền giao hàng <span className="text-destructive">*</span></span>
                 <Select
                   required
-                  value={storeRegion.region ?? ""}
-                  onChange={(event) =>
-                    storeRegion.setRegion(event.target.value as StoreRegion)
+                  hasError={!!fieldErrors.region}
+                  aria-describedby={
+                    fieldErrors.region ? "checkout-region-error" : undefined
                   }
+                  value={storeRegion.region ?? ""}
+                  onChange={(event) => {
+                    storeRegion.setRegion(event.target.value as StoreRegion);
+                    clearFieldError("region");
+                  }}
                 >
                   <option value="" disabled>
                     Chọn miền
@@ -677,31 +714,44 @@ export function CheckoutPage() {
                     ),
                   )}
                 </Select>
+                <FieldError id="checkout-region-error" message={fieldErrors.region} />
               </label>
               <CartRegionCheck />
               <label className="block space-y-1 text-sm">
-                <span>Địa chỉ giao hàng *</span>
+                <span>Địa chỉ giao hàng <span className="text-destructive">*</span></span>
                 <Textarea
                   required
                   maxLength={1000}
                   rows={3}
                   autoComplete="street-address"
-                  value={fields.address}
-                  onChange={(event) =>
-                    setFields({ ...fields, address: event.target.value })
+                  hasError={!!fieldErrors.address}
+                  aria-describedby={
+                    fieldErrors.address ? "checkout-address-error" : undefined
                   }
+                  value={fields.address}
+                  onChange={(event) => {
+                    setFields({ ...fields, address: event.target.value });
+                    clearFieldError("address");
+                  }}
                 />
+                <FieldError id="checkout-address-error" message={fieldErrors.address} />
               </label>
               <label className="block space-y-1 text-sm">
                 <span>Ghi chú</span>
                 <Textarea
                   maxLength={2000}
                   rows={2}
-                  value={fields.note}
-                  onChange={(event) =>
-                    setFields({ ...fields, note: event.target.value })
+                  hasError={!!fieldErrors.note}
+                  aria-describedby={
+                    fieldErrors.note ? "checkout-note-error" : undefined
                   }
+                  value={fields.note}
+                  onChange={(event) => {
+                    setFields({ ...fields, note: event.target.value });
+                    clearFieldError("note");
+                  }}
                 />
+                <FieldError id="checkout-note-error" message={fieldErrors.note} />
               </label>
             </fieldset>
           </section>

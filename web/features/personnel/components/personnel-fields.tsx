@@ -3,6 +3,7 @@
 import { AssetLookup } from "@/features/assets/components/asset-lookup";
 import type { AssetChoice } from "@/features/assets/types/asset";
 import { Button } from "@/shared/components/ui/button";
+import { FieldError } from "@/shared/components/ui/field-error";
 import { Input } from "@/shared/components/ui/input";
 import { Textarea } from "@/shared/components/ui/textarea";
 import { ROLE_LABELS, type WorkProfile } from "../types";
@@ -40,50 +41,33 @@ export function WorkProfileFields({
           </span>
           <Input
             value={value[key] ?? ""}
-            aria-invalid={!!errors?.[key]}
+            hasError={!!errors?.[key]}
             aria-describedby={
               errors?.[key] ? `personnel-${key}-error` : undefined
             }
             maxLength={key === "phone" ? 10 : key === "jobTitle" ? 100 : 50}
             type={key === "phone" ? "tel" : "text"}
             inputMode={key === "phone" ? "numeric" : undefined}
-            pattern={key === "phone" ? "0[35789][0-9]{8}" : undefined}
-            title={
-              key === "phone"
-                ? "Nhập 10 chữ số, bắt đầu bằng 03, 05, 07, 08 hoặc 09."
-                : undefined
-            }
             placeholder={key === "phone" ? "Ví dụ: 0912345678" : undefined}
             onChange={(event) =>
               onChange({ ...value, [key]: event.target.value || null })
             }
           />
-          {errors?.[key] && (
-            <p
-              id={`personnel-${key}-error`}
-              className="text-xs text-destructive"
-            >
-              {errors[key]}
-            </p>
-          )}
+          <FieldError id={`personnel-${key}-error`} message={errors?.[key]} />
         </label>
       ))}
       <label className="space-y-1 text-sm font-medium sm:col-span-2">
         <span>Ghi chú</span>
         <Textarea
           value={value.note ?? ""}
-          aria-invalid={!!errors?.note}
+          hasError={!!errors?.note}
           aria-describedby={errors?.note ? "personnel-note-error" : undefined}
           maxLength={4000}
           onChange={(event) =>
             onChange({ ...value, note: event.target.value || null })
           }
         />
-        {errors?.note && (
-          <p id="personnel-note-error" className="text-xs text-destructive">
-            {errors.note}
-          </p>
-        )}
+        <FieldError id="personnel-note-error" message={errors?.note} />
       </label>
     </div>
   );
@@ -93,10 +77,12 @@ export function RoleFields({
   value,
   onChange,
   canAssignOwner,
+  error,
 }: {
   value: string[];
   onChange: (value: string[]) => void;
   canAssignOwner: boolean;
+  error?: string;
 }) {
   return (
     <fieldset className="space-y-2">
@@ -122,6 +108,7 @@ export function RoleFields({
           </label>
         ))}
       </div>
+      <FieldError id="personnel-roles-error" message={error} />
       <p className="text-xs text-muted-foreground">
         Chức danh không tự cấp quyền. Nhân viên vẫn dùng phạm vi thao tác hiện
         có của hệ thống.
@@ -134,10 +121,12 @@ export function WorkplaceFields({
   farmId,
   value,
   onChange,
+  error,
 }: {
   farmId: string;
   value: AssetChoice[];
   onChange: (value: AssetChoice[]) => void;
+  error?: string;
 }) {
   return (
     <fieldset className="space-y-2">
@@ -179,6 +168,7 @@ export function WorkplaceFields({
           ))}
         </ul>
       )}
+      <FieldError id="personnel-workplaces-error" message={error} />
       <p className="text-xs text-muted-foreground">
         Có thể chọn nhiều kho hoặc để trống. Đây là nơi làm việc; quyền truy cập
         vẫn theo toàn trại.

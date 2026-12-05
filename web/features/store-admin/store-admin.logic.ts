@@ -35,6 +35,7 @@ export function slugify(value: string) {
 export function validateStoreImage(file: { type: string; size: number }) {
   if (!STORE_IMAGE_TYPES.includes(file.type))
     return "Chỉ nhận ảnh JPEG, PNG hoặc WebP.";
+  if (file.size <= 0) return "Tệp ảnh bị rỗng (0 byte), vui lòng chọn ảnh khác.";
   if (file.size > STORE_IMAGE_MAX_BYTES) return "Ảnh tối đa 10MB.";
   return null;
 }
@@ -67,8 +68,12 @@ export function storeAdminError(error: unknown): string {
   if (status === 502)
     return "Không tải được ảnh lên Cloudinary. Vui lòng thử lại.";
   if (status === 503) return "Cửa hàng chưa được cấu hình kho bán.";
-  if (status === 400)
+  if (status === 400) {
+    if (message.includes("file must be a JPEG, PNG or WebP image")) {
+      return "Tệp không phải ảnh JPEG, PNG hoặc WebP hợp lệ (có thể bị hỏng hoặc đổi đuôi giả mạo).";
+    }
     return "Thông tin sản phẩm chưa hợp lệ. Hãy kiểm tra tên, mã, giá, quy cách và ảnh.";
+  }
   return "Không thể tải dữ liệu. Vui lòng kiểm tra kết nối và thử lại.";
 }
 

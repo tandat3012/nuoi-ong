@@ -15,6 +15,7 @@ import { PageHeader } from "@/shared/components/ui/page-header";
 import type { PaginatedResponse } from "@/shared/api/contracts";
 import { Select } from "@/shared/components/ui/select";
 import { Input } from "@/shared/components/ui/input";
+import { FieldError } from "@/shared/components/ui/field-error";
 import { Button } from "@/shared/components/ui/button";
 import { managementPrimaryActionClassName } from "@/shared/lib/management-ui";
 import { WarehouseLotSelect } from "@/features/inventory";
@@ -397,30 +398,40 @@ function FarmTransfersScreen() {
 
   const selectedItem = items.find((item) => item.id === form.itemId);
 
+  const [formErrors, setFormErrors] = useState<Record<string, string>>({});
+  const clearFormError = (field: string) => {
+    setFormErrors((prev) => {
+      if (!(field in prev)) return prev;
+      const next = { ...prev };
+      delete next[field];
+      return next;
+    });
+  };
+
   async function createTransfer(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!form.fromWarehouseId || !form.toWarehouseId || form.fromWarehouseId === form.toWarehouseId) {
-      setError("Hãy chọn kho nguồn và kho nhận khác nhau.");
-      return;
-    }
-    if (!form.itemId) {
-      setError("Hãy chọn vật tư cần điều chuyển.");
-      return;
-    }
-    if (!/^(?=.*[1-9])(?:0|[1-9]\d{0,14})(?:\.\d{1,3})?$/.test(form.quantity.trim())) {
-      setError("Số lượng chuyển phải lớn hơn 0, tối đa 15 chữ số nguyên và 3 chữ số thập phân.");
-      return;
-    }
-    if (selectedItem?.trackingMode === "LOT" && !form.lotId) {
-      setError("Hãy chọn lô hàng còn tồn trong kho nguồn.");
-      return;
-    }
+    const nextErrors: Record<string, string> = {};
+    if (!form.fromWarehouseId) nextErrors.fromWarehouseId = "Vui lòng chọn kho nguồn.";
+    if (!form.toWarehouseId) nextErrors.toWarehouseId = "Vui lòng chọn kho đích.";
+    else if (form.fromWarehouseId && form.toWarehouseId === form.fromWarehouseId)
+      nextErrors.toWarehouseId = "Kho đích phải khác kho nguồn.";
+    if (!form.itemId) nextErrors.itemId = "Vui lòng chọn vật tư chuyển.";
+    if (selectedItem?.trackingMode === "LOT" && !form.lotId)
+      nextErrors.lotId = "Vui lòng chọn lô hàng xuất.";
+    const qty = form.quantity.trim();
+    if (!qty) nextErrors.quantity = "Vui lòng nhập số lượng chuyển.";
+    else if (!/^(?=.*[1-9])(?:0|[1-9]\d{0,14})(?:\.\d{1,3})?$/.test(qty))
+      nextErrors.quantity =
+        "Số lượng phải lớn hơn 0, tối đa 15 chữ số nguyên và 3 chữ số thập phân (dùng dấu chấm).";
     const numberingOptions = isOwner ? numberingOptionsPayload(numbering) : {};
     const numberingError = numberingOptionsError(numberingOptions);
-    if (numberingError) {
-      setError(numberingError);
+    if (numberingError) nextErrors.numbering = numberingError;
+    if (Object.keys(nextErrors).length > 0) {
+      setFormErrors(nextErrors);
+      setError(null);
       return;
     }
+    setFormErrors({});
     if (!selectedFarmId || !canWrite || !lock.acquire()) return;
     setSaving(true);
     setError(null);
@@ -680,6 +691,7 @@ function FarmTransfersScreen() {
       {canWrite && showForm && (
         <section className="overflow-hidden rounded-2xl border border-border bg-card shadow-2xs">
           <form
+            noValidate
             onSubmit={createTransfer}
             className="space-y-4 p-4 sm:p-5"
           >
@@ -688,28 +700,38 @@ function FarmTransfersScreen() {
               </p>
 
               {isOwner && (
-                <NumberingOptionsFields
-                  value={numbering}
-                  onChange={setNumbering}
-                />
+                <div className="space-y-1">
+                  <NumberingOptionsFields
+                    value={numbering}
+                    onChange={(next) => {
+                      setNumbering(next);
+                      clearFormError("numbering");
+                    }}
+                  />
+                  <FieldError message={formErrors.numbering} />
+                </div>
               )}
 
               <div className="grid gap-4 sm:grid-cols-2">
                 <div>
                   <label className="mb-1 block text-sm font-semibold text-foreground">
-                    Kho nguồn *
+                    Kho nguồn <span className="text-destructive">*</span>
                   </label>
                   <Select
                     aria-label="Kho nguồn"
                     required
+                    hasError={!!formErrors.fromWarehouseId}
                     value={form.fromWarehouseId}
-                    onChange={(event) =>
+                    onChange={(event) => {
                       setForm({
                         ...form,
                         fromWarehouseId: event.target.value,
                         lotId: "",
-                      })
-                    }
+                      });
+                      clearFormError("fromWarehouseId");
+                      clearFormError("toWarehouseId");
+                      clearFormError("lotId");
+                    }}
                     className="h-9 text-sm"
                   >
                     <option value="">Chọn kho xuất</option>
@@ -719,19 +741,22 @@ function FarmTransfersScreen() {
                       </option>
                     ))}
                   </Select>
+                  <FieldError message={formErrors.fromWarehouseId} className="mt-1" />
                 </div>
 
                 <div>
                   <label className="mb-1 block text-sm font-semibold text-foreground">
-                    Kho đích *
+                    Kho đích <span className="text-destructive">*</span>
                   </label>
                   <Select
                     aria-label="Kho đích"
                     required
+                    hasError={!!formErrors.toWarehouseId}
                     value={form.toWarehouseId}
-                    onChange={(event) =>
-                      setForm({ ...form, toWarehouseId: event.target.value })
-                    }
+                    onChange={(event) => {
+                      setForm({ ...form, toWarehouseId: event.target.value });
+                      clearFormError("toWarehouseId");
+                    }}
                     className="h-9 text-sm"
                   >
                     <option value="">Chọn kho nhập</option>
@@ -741,19 +766,23 @@ function FarmTransfersScreen() {
                       </option>
                     ))}
                   </Select>
+                  <FieldError message={formErrors.toWarehouseId} className="mt-1" />
                 </div>
 
                 <div>
                   <label className="mb-1 block text-sm font-semibold text-foreground">
-                    Vật tư chuyển *
+                    Vật tư chuyển <span className="text-destructive">*</span>
                   </label>
                   <Select
                     aria-label="Mặt hàng"
                     required
+                    hasError={!!formErrors.itemId}
                     value={form.itemId}
-                    onChange={(event) =>
-                      setForm({ ...form, itemId: event.target.value, lotId: "" })
-                    }
+                    onChange={(event) => {
+                      setForm({ ...form, itemId: event.target.value, lotId: "" });
+                      clearFormError("itemId");
+                      clearFormError("lotId");
+                    }}
                     className="h-9 text-sm"
                   >
                     <option value="">Chọn vật tư</option>
@@ -763,59 +792,70 @@ function FarmTransfersScreen() {
                       </option>
                     ))}
                   </Select>
+                  <FieldError message={formErrors.itemId} className="mt-1" />
                 </div>
 
                 {selectedItem?.trackingMode === "LOT" ? (
                   <div>
                     <label className="mb-1 block text-sm font-semibold text-foreground">
-                      Lô hàng xuất *
+                      Lô hàng xuất <span className="text-destructive">*</span>
                     </label>
                     <WarehouseLotSelect
                       farmId={selectedFarmId}
                       warehouseId={form.fromWarehouseId}
                       itemId={form.itemId}
                       value={form.lotId}
-                      onChange={(lotId) => setForm({ ...form, lotId })}
+                      onChange={(lotId) => {
+                        setForm({ ...form, lotId });
+                        clearFormError("lotId");
+                      }}
                       inStockOnly
                     />
+                    <FieldError message={formErrors.lotId} className="mt-1" />
                   </div>
                 ) : (
                   <div>
                     <label className="mb-1 block text-sm font-semibold text-foreground">
-                      Số lượng chuyển *
+                      Số lượng chuyển <span className="text-destructive">*</span>
                     </label>
                     <Input
                       required
+                      inputMode="decimal"
                       pattern="^(?=.*[1-9])(?:0|[1-9][0-9]{0,14})(?:[.][0-9]{1,3})?$"
+                      hasError={!!formErrors.quantity}
                       value={form.quantity}
-                      onChange={(event) =>
-                        setForm({ ...form, quantity: event.target.value })
-                      }
+                      onChange={(event) => {
+                        setForm({ ...form, quantity: event.target.value });
+                        clearFormError("quantity");
+                      }}
                       aria-label="Số lượng"
                       placeholder="Số lượng"
                       className="h-9 text-sm tabular-nums font-medium"
                     />
-                    {error && /số lượng/i.test(error) && <p role="alert" className="mt-1 text-xs text-destructive">{error}</p>}
+                    <FieldError message={formErrors.quantity} className="mt-1" />
                   </div>
                 )}
 
                 {selectedItem?.trackingMode === "LOT" && (
                   <div>
                     <label className="mb-1 block text-sm font-semibold text-foreground">
-                      Số lượng chuyển *
+                      Số lượng chuyển <span className="text-destructive">*</span>
                     </label>
                     <Input
                       required
+                      inputMode="decimal"
                       pattern="^(?=.*[1-9])(?:0|[1-9][0-9]{0,14})(?:[.][0-9]{1,3})?$"
+                      hasError={!!formErrors.quantity}
                       value={form.quantity}
-                      onChange={(event) =>
-                        setForm({ ...form, quantity: event.target.value })
-                      }
+                      onChange={(event) => {
+                        setForm({ ...form, quantity: event.target.value });
+                        clearFormError("quantity");
+                      }}
                       aria-label="Số lượng"
                       placeholder="Số lượng"
                       className="h-9 text-sm tabular-nums font-medium"
                     />
-                    {error && /số lượng/i.test(error) && <p role="alert" className="mt-1 text-xs text-destructive">{error}</p>}
+                    <FieldError message={formErrors.quantity} className="mt-1" />
                   </div>
                 )}
 

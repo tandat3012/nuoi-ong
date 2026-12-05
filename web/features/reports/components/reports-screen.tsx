@@ -14,17 +14,20 @@ import { Select } from "@/shared/components/ui/select";
 import { getStockReport, getStockTimeseries } from "../api/reports.api";
 import {
   GRANULARITY_LABELS,
+  REPORT_MONTHS,
   REPORT_PRESETS,
   costSeries,
   formatCompactVnd,
   formatDay,
   formatVnd,
   maintenanceScopeNote,
+  monthRange,
   periodLabel,
   presetRange,
   rangeError,
   reportErrorMessage,
   reportTotals,
+  reportYears,
   stockSeries,
   vietnamToday,
   type ReportPreset,
@@ -73,7 +76,11 @@ type Range = { dateFrom: string; dateTo: string };
 /** `allLabel`: warehouse managers only see the warehouses they are assigned to. */
 function StockReports({ farmId, farmName, allLabel }: { farmId: string; farmName: string; allLabel: string }) {
   const request = useAuthenticatedRequest();
+  const today = vietnamToday();
+  const years = useMemo(() => reportYears(today), [today]);
   const [preset, setPreset] = useState<ReportPreset | null>("3m");
+  const [selectedYear, setSelectedYear] = useState(() => years[0]);
+  const [selectedMonth, setSelectedMonth] = useState<number | null>(null);
   const [custom, setCustom] = useState<Range | null>(null);
   const [customError, setCustomError] = useState<string | null>(null);
   const [warehouseId, setWarehouseId] = useState("");
@@ -85,8 +92,12 @@ function StockReports({ farmId, farmName, allLabel }: { farmId: string; farmName
   const [attempt, setAttempt] = useState(0);
   const [stockAttempt, setStockAttempt] = useState(0);
   const range = useMemo(
-    () => custom ?? presetRange(preset ?? "3m", vietnamToday()),
-    [custom, preset],
+    () =>
+      custom ??
+      (selectedMonth !== null
+        ? monthRange(selectedYear, selectedMonth)
+        : presetRange(preset ?? "3m", today)),
+    [custom, selectedYear, selectedMonth, preset, today],
   );
   const query = useMemo(() => ({ ...range, warehouseId }), [range, warehouseId]);
   const [result, setResult] = useState<{ query: typeof query; data?: StockTimeseries; error?: string } | null>(null);
@@ -142,7 +153,7 @@ function StockReports({ farmId, farmName, allLabel }: { farmId: string; farmName
     <div className="space-y-6">
       <section aria-label="Bộ lọc" className="space-y-4 rounded-2xl border border-border bg-card p-4 shadow-xs sm:p-5">
         <div className="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-4">
+          <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:gap-4">
             <span className="text-sm font-semibold text-foreground">Khoảng thời gian</span>
             <div role="group" aria-label="Khoảng thời gian nhanh" className="inline-flex w-fit flex-wrap gap-1 rounded-xl bg-muted p-1">
               {REPORT_PRESETS.map(({ key, label }) => (
@@ -150,10 +161,11 @@ function StockReports({ farmId, farmName, allLabel }: { farmId: string; farmName
                   key={key}
                   type="button"
                   size="sm"
-                  variant={!custom && preset === key ? "default" : "ghost"}
-                  aria-pressed={!custom && preset === key}
+                  variant={!custom && selectedMonth === null && preset === key ? "default" : "ghost"}
+                  aria-pressed={!custom && selectedMonth === null && preset === key}
                   onClick={() => {
                     setPreset(key);
+                    setSelectedMonth(null);
                     setCustom(null);
                     setCustomError(null);
                   }}
@@ -162,6 +174,47 @@ function StockReports({ farmId, farmName, allLabel }: { farmId: string; farmName
                   {label}
                 </Button>
               ))}
+            </div>
+            <div role="group" aria-label="Lọc nhanh theo tháng" className="flex items-center gap-2">
+              <div className="w-36">
+                <Select
+                  aria-label="Chọn tháng"
+                  value={selectedMonth === null ? "" : String(selectedMonth)}
+                  onChange={(event) => {
+                    const value = event.target.value;
+                    setSelectedMonth(value ? Number(value) : null);
+                    setCustom(null);
+                    setCustomError(null);
+                  }}
+                  className={cn(selectedMonth !== null && !custom && "border-primary ring-1 ring-primary/30")}
+                >
+                  <option value="">Chọn tháng</option>
+                  {REPORT_MONTHS.map((month) => (
+                    <option key={month} value={month}>
+                      Tháng {month}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+              <div className="w-24">
+                <Select
+                  aria-label="Chọn năm"
+                  value={String(selectedYear)}
+                  onChange={(event) => {
+                    setSelectedYear(Number(event.target.value));
+                    if (selectedMonth !== null) {
+                      setCustom(null);
+                      setCustomError(null);
+                    }
+                  }}
+                >
+                  {years.map((year) => (
+                    <option key={year} value={year}>
+                      {year}
+                    </option>
+                  ))}
+                </Select>
+              </div>
             </div>
           </div>
           <label className="grid w-full gap-1.5 text-sm font-medium sm:grid-cols-[auto_minmax(0,1fr)] sm:items-center sm:gap-3 xl:w-auto">
@@ -193,7 +246,10 @@ function StockReports({ farmId, farmName, allLabel }: { farmId: string; farmName
               }
               const error = rangeError(dateFrom, dateTo);
               setCustomError(error);
-              if (!error) setCustom({ dateFrom, dateTo });
+              if (!error) {
+                setCustom({ dateFrom, dateTo });
+                setSelectedMonth(null);
+              }
             }}
           />
           <div className="flex max-w-full flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground lg:max-w-[34rem] lg:justify-end">
