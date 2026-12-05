@@ -1,11 +1,22 @@
 import { HttpException, ServiceUnavailableException } from '@nestjs/common';
 import { GUARDS_METADATA } from '@nestjs/common/constants';
+import { plainToInstance } from 'class-transformer';
+import { validate } from 'class-validator';
 import { FARM_ROLES_KEY } from '../auth/farm-access/farm-access.decorator';
 import { FarmAccessGuard } from '../auth/farm-access/farm-access.guard';
-import { WAREHOUSE_MANAGE_ROLES } from '../auth/farm-access/farm-role-groups';
+import {
+  STORE_MANAGE_ROLES,
+  WAREHOUSE_MANAGE_ROLES,
+} from '../auth/farm-access/farm-role-groups';
 import { AssistantController } from './assistant.controller';
 import { AssistantService } from './assistant.service';
-import { parseReportFilters, reportFilterInstruction } from './report-filters';
+import {
+  parseReportFilters,
+  REPORT_METRICS,
+  reportFilterInstruction,
+  sanitizePreviousFilters,
+} from './report-filters';
+import { ReportQuestionDto } from './report-question.dto';
 import { QUESTIONS_PER_MINUTE, QuestionLimiter } from './question-limiter';
 
 const answer = (filters: object) =>
@@ -25,14 +36,93 @@ const answer = (filters: object) =>
 const filters = {
   metric: 'STOCK_MOVEMENT',
   warehouse: 'Cà Phê',
+  allWarehouses: false,
   item: 'mật ong hoa cà phê',
+  direction: null,
+  rankBy: null,
+  limit: null,
+  comparePrevious: false,
   dateFrom: '2026-11-01',
   dateTo: '2026-11-27',
 };
 
 describe('parseReportFilters', () => {
-  it('keeps a valid answer', () => {
-    expect(parseReportFilters(JSON.stringify(filters))).toEqual(filters);
+  it('keeps a valid answer for every supported metric and comparePrevious flag', () => {
+    for (const metric of REPORT_METRICS) {
+      expect(
+        parseReportFilters(
+          JSON.stringify({
+            ...filters,
+            metric,
+            direction: 'NONE',
+            rankBy: 'NONE',
+            comparePrevious: true,
+          }),
+        ),
+      ).toEqual({
+        ...filters,
+        metric,
+        comparePrevious: true,
+      });
+    }
+  });
+
+  it('clears warehouse when allWarehouses is true', () => {
+    expect(
+      parseReportFilters(
+        JSON.stringify({
+          ...filters,
+          warehouse: 'Tất cả kho',
+          allWarehouses: true,
+        }),
+      ),
+    ).toMatchObject({ allWarehouses: true, warehouse: null });
+  });
+
+  it('normalizes direction, rankBy and clamps limit to 1..10', () => {
+    expect(
+      parseReportFilters(
+        JSON.stringify({
+          ...filters,
+          metric: 'TOP_MOVERS',
+          direction: 'OUTBOUND',
+          rankBy: 'VALUE',
+          limit: 15,
+        }),
+      ),
+    ).toMatchObject({ direction: 'OUTBOUND', rankBy: 'VALUE', limit: 10 });
+
+    expect(
+      parseReportFilters(
+        JSON.stringify({
+          ...filters,
+          metric: 'TOP_MOVERS',
+          direction: 'UNKNOWN',
+          rankBy: 'NONE',
+          limit: 0,
+        }),
+      ),
+    ).toMatchObject({ direction: null, rankBy: null, limit: null });
+
+    expect(
+      parseReportFilters(
+        JSON.stringify({
+          ...filters,
+          metric: 'STOCK_FORECAST',
+          limit: 3.5,
+        }),
+      ),
+    ).toMatchObject({ limit: null });
+
+    expect(
+      parseReportFilters(
+        JSON.stringify({
+          ...filters,
+          metric: 'LOT_EXPIRY_LIST',
+          limit: 5,
+        }),
+      ),
+    ).toMatchObject({ limit: 5 });
   });
 
   it('drops a period with a day that does not exist', () => {
@@ -72,15 +162,52 @@ describe('parseReportFilters', () => {
       parseReportFilters(JSON.stringify({ ...filters, warehouse: '  ' })),
     ).toMatchObject({ warehouse: null });
     expect(parseReportFilters('not json')).toBeNull();
+    expect(parseReportFilters('[]')).toBeNull();
     expect(
       parseReportFilters(JSON.stringify({ ...filters, metric: 'DROP' })),
     ).toBeNull();
   });
 
-  it('tells the model today in Vietnam', () => {
-    expect(reportFilterInstruction('2026-11-27')).toContain(
-      'Hôm nay là 2026-11-27',
-    );
+  it('tells the model today in Vietnam and describes all metrics', () => {
+    const instruction = reportFilterInstruction('2026-11-27');
+    expect(instruction).toContain('Hôm nay là 2026-11-27');
+    for (const metric of REPORT_METRICS) {
+      expect(instruction).toContain(metric);
+    }
+  });
+});
+
+describe('sanitizePreviousFilters', () => {
+  it('keeps valid prior context and rejects UNSUPPORTED or invalid shapes', () => {
+    expect(sanitizePreviousFilters(filters)).toEqual(filters);
+    expect(
+      sanitizePreviousFilters({ ...filters, metric: 'UNSUPPORTED' }),
+    ).toBeNull();
+    expect(sanitizePreviousFilters({ metric: 'BAD' })).toBeNull();
+    expect(sanitizePreviousFilters(null)).toBeNull();
+    expect(sanitizePreviousFilters('raw')).toBeNull();
+  });
+});
+
+describe('ReportQuestionDto validation', () => {
+  it('accepts valid previousFilters and rejects invalid metric or oversized strings', async () => {
+    const valid = plainToInstance(ReportQuestionDto, {
+      question: 'Còn tháng trước thì sao?',
+      previousFilters: filters,
+    });
+    expect(await validate(valid)).toHaveLength(0);
+
+    const invalidMetric = plainToInstance(ReportQuestionDto, {
+      question: 'Còn tháng trước?',
+      previousFilters: { ...filters, metric: 'UNKNOWN_METRIC' },
+    });
+    expect(await validate(invalidMetric)).not.toHaveLength(0);
+
+    const oversizedWarehouse = plainToInstance(ReportQuestionDto, {
+      question: 'Còn tháng trước?',
+      previousFilters: { ...filters, warehouse: 'x'.repeat(121) },
+    });
+    expect(await validate(oversizedWarehouse)).not.toHaveLength(0);
   });
 });
 
@@ -115,6 +242,43 @@ describe('AssistantService.reportFilters', () => {
     expect((init!.headers as Record<string, string>)['x-goog-api-key']).toBe(
       'test_key',
     );
+  });
+
+  it('includes sanitized previousFilters in input and ignores UNSUPPORTED context', async () => {
+    fetchMock.mockResolvedValueOnce(answer(filters));
+    await service.reportFilters(
+      'Còn tháng trước?',
+      new Date('2026-11-27T04:00:00Z'),
+      filters,
+    );
+    const bodyWithCtx = JSON.parse(
+      fetchMock.mock.calls[0][1]!.body as string,
+    ) as { input: string };
+    expect(bodyWithCtx.input).toContain('Ngữ cảnh câu hỏi trước');
+    expect(bodyWithCtx.input).toContain('"metric":"STOCK_MOVEMENT"');
+    expect(bodyWithCtx.input).toContain('Câu hỏi mới: Còn tháng trước?');
+
+    fetchMock.mockResolvedValueOnce(answer(filters));
+    await service.reportFilters('hỏi mới', new Date('2026-11-27T04:00:00Z'), {
+      ...filters,
+      metric: 'UNSUPPORTED',
+    });
+    const bodyNoCtx = JSON.parse(
+      fetchMock.mock.calls[1][1]!.body as string,
+    ) as { input: string };
+    expect(bodyNoCtx.input).toBe('hỏi mới');
+  });
+
+  it('also reads the outputs response shape as fallback', async () => {
+    fetchMock.mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          outputs: [{ type: 'text', text: JSON.stringify(filters) }],
+        }),
+        { status: 200 },
+      ),
+    );
+    await expect(service.reportFilters('hỏi')).resolves.toEqual(filters);
   });
 
   it('uses AI_MODEL when set', async () => {
@@ -177,14 +341,19 @@ describe('AssistantController access', () => {
     'reportFilters',
   )!.value as object;
 
-  // The guard runs before the handler, so a caller without report access never reaches Gemini.
-  it('needs the stock report roles', () => {
+  // The guard runs before the handler, so callers without report/store access never reach Gemini.
+  it('allows warehouse and store manager roles behind FarmAccessGuard', () => {
     expect(Reflect.getMetadata(GUARDS_METADATA, handler)).toContain(
       FarmAccessGuard,
     );
-    expect(Reflect.getMetadata(FARM_ROLES_KEY, handler)).toEqual([
-      ...WAREHOUSE_MANAGE_ROLES,
-    ]);
+    const roles = Reflect.getMetadata(FARM_ROLES_KEY, handler) as string[];
+    for (const role of [...WAREHOUSE_MANAGE_ROLES, ...STORE_MANAGE_ROLES]) {
+      expect(roles).toContain(role);
+    }
+    expect(roles).not.toContain('EMPLOYEE');
+    expect(roles).not.toContain('GUEST');
+    expect(roles).not.toContain('DELIVERY_STAFF');
+    expect(roles).not.toContain('MAINTENANCE_STAFF');
   });
 });
 
