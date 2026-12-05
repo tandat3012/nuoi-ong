@@ -7,6 +7,7 @@ import {
   IsUUID,
   Length,
   Matches,
+  ValidateIf,
 } from 'class-validator';
 import { IsVndAmount } from '../../../common/money';
 import { trimText } from '../../materials/dto/material-validation';
@@ -41,6 +42,11 @@ export class CreateStoreVariantDto {
   @IsOptional()
   @IsBoolean()
   active?: boolean;
+
+  @ApiPropertyOptional({ format: 'uuid', nullable: true })
+  @ValidateIf((_, value) => value !== undefined && value !== null)
+  @IsUUID()
+  imageId?: string | null;
 }
 
 export class UpdateStoreVariantDto {
@@ -67,6 +73,11 @@ export class UpdateStoreVariantDto {
   @IsOptional()
   @IsBoolean()
   active?: boolean;
+
+  @ApiPropertyOptional({ format: 'uuid', nullable: true })
+  @ValidateIf((_, value) => value !== undefined && value !== null)
+  @IsUUID()
+  imageId?: string | null;
 }
 
 export class UpdateStoreVariantPriceDto {

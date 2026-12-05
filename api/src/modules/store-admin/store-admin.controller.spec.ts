@@ -1,5 +1,8 @@
 import { ValidationPipe } from '@nestjs/common';
-import { UpdateStoreVariantPriceDto } from './dto/store-variant.dto';
+import {
+  UpdateStoreVariantDto,
+  UpdateStoreVariantPriceDto,
+} from './dto/store-variant.dto';
 import { FARM_ROLES_KEY } from '../auth/farm-access/farm-access.decorator';
 import { StoreAdminController } from './store-admin.controller';
 
@@ -20,13 +23,18 @@ describe('StoreAdminController roles', () => {
     expect(roles('updateSettings')).toEqual(['ADMIN', 'FARM_OWNER']);
   });
 
-  it('allows sales managers to change only the shared variant price', async () => {
-    expect(roles('updateVariantPrice')).toEqual([
-      'ADMIN',
-      'FARM_OWNER',
-      'STORE_MANAGER',
-    ]);
-    expect(roles('updateVariant')).toEqual(['ADMIN']);
+  it('lets ADMIN, FARM_OWNER and STORE_MANAGER edit product info, variants, prices and images', () => {
+    const storeManageRoles = ['ADMIN', 'FARM_OWNER', 'STORE_MANAGER'];
+    expect(roles('updateProduct')).toEqual(storeManageRoles);
+    expect(roles('updateVariant')).toEqual(storeManageRoles);
+    expect(roles('updateVariantPrice')).toEqual(storeManageRoles);
+    expect(roles('addImage')).toEqual(storeManageRoles);
+    expect(roles('reorderImages')).toEqual(storeManageRoles);
+    expect(roles('updateImage')).toEqual(storeManageRoles);
+    expect(roles('deleteImage')).toEqual(storeManageRoles);
+  });
+
+  it('validates variant price updates', async () => {
     const pipe = new ValidationPipe({
       transform: true,
       whitelist: true,
@@ -45,5 +53,31 @@ describe('StoreAdminController roles', () => {
       pipe.transform({ price: '100', name: 'unauthorized' }, metadata),
     ).rejects.toThrow();
     await expect(pipe.transform({}, metadata)).rejects.toThrow();
+  });
+
+  it('validates UpdateStoreVariantDto including optional nullable imageId', async () => {
+    const pipe = new ValidationPipe({
+      transform: true,
+      whitelist: true,
+      forbidNonWhitelisted: true,
+    });
+    const metadata = {
+      type: 'body' as const,
+      metatype: UpdateStoreVariantDto,
+    };
+    const uuid = '11111111-1111-4111-8111-111111111111';
+    await expect(
+      pipe.transform({ name: 'Chai 500ml' }, metadata),
+    ).resolves.toMatchObject({ name: 'Chai 500ml' });
+    await expect(
+      pipe.transform({ imageId: null }, metadata),
+    ).resolves.toMatchObject({ imageId: null });
+    await expect(
+      pipe.transform({ imageId: uuid }, metadata),
+    ).resolves.toMatchObject({ imageId: uuid });
+    await expect(
+      pipe.transform({ imageId: 'not-a-uuid' }, metadata),
+    ).rejects.toThrow();
+    await expect(pipe.transform({ imageId: '' }, metadata)).rejects.toThrow();
   });
 });

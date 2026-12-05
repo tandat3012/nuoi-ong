@@ -9,6 +9,7 @@ import { Button } from "@/shared/components/ui/button";
 import { ConfirmDialog } from "@/shared/components/ui/confirm-dialog";
 import { ErrorAlert } from "@/shared/components/ui/error-alert";
 import { Input } from "@/shared/components/ui/input";
+import { cn } from "@/shared/lib/utils";
 import {
   deleteStoreImage,
   reorderStoreImages,
@@ -28,11 +29,13 @@ export function StoreProductImages({
   productId,
   images,
   onChange,
+  compact = false,
 }: {
   farmId: string;
   productId: string;
   images: StoreImage[];
   onChange: (images: StoreImage[]) => void;
+  compact?: boolean;
 }) {
   const request = useAuthenticatedRequest();
   const fileInput = useRef<HTMLInputElement>(null);
@@ -89,6 +92,7 @@ export function StoreProductImages({
           </p>
         </div>
         <Button
+          type="button"
           variant="outline"
           isLoading={busy}
           onClick={() => fileInput.current?.click()}
@@ -113,7 +117,12 @@ export function StoreProductImages({
           Chưa có ảnh. Cửa hàng sẽ hiển thị ảnh mặc định.
         </p>
       ) : (
-        <ol className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <ol
+          className={cn(
+            "grid gap-4 sm:grid-cols-2",
+            !compact && "lg:grid-cols-3",
+          )}
+        >
           {images.map((image, index) => (
             <li key={image.id} className="space-y-2 rounded-lg border p-3">
               <Image
@@ -150,6 +159,7 @@ export function StoreProductImages({
                   {index === 0 ? "Ảnh đại diện" : `Vị trí ${index + 1}`}
                 </span>
                 <Button
+                  type="button"
                   size="icon"
                   variant="ghost"
                   aria-label="Đưa lên trước"
@@ -159,6 +169,7 @@ export function StoreProductImages({
                   <ArrowUp className="size-4" aria-hidden="true" />
                 </Button>
                 <Button
+                  type="button"
                   size="icon"
                   variant="ghost"
                   aria-label="Đưa xuống sau"
@@ -168,6 +179,7 @@ export function StoreProductImages({
                   <ArrowDown className="size-4" aria-hidden="true" />
                 </Button>
                 <Button
+                  type="button"
                   size="icon"
                   variant="ghost"
                   aria-label="Xóa ảnh"

@@ -7,34 +7,55 @@ import { Textarea } from "@/shared/components/ui/textarea";
 import { slugify, storeAdminError } from "../store-admin.logic";
 import type {
   StoreCategory,
+  StoreImage,
   StoreProduct,
   StoreProductInput,
 } from "../types/store-admin";
 import { FormDialog } from "@/shared/components/ui/form-dialog";
+import { StoreProductImages } from "./store-product-images";
 
 const SLUG_PATTERN = "[a-z0-9]+(-[a-z0-9]+)*";
 
 export function StoreProductForm({
+  farmId,
   product,
   categories,
+  onImagesChange,
   onSubmit,
   onClose,
 }: {
+  farmId?: string;
   product?: StoreProduct;
   categories: StoreCategory[];
+  onImagesChange?: (images: StoreImage[]) => void;
   onSubmit: (input: StoreProductInput) => Promise<unknown>;
   onClose: () => void;
 }) {
   const [slug, setSlug] = useState(product?.slug ?? "");
   const [slugEdited, setSlugEdited] = useState(Boolean(product));
+  const showImages = Boolean(product && farmId && onImagesChange);
   return (
     <FormDialog
       errorMessage={storeAdminError}
-      title={product ? "Sửa sản phẩm" : "Thêm sản phẩm"}
+      title={product ? "Sửa thông tin sản phẩm" : "Thêm sản phẩm"}
       description={
         product
           ? "Đổi slug sẽ đổi đường dẫn công khai của sản phẩm."
           : "Sản phẩm mới ở trạng thái nháp, chưa hiển thị trên cửa hàng."
+      }
+      contentClassName={showImages ? "sm:max-w-2xl" : undefined}
+      afterFields={
+        product && farmId && onImagesChange ? (
+          <div className="border-t border-border pt-4">
+            <StoreProductImages
+              farmId={farmId}
+              productId={product.id}
+              images={product.images}
+              onChange={onImagesChange}
+              compact
+            />
+          </div>
+        ) : undefined
       }
       onClose={onClose}
       onSubmit={(data) =>
