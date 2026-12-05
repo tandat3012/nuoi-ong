@@ -85,8 +85,23 @@ export class AssistantService {
       throw unavailable();
     }
     if (!response.ok) {
+      let detail = '';
+      try {
+        const data = (await response.json()) as {
+          error?: { message?: unknown };
+        } | null;
+        if (typeof data?.error?.message === 'string') {
+          let message = data.error.message;
+          for (const sensitive of [apiKey, input, question]) {
+            message = message.replaceAll(sensitive, '[REDACTED]');
+          }
+          detail = `, detail=${JSON.stringify(message.slice(0, 500))}`;
+        }
+      } catch {
+        // Preserve the HTTP diagnosis when Google's error body cannot be read.
+      }
       this.logger.warn(
-        `AI_UNAVAILABLE: Gemini HTTP ${response.status}, model=${model}`,
+        `AI_UNAVAILABLE: Gemini HTTP ${response.status}, model=${model}${detail}`,
       );
       throw unavailable();
     }

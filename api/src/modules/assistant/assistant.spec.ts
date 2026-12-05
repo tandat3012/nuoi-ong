@@ -320,6 +320,65 @@ describe('AssistantService.reportFilters', () => {
     );
   });
 
+  it('logs the provider error message without echoing the key or follow-up context', async () => {
+    const question = 'Còn tháng trước?';
+    const input = `Ngữ cảnh câu hỏi trước (chỉ kế thừa nếu câu mới là câu hỏi nối tiếp; bỏ qua nếu đổi chủ đề):\n${JSON.stringify(filters)}\n\nCâu hỏi mới: ${question}`;
+    fetchMock.mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          error: {
+            message: `User location is not supported. ${process.env.AI_API_KEY} ${input} ${question}`,
+          },
+        }),
+        { status: 400 },
+      ),
+    );
+    await expect(
+      service.reportFilters(question, new Date(), filters),
+    ).rejects.toBeInstanceOf(ServiceUnavailableException);
+    expect(warnMock).toHaveBeenLastCalledWith(
+      'AI_UNAVAILABLE: Gemini HTTP 400, model=gemini-3.5-flash-lite, detail="User location is not supported. [REDACTED] [REDACTED] [REDACTED]"',
+    );
+    const logs = JSON.stringify(warnMock.mock.calls);
+    expect(logs).not.toContain(process.env.AI_API_KEY);
+    expect(logs).not.toContain(question);
+    expect(logs).not.toContain(filters.warehouse);
+  });
+
+  it.each(['not json', 'null', '{"error":{"message":42}}', '{}'])(
+    'preserves the HTTP diagnosis when the error body is %s',
+    async (body) => {
+      fetchMock.mockResolvedValueOnce(new Response(body, { status: 400 }));
+      await expect(service.reportFilters('hỏi')).rejects.toBeInstanceOf(
+        ServiceUnavailableException,
+      );
+      expect(warnMock).toHaveBeenLastCalledWith(
+        'AI_UNAVAILABLE: Gemini HTTP 400, model=gemini-3.5-flash-lite',
+      );
+    },
+  );
+
+  it('bounds and escapes provider messages so they cannot forge log lines', async () => {
+    fetchMock.mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          error: {
+            message: `Invalid request\n${'x'.repeat(600)} ${process.env.AI_API_KEY}`,
+          },
+        }),
+        { status: 400 },
+      ),
+    );
+    await expect(service.reportFilters('hỏi')).rejects.toBeInstanceOf(
+      ServiceUnavailableException,
+    );
+    const logged = (warnMock.mock.calls as [string][])[0][0];
+    expect(logged).toContain('Invalid request\\n');
+    expect(logged).not.toContain('\n');
+    expect(logged).not.toContain(process.env.AI_API_KEY);
+    expect(logged.length).toBeLessThan(600);
+  });
+
   it('answers 503 AI_UNAVAILABLE without a key, on network errors and on bad output', async () => {
     const code = async () => {
       try {
