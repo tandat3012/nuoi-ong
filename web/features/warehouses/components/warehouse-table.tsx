@@ -2,7 +2,6 @@
 
 import * as React from 'react';
 import type { Warehouse, WarehouseFilterParams } from '../types/warehouse';
-import { WAREHOUSE_STATUS_LABELS } from '../types/warehouse';
 import {
   Table,
   TableHeader,
@@ -11,11 +10,12 @@ import {
   TableHead,
   TableCell,
 } from '@/shared/components/ui/table';
-import { Badge } from '@/shared/components/ui/badge';
 import { Button } from '@/shared/components/ui/button';
 import { EmptyState } from '@/shared/components/ui/empty-state';
-import { Warehouse as WarehouseIcon, Eye, Edit } from 'lucide-react';
+import { Warehouse as WarehouseIcon, Eye, Edit, Plus, MapPin } from 'lucide-react';
 import { BeeLoader } from '@/shared/components/ui/bee-loader';
+import { WarehouseStatusBadge } from './warehouse-status-badge';
+import { managementPrimaryActionClassName } from '@/shared/lib/management-ui';
 
 export function WarehouseTable({
   warehouses,
@@ -42,23 +42,23 @@ export function WarehouseTable({
   const hasFilters = Boolean(filters.search || filters.status);
 
   return (
-    <Table className="min-w-[640px]">
+    <Table className="min-w-[760px] text-base">
       <caption className="sr-only">Danh sách kho của trang trại</caption>
       <TableHeader>
-        <TableRow>
-          <TableHead scope="col" className="w-36 font-semibold uppercase tracking-wider text-[0.7rem]">
+        <TableRow className="border-b border-border bg-muted/60 text-sm font-semibold uppercase tracking-wider hover:bg-muted/60">
+          <TableHead scope="col" className="w-48 whitespace-nowrap py-3 text-sm font-semibold uppercase tracking-wider text-muted-foreground">
             Mã kho
           </TableHead>
-          <TableHead scope="col" className="font-semibold uppercase tracking-wider text-[0.7rem]">
+          <TableHead scope="col" className="py-3 text-sm font-semibold uppercase tracking-wider text-muted-foreground">
             Tên kho
           </TableHead>
-          <TableHead scope="col" className="font-semibold uppercase tracking-wider text-[0.7rem]">
+          <TableHead scope="col" className="py-3 text-sm font-semibold uppercase tracking-wider text-muted-foreground">
             Địa chỉ
           </TableHead>
-          <TableHead scope="col" className="w-32 text-center font-semibold uppercase tracking-wider text-[0.7rem]">
+          <TableHead scope="col" className="w-32 py-3 text-center text-sm font-semibold uppercase tracking-wider text-muted-foreground">
             Trạng thái
           </TableHead>
-          <TableHead scope="col" className="w-36 text-right font-semibold uppercase tracking-wider text-[0.7rem]">
+          <TableHead scope="col" className="w-36 py-3 text-right text-sm font-semibold uppercase tracking-wider text-muted-foreground">
             Thao tác
           </TableHead>
         </TableRow>
@@ -97,8 +97,9 @@ export function WarehouseTable({
                 }
                 action={
                   canWrite && !hasFilters && !limitedToAssigned ? (
-                    <Button size="sm" onClick={onStartCreate}>
-                      + Thêm kho mới
+                    <Button size="sm" onClick={onStartCreate} className={`h-10 gap-1.5 text-sm font-semibold ${managementPrimaryActionClassName}`}>
+                      <Plus className="size-3.5" aria-hidden="true" />
+                      <span>Thêm kho mới</span>
                     </Button>
                   ) : undefined
                 }
@@ -107,49 +108,68 @@ export function WarehouseTable({
           </TableRow>
         ) : (
           warehouses.map((warehouse) => (
-            <TableRow key={warehouse.id}>
-              <TableCell className="font-mono text-xs font-semibold text-foreground">
-                {warehouse.code}
+            <TableRow
+              key={warehouse.id}
+              tabIndex={0}
+              aria-label={`Mở chi tiết kho ${warehouse.code} · ${warehouse.name}`}
+              onClick={() => onViewDetail(warehouse)}
+              onKeyDown={(event) => {
+                if (event.target !== event.currentTarget) return;
+                if (event.key === 'Enter' || event.key === ' ') {
+                  event.preventDefault();
+                  onViewDetail(warehouse);
+                }
+              }}
+              className="group cursor-pointer transition-colors hover:bg-muted/40 focus-within:bg-muted/40 focus-visible:bg-muted/40 focus-visible:outline-2 focus-visible:outline-primary"
+            >
+              <TableCell className="w-48 whitespace-nowrap py-3">
+                <span className="inline-flex whitespace-nowrap rounded-md border border-border/80 bg-muted px-2.5 py-1 font-mono text-sm font-semibold text-foreground transition-colors group-hover:border-primary/40 group-hover:bg-primary/5 group-hover:text-primary">
+                  {warehouse.code}
+                </span>
               </TableCell>
               <TableCell>
                 <button
                   type="button"
-                  onClick={() => onViewDetail(warehouse)}
+                  onClick={(event) => { event.stopPropagation(); onViewDetail(warehouse); }}
                   aria-label={`Xem chi tiết kho ${warehouse.code} · ${warehouse.name}`}
-                  className="text-left font-medium text-foreground transition-colors hover:text-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary cursor-pointer"
+                  className="inline-flex items-center gap-2 text-left text-base font-semibold text-foreground transition-colors hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary cursor-pointer"
                 >
+                  <WarehouseIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
                   {warehouse.name}
                 </button>
               </TableCell>
-              <TableCell className="max-w-xs truncate text-muted-foreground text-xs">
-                {warehouse.address || '—'}
+              <TableCell className="max-w-xs py-3 text-sm text-muted-foreground">
+                {warehouse.address ? (
+                  <span className="inline-flex items-center gap-1.5">
+                    <MapPin className="size-3.5 shrink-0" aria-hidden="true" />
+                    <span className="truncate">{warehouse.address}</span>
+                  </span>
+                ) : '—'}
               </TableCell>
-              <TableCell className="text-center">
-                <Badge variant={warehouse.status === 'ACTIVE' ? 'success' : 'warning'}>
-                  {WAREHOUSE_STATUS_LABELS[warehouse.status]}
-                </Badge>
+              <TableCell className="py-3 text-center">
+                <WarehouseStatusBadge status={warehouse.status} />
               </TableCell>
-              <TableCell className="text-right">
+              <TableCell className="py-3 text-right">
                 <div className="flex items-center justify-end gap-1.5">
                   <Button
                     type="button"
-                    variant="outline"
+                    variant="ghost"
                     size="sm"
-                    className="h-7 px-2.5 text-xs gap-1"
-                    onClick={() => onViewDetail(warehouse)}
+                    className="h-9 gap-1 px-2 text-sm font-medium text-muted-foreground hover:bg-secondary hover:text-primary"
+                    onClick={(event) => { event.stopPropagation(); onViewDetail(warehouse); }}
                   >
-                    <Eye className="size-3" aria-hidden="true" />
+                    <Eye className="size-3.5" aria-hidden="true" />
                     <span>Chi tiết</span>
                   </Button>
                   {canWrite && (
                     <Button
                       type="button"
-                      variant="outline"
+                      variant="ghost"
                       size="sm"
-                      className="h-7 px-2.5 text-xs gap-1 text-primary hover:text-primary"
-                      onClick={() => onStartEdit(warehouse)}
+                      className="h-9 gap-1 px-2 text-sm font-medium text-muted-foreground hover:bg-secondary hover:text-primary"
+                      onClick={(event) => { event.stopPropagation(); onStartEdit(warehouse); }}
                     >
-                      <Edit className="size-3" aria-hidden="true" />
+                      <Edit className="size-3.5" aria-hidden="true" />
                       <span>Sửa</span>
                     </Button>
                   )}

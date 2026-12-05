@@ -40,6 +40,7 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
     return (
       <button
         ref={ref}
+        data-variant={variant}
         disabled={disabled || isLoading}
         aria-busy={isLoading}
         className={cn(

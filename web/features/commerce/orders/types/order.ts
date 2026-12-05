@@ -314,7 +314,7 @@ export interface StoreOrderStats {
   shippingFees: string;
   completedOrders: number;
   averageOrderValue: string;
-  daily: { date: string; revenue: string }[];
+  daily: { date: string; revenue: string; completedOrders: number }[];
   topProducts: {
     productId: string;
     name: string;

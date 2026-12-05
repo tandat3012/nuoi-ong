@@ -73,7 +73,7 @@ export function WarehouseFilterToolbar({
           <div className="relative flex-1">
             <label
               htmlFor="warehouse-search"
-              className="mb-1 block text-[0.7rem] font-semibold uppercase tracking-wider text-muted-foreground"
+              className="mb-1 block text-sm font-semibold text-foreground"
             >
               Tìm kiếm
             </label>
@@ -108,7 +108,7 @@ export function WarehouseFilterToolbar({
           <div className="sm:w-60">
             <label
               htmlFor="warehouse-status"
-              className="mb-1 block text-[0.7rem] font-semibold uppercase tracking-wider text-muted-foreground"
+              className="mb-1 block text-sm font-semibold text-foreground"
             >
               Trạng thái
             </label>
@@ -135,7 +135,7 @@ export function WarehouseFilterToolbar({
           </div>
 
           <div className="flex items-center gap-2">
-            <Button type="submit" size="sm" className="h-9 px-4">
+            <Button type="submit" variant="secondary" size="sm" className="h-10 gap-1.5 border border-primary bg-primary px-4 text-sm font-semibold text-primary-foreground shadow-xs hover:bg-primary/90">
               <Search className="size-3.5" aria-hidden="true" />
               <span>Tìm kiếm</span>
             </Button>
@@ -145,7 +145,7 @@ export function WarehouseFilterToolbar({
                 variant="outline"
                 size="sm"
                 onClick={handleClearFilters}
-                className="h-9 text-muted-foreground hover:text-foreground"
+                className="h-10 gap-1.5 text-sm text-muted-foreground hover:text-foreground"
               >
                 <RotateCcw className="size-3.5" aria-hidden="true" />
                 <span>Đặt lại</span>

@@ -24,6 +24,7 @@ import {
   parsePagination,
   requireUuid,
 } from '../../common/query-params';
+import { parseDateRange } from '../../common/date-range';
 import {
   ApiEnumQuery,
   ApiFarmIdQuery,
@@ -75,12 +76,15 @@ export class AssetTransferRequestsController {
     @Query('status') status?: string,
     @Query('page') page?: string,
     @Query('pageSize') pageSize?: string,
+    @Query('dateFrom') dateFrom?: string,
+    @Query('dateTo') dateTo?: string,
   ) {
     return this.service.list({
       clerkUserId: auth.clerkUserId,
       farmId: requireUuid(farmId, 'farmId'),
       assetId: assetId ? requireUuid(assetId, 'assetId') : undefined,
       status: parseOptionalEnum(status, documentStatus.enumValues, 'status'),
+      ...parseDateRange(dateFrom, dateTo),
       ...parsePagination(page, pageSize),
     });
   }

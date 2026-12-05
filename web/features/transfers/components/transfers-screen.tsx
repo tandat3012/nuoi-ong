@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { startTransition, useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
 
 import {
   useAuthenticatedRequest,
@@ -127,6 +128,7 @@ export function TransfersScreen() {
 
 function FarmTransfersScreen() {
   const request = useAuthenticatedRequest();
+  const searchParams = useSearchParams();
   const {
     selectedFarmId,
     isLoading: authLoading,
@@ -180,6 +182,7 @@ function FarmTransfersScreen() {
   const [detailTransfer, setDetailTransfer] = useState<{ id: string; transfer: Transfer } | null>(null);
   const [detailError, setDetailError] = useState<{ id: string; message: string } | null>(null);
   const [showForm, setShowForm] = useState(false);
+  const [formOptionsLoaded, setFormOptionsLoaded] = useState(false);
   const [form, setForm] = useState({
     fromWarehouseId: "",
     toWarehouseId: "",
@@ -191,6 +194,7 @@ function FarmTransfersScreen() {
 
   useEffect(() => {
     if (!selectedFarmId) return;
+    setFormOptionsLoaded(false);
     startTransition(() => {
       setPage(1);
       setLoadedFarmId(null);
@@ -242,6 +246,7 @@ function FarmTransfersScreen() {
           itemId: "",
           lotId: "",
         }));
+        setFormOptionsLoaded(true);
       })
       .catch((requestError: unknown) => {
         if (!cancelled) setError(errorMessage(requestError));
@@ -250,6 +255,47 @@ function FarmTransfersScreen() {
       cancelled = true;
     };
   }, [request, selectedFarmId, salesOnly]);
+
+  useEffect(() => {
+    if (!formOptionsLoaded || searchParams.get("fromStoreStock") !== "1") return;
+    const itemId = searchParams.get("itemId") ?? "";
+    const toWarehouseId = searchParams.get("toWarehouseId") ?? "";
+    const itemCode = searchParams.get("itemCode") ?? "";
+    const itemName = searchParams.get("itemName") ?? "";
+    const requestedTrackingMode = searchParams.get("trackingMode");
+    const trackingMode =
+      requestedTrackingMode === "LOT" ? "LOT" : "QUANTITY";
+    if (!itemId || !toWarehouseId) return;
+
+    setItems((current) =>
+      current.some((item) => item.id === itemId)
+        ? current
+        : [...current, { id: itemId, code: itemCode, name: itemName, trackingMode }],
+    );
+    setForm((current) => ({
+      ...current,
+      fromWarehouseId: "",
+      toWarehouseId,
+      itemId,
+      lotId: "",
+      quantity: searchParams.get("quantity") ?? "",
+    }));
+    setShowForm(true);
+    const routeParams = new URLSearchParams(window.location.search);
+    routeParams.delete("fromStoreStock");
+    routeParams.delete("itemId");
+    routeParams.delete("itemCode");
+    routeParams.delete("itemName");
+    routeParams.delete("trackingMode");
+    routeParams.delete("toWarehouseId");
+    routeParams.delete("quantity");
+    const remainingQuery = routeParams.toString();
+    window.history.replaceState(
+      null,
+      "",
+      `${window.location.pathname}${remainingQuery ? `?${remainingQuery}` : ""}${window.location.hash}`,
+    );
+  }, [formOptionsLoaded, searchParams]);
 
   // Keep after the other state hooks: stock-document-interaction.test.mjs seeds state by call order.
   const [numbering, setNumbering] = useState(numberingDraft);

@@ -16,13 +16,19 @@ export function Breadcrumbs() {
   }
 
   const segments = pathname.split('/').filter(Boolean);
-  const items = segments.map((segment, index) => {
+  const defaultItems = segments.map((segment, index) => {
     const href = `/${segments.slice(0, index + 1).join('/')}`;
     const label =
       routeLabels[href] || (UUID.test(segment) ? 'Chi tiết' : decodeURIComponent(segment));
     const isLast = index === segments.length - 1;
     return { href, label, isLast };
   });
+  const items = pathname.startsWith('/store-orders/customers/')
+    ? [
+        { href: '/store-reports', label: 'Báo cáo bán hàng', isLast: false },
+        { href: pathname, label: 'Hồ sơ khách hàng', isLast: true },
+      ]
+    : defaultItems;
 
   return (
     <nav aria-label="Đường dẫn trang" className="flex items-center text-xs text-muted-foreground">

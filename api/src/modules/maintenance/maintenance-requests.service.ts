@@ -51,6 +51,8 @@ export interface MaintenanceRequestFilters extends PaginationParams {
   status?: (typeof documentStatus.enumValues)[number];
   assetId?: string;
   search?: string;
+  dateFrom?: string;
+  dateTo?: string;
 }
 
 const requesterMembers = alias(farmMembers, 'maintenance_requesters');
@@ -105,6 +107,10 @@ export class MaintenanceRequestsService {
       conditions.push(eq(maintenanceRequests.status, filters.status));
     if (filters.assetId)
       conditions.push(eq(maintenanceRequests.assetId, filters.assetId));
+    if (filters.dateFrom)
+      conditions.push(sql`${maintenanceRequests.createdAt} >= (${filters.dateFrom}::date::timestamp AT TIME ZONE 'Asia/Ho_Chi_Minh')`);
+    if (filters.dateTo)
+      conditions.push(sql`${maintenanceRequests.createdAt} < ((${filters.dateTo}::date + 1)::timestamp AT TIME ZONE 'Asia/Ho_Chi_Minh')`);
     if (filters.search) {
       const pattern = `%${filters.search.replace(/[\\%_]/g, '\\$&')}%`;
       conditions.push(

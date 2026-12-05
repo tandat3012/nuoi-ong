@@ -57,11 +57,11 @@ type DraftLine = DraftChoice & {
   note: string;
 };
 
-function newLine(choice: DraftChoice): DraftLine {
+function newLine(choice: DraftChoice, quantity = "1"): DraftLine {
   return {
     ...choice,
     rowKey: crypto.randomUUID(),
-    quantity: "1",
+    quantity,
     unitPrice: "0",
     lotMode: "new",
     lotId: null,
@@ -156,7 +156,7 @@ export function ReceiptDraftForm({
         };
       })
       : preset?.item
-        ? [newLine(preset.item)]
+        ? [newLine(preset.item, preset.item.trackingMode === "ASSET" ? "1" : "")]
         : [],
   );
   const { submit, isSaving, error } = useSaveReceiptDraft(

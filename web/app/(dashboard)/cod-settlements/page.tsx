@@ -4,10 +4,12 @@ import { CodSettlementsScreen } from "@/features/cod-settlements";
 
 export const metadata: Metadata = { title: "Kết toán COD" };
 
-export default function Page() {
+export default async function Page({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
+  const query = await searchParams;
+  const initialTab = query.tab === "mine" || query.tab === "submit" || query.tab === "review" ? query.tab : undefined;
   return (
     <Suspense>
-      <CodSettlementsScreen />
+      <CodSettlementsScreen initialTab={initialTab} />
     </Suspense>
   );
 }

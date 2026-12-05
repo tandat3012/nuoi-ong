@@ -16,6 +16,7 @@ import { ErrorAlert } from '@/shared/components/ui/error-alert';
 import { Card } from '@/shared/components/ui/card';
 import { RotateCcw, Plus, AlertCircle } from 'lucide-react';
 import { BeeLoader } from '@/shared/components/ui/bee-loader';
+import { managementPrimaryActionClassName } from '@/shared/lib/management-ui';
 
 export function WarehousesPage() {
   const { selectedFarmId } = useAuthContext();
@@ -96,6 +97,17 @@ function FarmWarehousesPage() {
           description="Quản lý địa điểm lưu trữ, tiếp nhận vật tư và điều kiện bảo quản của trang trại."
           actions={
             <>
+              {canWrite && viewMode === 'list' && (
+                <Button
+                  size="sm"
+                  onClick={onStartCreate}
+                  disabled={isSubmitting}
+                  className={`h-10 gap-1.5 text-sm font-semibold ${managementPrimaryActionClassName}`}
+                >
+                  <Plus className="size-4" aria-hidden="true" />
+                  <span>Thêm kho</span>
+                </Button>
+              )}
               <Button
                 variant="outline"
                 size="sm"
@@ -108,21 +120,12 @@ function FarmWarehousesPage() {
                   viewMode === 'edit'
                 }
                 isLoading={isLoading}
+                className="h-10 gap-1.5 text-sm font-medium"
                 title="Tải lại danh sách"
               >
                 <RotateCcw className="size-3.5" aria-hidden="true" />
                 <span>Tải lại</span>
               </Button>
-              {canWrite && viewMode === 'list' && (
-                <Button
-                  size="sm"
-                  onClick={onStartCreate}
-                  disabled={isSubmitting}
-                >
-                  <Plus className="size-3.5" aria-hidden="true" />
-                  <span>Thêm kho</span>
-                </Button>
-              )}
             </>
           }
         />

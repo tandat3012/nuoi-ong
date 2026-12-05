@@ -24,13 +24,15 @@ export function getRequests(
   request: AuthenticatedRequest,
   farmId: string,
   type: RequestType,
-  filters: { page: number; status: RequestStatusFilter; assetId?: string },
+  filters: { page: number; status: RequestStatusFilter; assetId?: string; dateFrom?: string; dateTo?: string },
 ) {
   return request<PaginatedResponse<RequestRow>>(PATHS[type], {
     params: {
       farmId,
       assetId: filters.assetId,
       status: filters.status === "ALL" ? undefined : filters.status,
+      dateFrom: filters.dateFrom || undefined,
+      dateTo: filters.dateTo || undefined,
       page: filters.page,
       pageSize: 20,
     },

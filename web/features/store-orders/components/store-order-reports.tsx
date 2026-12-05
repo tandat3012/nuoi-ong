@@ -1,693 +1,262 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState, useMemo } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { ChartColumnIncreasing, CircleDollarSign, FileText, Info, Package, ShoppingCart, Trophy, Users } from "lucide-react";
 import { useAuthenticatedRequest } from "@/features/auth";
-import { Button } from "@/shared/components/ui/button";
-import { ErrorAlert } from "@/shared/components/ui/error-alert";
+import type { StoreOrderStats } from "@/features/commerce/orders/types/order";
+import { formatOrderMoney, orderErrorMessage } from "@/features/commerce/orders/order.logic";
+import { getStoreProducts } from "@/features/store-admin/api/store-admin.api";
 import { DateInput } from "@/shared/components/ui/date-input";
-import {
-  ORDER_STATUS_LABELS,
-  type OrderStatus,
-  type StoreOrderStats,
-} from "@/features/commerce/orders/types/order";
-import { getStoreOrderStats } from "../store-orders.api";
-import {
-  formatOrderMoney,
-  orderErrorMessage,
-} from "@/features/commerce/orders/order.logic";
 import { BeeLoader } from "@/shared/components/ui/bee-loader";
-import {
-  TrendingUp,
-  ShoppingBag,
-  Truck,
-  Receipt,
-  Calendar,
-  RefreshCw,
-  Info,
-  Award,
-  Users,
-  PackageOpen,
-  ArrowUpRight,
-  CalendarDays,
-} from "lucide-react";
+import { ErrorAlert } from "@/shared/components/ui/error-alert";
+import { getStoreOrderStats } from "../store-orders.api";
 
-function hcmDate(date: Date) {
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Asia/Ho_Chi_Minh",
-  }).format(date);
+type Preset = "today" | "7d" | "30d" | "thisMonth" | "lastMonth";
+type Range = { from: string; to: string };
+
+function hcmToday() {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Ho_Chi_Minh" }).format(new Date());
 }
 
-function defaultRange() {
-  const today = hcmDate(new Date());
-  return { from: `${today.slice(0, 7)}-01`, to: today };
+function shiftDay(date: string, days: number) {
+  const value = new Date(`${date}T12:00:00Z`);
+  value.setUTCDate(value.getUTCDate() + days);
+  return value.toISOString().slice(0, 10);
 }
 
-function getPresetRange(preset: "today" | "7d" | "30d" | "thisMonth" | "lastMonth") {
-  const now = new Date();
-  const todayStr = hcmDate(now);
-  const [yearStr, monthStr] = todayStr.split("-");
-  const year = parseInt(yearStr, 10);
-  const month = parseInt(monthStr, 10);
-
-  if (preset === "today") {
-    return { from: todayStr, to: todayStr };
-  }
-  if (preset === "7d") {
-    const d = new Date(now);
-    d.setDate(d.getDate() - 6);
-    return { from: hcmDate(d), to: todayStr };
-  }
-  if (preset === "30d") {
-    const d = new Date(now);
-    d.setDate(d.getDate() - 29);
-    return { from: hcmDate(d), to: todayStr };
-  }
-  if (preset === "thisMonth") {
-    return { from: `${todayStr.slice(0, 7)}-01`, to: todayStr };
-  }
-  if (preset === "lastMonth") {
-    const lastMonthDate = new Date(year, month - 2, 1);
-    const lastMonthStr = hcmDate(lastMonthDate);
-    const lastDayLastMonth = new Date(year, month - 1, 0);
-    return {
-      from: `${lastMonthStr.slice(0, 7)}-01`,
-      to: hcmDate(lastDayLastMonth),
-    };
-  }
-  return { from: `${todayStr.slice(0, 7)}-01`, to: todayStr };
+function presetRange(preset: Preset): Range {
+  const today = hcmToday();
+  if (preset === "today") return { from: today, to: today };
+  if (preset === "7d") return { from: shiftDay(today, -6), to: today };
+  if (preset === "30d") return { from: shiftDay(today, -29), to: today };
+  if (preset === "thisMonth") return { from: `${today.slice(0, 7)}-01`, to: today };
+  const firstThisMonth = new Date(`${today.slice(0, 7)}-01T12:00:00Z`);
+  firstThisMonth.setUTCDate(0);
+  const to = firstThisMonth.toISOString().slice(0, 10);
+  return { from: `${to.slice(0, 7)}-01`, to };
 }
 
-const STATUS_CONFIG: Record<
-  OrderStatus,
-  { label: string; dotClass: string; borderClass: string }
-> = {
-  PENDING: {
-    label: "Chờ xác nhận",
-    dotClass: "bg-amber-500",
-    borderClass: "hover:border-amber-500/40",
-  },
-  PREPARING: {
-    label: "Đang chuẩn bị hàng",
-    dotClass: "bg-sky-500",
-    borderClass: "hover:border-sky-500/40",
-  },
-  CONFIRMED: {
-    label: "Đã xác nhận",
-    dotClass: "bg-blue-500",
-    borderClass: "hover:border-blue-500/40",
-  },
-  SHIPPING: {
-    label: "Đang giao hàng",
-    dotClass: "bg-purple-500",
-    borderClass: "hover:border-purple-500/40",
-  },
-  COMPLETED: {
-    label: "Đã hoàn tất",
-    dotClass: "bg-emerald-500",
-    borderClass: "hover:border-emerald-500/40",
-  },
-  CANCELLED: {
-    label: "Đã hủy đơn",
-    dotClass: "bg-rose-500",
-    borderClass: "hover:border-rose-500/40",
-  },
-  RETURNING: {
-    label: "Đang trả về kho",
-    dotClass: "bg-orange-500",
-    borderClass: "hover:border-orange-500/40",
-  },
-  RETURNED: {
-    label: "Đã trả về kho",
-    dotClass: "bg-zinc-400",
-    borderClass: "hover:border-zinc-400/40",
-  },
-};
+function previousRange(range: Range): Range {
+  const days = Math.round((Date.parse(range.to) - Date.parse(range.from)) / 86400000) + 1;
+  const to = shiftDay(range.from, -1);
+  return { from: shiftDay(to, 1 - days), to };
+}
 
-const ORDERED_STATUSES: OrderStatus[] = [
-  "PENDING",
-  "CONFIRMED",
-  "PREPARING",
-  "SHIPPING",
-  "COMPLETED",
-  "RETURNING",
-  "RETURNED",
-  "CANCELLED",
-];
+function shortDate(date: string) {
+  const [year, month, day] = date.split("-");
+  return `${day}/${month}/${year}`;
+}
+
+function comparison(current: number, previous?: number) {
+  if (previous === undefined || previous === 0) return null;
+  const change = ((current - previous) / previous) * 100;
+  return { up: change >= 0, label: `${change >= 0 ? "+" : ""}${change.toFixed(1).replace(".", ",")}%` };
+}
+
+function reportErrorMessage(error: unknown) {
+  const status = (error as { status?: number } | null)?.status;
+  if (status === 401 || status === 403) return orderErrorMessage(error);
+  if (status === 400) return "Khoảng thời gian báo cáo không hợp lệ. Hãy kiểm tra lại ngày bắt đầu và ngày kết thúc.";
+  return "Không tải được dữ liệu báo cáo lúc này. Vui lòng thử lại.";
+}
 
 export function StoreOrderReports({ farmId }: { farmId: string }) {
   const request = useAuthenticatedRequest();
-  const [range, setRange] = useState(defaultRange);
-  const [attempt, setAttempt] = useState(0);
-  const [activePreset, setActivePreset] = useState<string>("thisMonth");
-  const [result, setResult] = useState<{
-    range: typeof range;
-    stats?: StoreOrderStats;
-    error?: string;
-  } | null>(null);
-
-  const rangeValid = range.from <= range.to;
+  const [preset, setPreset] = useState<Preset | "custom">("30d");
+  const [range, setRange] = useState<Range>(() => presetRange("30d"));
+  const [reload, setReload] = useState(0);
+  const [result, setResult] = useState<{ key: string; stats?: StoreOrderStats; previous?: StoreOrderStats; error?: string } | null>(null);
+  const [productImages, setProductImages] = useState<Record<string, string | null>>({});
+  const { from, to } = range;
+  const rangeKey = `${from}|${to}|${reload}`;
+  const valid = Boolean(from && to && from <= to);
 
   useEffect(() => {
-    if (!rangeValid) return;
+    if (!valid) return;
     let cancelled = false;
-    void getStoreOrderStats(request, farmId, range.from, range.to)
-      .then(({ data }) => {
-        if (!cancelled) setResult({ range, stats: data });
-      })
-      .catch((error: unknown) => {
-        if (!cancelled) setResult({ range, error: orderErrorMessage(error) });
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [request, farmId, range, rangeValid, attempt]);
-
-  const current = result?.range === range ? result : null;
-
-  const handleApplyPreset = (preset: "today" | "7d" | "30d" | "thisMonth" | "lastMonth") => {
-    setActivePreset(preset);
-    setRange(getPresetRange(preset));
-  };
-
-  const handleCustomDateChange = (from: string, to: string) => {
-    setActivePreset("custom");
-    setRange({ from, to });
-  };
-
-  // Calculations for daily revenue chart
-  const daily = current?.stats?.daily;
-  const counts = current?.stats?.counts;
-  const { dailyMax, peakDay, totalPeriodRevenue } = useMemo(() => {
-    if (!daily) return { dailyMax: 1, peakDay: null, totalPeriodRevenue: 0 };
-    let max = 0;
-    let peak: { date: string; revenue: string } | null = null;
-    let sum = 0;
-
-    for (const d of daily) {
-      const val = Number(d.revenue) || 0;
-      sum += val;
-      if (val > max) {
-        max = val;
-        peak = d;
+    const controller = new AbortController();
+    const prev = previousRange({ from, to });
+    const loadStats = async (start: string, end: string) => {
+      try {
+        return await getStoreOrderStats(request, farmId, start, end, controller.signal);
+      } catch (error) {
+        const status = (error as { status?: number } | null)?.status;
+        if (controller.signal.aborted || (status !== 0 && (!status || status < 500))) throw error;
+        return getStoreOrderStats(request, farmId, start, end, controller.signal);
       }
+    };
+    void (async () => {
+      try {
+        const current = await loadStats(from, to);
+        if (cancelled) return;
+        setResult({ key: rangeKey, stats: current.data });
+        try {
+          const previous = await loadStats(prev.from, prev.to);
+          if (!cancelled) setResult({ key: rangeKey, stats: current.data, previous: previous.data });
+        } catch {
+          // Current-period data remains usable when the comparison period fails.
+        }
+      } catch (error) {
+        if (!cancelled) setResult({ key: rangeKey, error: reportErrorMessage(error) });
+      }
+    })();
+    return () => { cancelled = true; controller.abort(); };
+  }, [request, farmId, from, to, rangeKey, valid]);
+
+  const current = result?.key === rangeKey ? result : null;
+  const topIds = current?.stats?.topProducts.slice(0, 5).map((item) => item.productId).join("|") ?? "";
+  useEffect(() => {
+    if (!topIds) return;
+    let cancelled = false;
+    const wanted = new Set(topIds.split("|"));
+    void (async () => {
+      const images: Record<string, string | null> = {};
+      let page = 1;
+      let totalPages = 1;
+      while (page <= totalPages && wanted.size) {
+        const response = await getStoreProducts(request, farmId, { page });
+        totalPages = response.page.totalPages;
+        for (const product of response.data) if (wanted.delete(product.id)) images[product.id] = product.imageUrl;
+        page += 1;
+      }
+      if (!cancelled) setProductImages(images);
+    })().catch(() => { if (!cancelled) setProductImages({}); });
+    return () => { cancelled = true; };
+  }, [request, farmId, topIds]);
+
+  const stats = current?.stats;
+  const daily = useMemo(() => {
+    if (!stats || !valid) return [];
+    const byDate = new Map(stats.daily.map((item) => [item.date, item]));
+    const rows: StoreOrderStats["daily"] = [];
+    for (let date = range.from; date <= range.to; date = shiftDay(date, 1)) {
+      const day = byDate.get(date);
+      rows.push({ date, revenue: day?.revenue ?? "0", completedOrders: day?.completedOrders ?? 0 });
     }
-    return { dailyMax: Math.max(1, max), peakDay: peak, totalPeriodRevenue: sum };
-  }, [daily]);
+    return rows;
+  }, [stats, valid, range.from, range.to]);
+  const peak = useMemo(() => daily.reduce<(typeof daily)[number] | null>((best, item) => Number(item.revenue) > Number(best?.revenue ?? 0) ? item : best, null), [daily]);
+  const totalOrders = stats ? Object.values(stats.counts).reduce((sum, count) => sum + count, 0) : 0;
+  const previousOrders = current?.previous ? Object.values(current.previous.counts).reduce((sum, count) => sum + count, 0) : undefined;
 
-  // Total orders count across all statuses
-  const totalOrdersCount = useMemo(() => {
-    if (!counts) return 0;
-    return Object.values(counts).reduce((acc, v) => acc + (v || 0), 0);
-  }, [counts]);
+  return <div className="space-y-4 text-[#54240f]">
+    <section aria-label="Khoảng thời gian báo cáo" className="flex flex-wrap items-center gap-3 rounded-xl border border-[#ecd8c8] bg-white p-3.5 shadow-sm">
+      <span className="mr-1 whitespace-nowrap text-sm font-semibold">Khoảng thời gian</span>
+      <div className="flex flex-wrap gap-2">{([
+        ["today", "Hôm nay"], ["7d", "7 ngày qua"], ["30d", "30 ngày qua"], ["thisMonth", "Tháng này"], ["lastMonth", "Tháng trước"],
+      ] as [Preset, string][]).map(([value, label]) => <button key={value} type="button" onClick={() => { setPreset(value); setRange(presetRange(value)); }} className={`rounded-full border px-3.5 py-1.5 text-sm transition-colors ${preset === value ? "border-orange-600 bg-orange-600 font-semibold text-white" : "border-[#ecd8c8] bg-white hover:bg-orange-50"}`}>{label}</button>)}</div>
+      <div className="flex max-w-full items-center gap-2 overflow-x-auto lg:ml-auto"><div className="w-40 shrink-0"><DateInput aria-label="Từ ngày" value={range.from} onValueChange={(from) => { setPreset("custom"); setRange({ ...range, from }); }} /></div><span aria-hidden="true">–</span><div className="w-40 shrink-0"><DateInput aria-label="Đến ngày" value={range.to} onValueChange={(to) => { setPreset("custom"); setRange({ ...range, to }); }} /></div></div>
+      {!valid && <p role="alert" className="w-full text-sm text-red-700">Ngày bắt đầu phải trước hoặc bằng ngày kết thúc.</p>}
+    </section>
 
-  return (
-    <div className="space-y-6">
-      {/* Smart Date Range & Preset Filter Card */}
-      <section
-        aria-label="Khoảng thời gian báo cáo"
-        className="min-w-0 rounded-xl border border-border bg-card p-4 sm:p-5 shadow-2xs"
-      >
-        <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-          {/* Quick presets */}
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span className="mr-1 text-xs font-semibold text-muted-foreground">
-              Khoảng thời gian:
-            </span>
-            {([
-              { id: "today", label: "Hôm nay" },
-              { id: "7d", label: "7 ngày qua" },
-              { id: "30d", label: "30 ngày qua" },
-              { id: "thisMonth", label: "Tháng này" },
-              { id: "lastMonth", label: "Tháng trước" },
-            ] as const).map((p) => (
-              <Button
-                key={p.id}
-                type="button"
-                variant={activePreset === p.id ? "default" : "outline"}
-                size="sm"
-                onClick={() => handleApplyPreset(p.id)}
-                className={`h-8 px-2.5 text-xs font-medium ${
-                  activePreset === p.id
-                    ? "shadow-2xs font-semibold"
-                    : "text-muted-foreground hover:text-foreground"
-                }`}
-              >
-                {p.label}
-              </Button>
-            ))}
-          </div>
-
-          {/* Date picker inputs + Reload */}
-          <div className="flex flex-wrap items-center gap-2.5">
-            <div className="flex items-center gap-1.5">
-              <span className="text-xs font-medium text-muted-foreground">Từ:</span>
-              <DateInput
-                value={range.from}
-                onValueChange={(value) => handleCustomDateChange(value, range.to)}
-              />
-            </div>
-            <div className="flex items-center gap-1.5">
-              <span className="text-xs font-medium text-muted-foreground">Đến:</span>
-              <DateInput
-                value={range.to}
-                onValueChange={(value) => handleCustomDateChange(range.from, value)}
-              />
-            </div>
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={!rangeValid || !current}
-              onClick={() => setAttempt((value) => value + 1)}
-              className="h-9 gap-1.5 text-xs font-medium"
-            >
-              <RefreshCw
-                className={`size-3.5 ${!current && rangeValid ? "motion-safe:animate-spin" : ""}`}
-                aria-hidden="true"
-              />
-              <span>Tải lại</span>
-            </Button>
-          </div>
-        </div>
-
-        {!rangeValid && (
-          <p role="alert" className="mt-3 text-xs font-medium text-destructive">
-            Ngày bắt đầu phải trước hoặc bằng ngày kết thúc. Vui lòng chọn lại khoảng ngày.
-          </p>
-        )}
+    <div className="flex items-start gap-2.5 rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-950"><Info className="mt-0.5 size-5 shrink-0 text-blue-600" /><p>Số đơn hàng được tính theo ngày đặt đơn, trong khi doanh thu thực tế, đơn hàng hoàn tất và xếp hạng được tính theo ngày hoàn tất đơn hàng. Thời gian thống kê theo múi giờ Việt Nam (UTC+7).</p></div>
+    {!current && valid && <BeeLoader label="Đang tổng hợp báo cáo bán hàng…" />}
+    {current?.error && <ErrorAlert message={current.error} onRetry={() => setReload((value) => value + 1)} />}
+    {stats && <>
+      <section aria-label="Chỉ số bán hàng" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <Metric icon={<CircleDollarSign />} color="green" title="Doanh thu hoàn tất" value={formatOrderMoney(stats.revenue)} compare={comparison(Number(stats.revenue), current?.previous ? Number(current.previous.revenue) : undefined)} />
+        <Metric icon={<Package />} color="blue" title="Đơn hàng hoàn tất" value={`${stats.completedOrders}`} compare={comparison(stats.completedOrders, current?.previous?.completedOrders)} />
+        <Metric icon={<ShoppingCart />} color="orange" title="AOV đơn hoàn tất" value={formatOrderMoney(stats.averageOrderValue)} compare={comparison(Number(stats.averageOrderValue), current?.previous ? Number(current.previous.averageOrderValue) : undefined)} />
+        <Metric icon={<FileText />} color="stone" title="Tổng số đơn" value={`${totalOrders}`} compare={comparison(totalOrders, previousOrders)} />
       </section>
 
-      {/* Operational Note Banner */}
-      <div className="flex items-start gap-2.5 rounded-xl border border-border bg-muted/30 p-3.5 text-xs text-muted-foreground">
-        <Info className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" />
-        <p className="leading-relaxed">
-          <strong className="font-semibold text-foreground">Quy tắc ghi nhận:</strong> Số lượng đơn được tổng hợp theo ngày khách đặt; doanh thu thực tế, số đơn hoàn tất và các bảng xếp hạng bán chạy được tính chính xác theo ngày hoàn tất giao hàng (giờ Việt Nam UTC+7).
-        </p>
+      <section aria-label="Doanh thu hoàn tất theo ngày" className="rounded-xl border border-[#ecd8c8] bg-white p-4 shadow-sm">
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2"><h2 className="flex items-center gap-2 text-xl font-bold"><ChartColumnIncreasing className="size-6 text-[#763b23]" />Doanh thu hoàn tất theo ngày</h2>{peak && Number(peak.revenue) > 0 && <span className="rounded-full bg-[#fff0d6] px-3 py-1 text-sm"><Trophy className="mr-1 inline size-4 text-orange-600" />Doanh thu cao nhất: <b>{formatOrderMoney(peak.revenue)}</b> vào ngày {shortDate(peak.date)}</span>}</div>
+        <RevenueChart daily={daily} peakDate={peak?.date} />
+      </section>
+
+      <div className="grid gap-4 lg:grid-cols-2">
+        <section aria-label="Sản phẩm bán chạy" className="rounded-xl border border-[#ecd8c8] bg-white p-4 shadow-sm"><h2 className="flex items-center gap-2 text-xl font-bold"><Package className="size-6 text-orange-700" />Sản phẩm bán chạy</h2><p className="mb-3 ml-8 text-sm text-stone-600">Theo doanh thu hoàn tất (đã hoàn thành giao hàng)</p><div className="overflow-x-auto"><table className="w-full min-w-[420px] text-sm"><thead className="bg-orange-50 text-left"><tr><th className="px-3 py-2">Sản phẩm</th><th className="px-3 py-2 text-center">Đã bán</th><th className="px-3 py-2 text-right">Doanh thu</th></tr></thead><tbody>{stats.topProducts.slice(0, 5).map((item) => <tr key={item.productId} className="border-b border-orange-100 last:border-0"><td className="px-3 py-2"><div className="flex items-center gap-3">{productImages[item.productId] ? <img src={productImages[item.productId]!} alt="" className="size-11 rounded-lg object-cover" /> : <span className="flex size-11 items-center justify-center rounded-lg bg-orange-50 text-orange-700"><Package className="size-5" /></span>}<span className="font-semibold">{item.name}</span></div></td><td className="px-3 py-2 text-center">{item.quantity}</td><td className="px-3 py-2 text-right font-bold whitespace-nowrap">{formatOrderMoney(item.revenue)}</td></tr>)}{!stats.topProducts.length && <tr><td colSpan={3} className="py-7 text-center text-stone-500">Chưa có sản phẩm bán trong khoảng thời gian này.</td></tr>}</tbody></table></div></section>
+        <section aria-label="Khách hàng mua nhiều" className="rounded-xl border border-[#ecd8c8] bg-white p-4 shadow-sm"><h2 className="flex items-center gap-2 text-xl font-bold"><Users className="size-6 text-orange-700" />Khách hàng mua nhiều</h2><p className="mb-3 ml-8 text-sm text-stone-600">Theo số đơn hoàn tất và doanh thu</p><div className="overflow-x-auto"><table className="w-full min-w-[420px] text-sm"><thead className="bg-orange-50 text-left"><tr><th className="px-3 py-2">Khách hàng</th><th className="px-3 py-2 text-center">Đơn hoàn tất</th><th className="px-3 py-2 text-right">Doanh thu</th></tr></thead><tbody>{stats.topCustomers.slice(0, 5).map((item) => <tr key={item.userId} className="border-b border-orange-100 last:border-0"><td className="px-3 py-2"><Link href={`/store-orders/customers/${encodeURIComponent(item.userId)}`} className="flex items-center gap-3 font-semibold hover:text-orange-700"><span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-orange-100 text-orange-800">{(item.name || item.email).slice(0, 2).toUpperCase()}</span><span className="truncate">{item.name || item.email}</span></Link></td><td className="px-3 py-2 text-center">{item.orderCount}</td><td className="px-3 py-2 text-right font-bold whitespace-nowrap">{formatOrderMoney(item.revenue)}</td></tr>)}{!stats.topCustomers.length && <tr><td colSpan={3} className="py-7 text-center text-stone-500">Chưa có khách hàng trong khoảng thời gian này.</td></tr>}</tbody></table></div></section>
       </div>
-
-      {/* Loading & Error States */}
-      {!current && rangeValid && <BeeLoader label="Đang tổng hợp số liệu báo cáo bán hàng…" />}
-
-      {current?.error && (
-        <ErrorAlert
-          message={current.error}
-          onRetry={() => setAttempt((value) => value + 1)}
-        />
-      )}
-
-      {current?.stats && (
-        <>
-          {/* Executive KPI Summary Grid */}
-          <section
-            aria-label="Chỉ số bán hàng trọng yếu"
-            className="grid grid-cols-2 gap-3 sm:grid-cols-4 sm:gap-4"
-          >
-            {/* Revenue */}
-            <div className="flex flex-col justify-between rounded-xl border border-border bg-card p-4 shadow-2xs">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold text-muted-foreground">
-                  Doanh thu hoàn tất
-                </span>
-                <div className="flex size-7 items-center justify-center rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
-                  <TrendingUp className="size-4" aria-hidden="true" />
-                </div>
-              </div>
-              <div className="mt-3">
-                <span className="font-mono text-xl font-bold tabular-nums text-foreground sm:text-2xl">
-                  {formatOrderMoney(current.stats.revenue)}
-                </span>
-              </div>
-              <div className="mt-1 flex items-center gap-1.5 text-[0.6875rem] text-muted-foreground">
-                <span className="size-1.5 rounded-full bg-emerald-500" aria-hidden="true" />
-                <span>Thực thu từ đơn thành công</span>
-              </div>
-            </div>
-
-            {/* Completed Orders */}
-            <div className="flex flex-col justify-between rounded-xl border border-border bg-card p-4 shadow-2xs">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold text-muted-foreground">
-                  Đơn hàng hoàn tất
-                </span>
-                <div className="flex size-7 items-center justify-center rounded-lg bg-blue-500/10 text-blue-600 dark:text-blue-400">
-                  <ShoppingBag className="size-4" aria-hidden="true" />
-                </div>
-              </div>
-              <div className="mt-3">
-                <span className="font-mono text-xl font-bold tabular-nums text-foreground sm:text-2xl">
-                  {current.stats.completedOrders}
-                </span>
-                <span className="ml-1 text-xs font-normal text-muted-foreground">đơn</span>
-              </div>
-              <div className="mt-1 flex items-center gap-1.5 text-[0.6875rem] text-muted-foreground">
-                <span className="size-1.5 rounded-full bg-blue-500" aria-hidden="true" />
-                <span>Giao hàng & thanh toán xong</span>
-              </div>
-            </div>
-
-            {/* Average Order Value (AOV) */}
-            <div className="flex flex-col justify-between rounded-xl border border-border bg-card p-4 shadow-2xs">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold text-muted-foreground">
-                  Giá trị trung bình / đơn
-                </span>
-                <div className="flex size-7 items-center justify-center rounded-lg bg-purple-500/10 text-purple-600 dark:text-purple-400">
-                  <Receipt className="size-4" aria-hidden="true" />
-                </div>
-              </div>
-              <div className="mt-3">
-                <span className="font-mono text-xl font-bold tabular-nums text-foreground sm:text-2xl">
-                  {formatOrderMoney(current.stats.averageOrderValue)}
-                </span>
-              </div>
-              <div className="mt-1 flex items-center gap-1.5 text-[0.6875rem] text-muted-foreground">
-                <span className="size-1.5 rounded-full bg-purple-500" aria-hidden="true" />
-                <span>AOV đơn hàng hoàn tất</span>
-              </div>
-            </div>
-
-            {/* Shipping Fees */}
-            <div className="flex flex-col justify-between rounded-xl border border-border bg-card p-4 shadow-2xs">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold text-muted-foreground">
-                  Phí giao hàng hoàn tất
-                </span>
-                <div className="flex size-7 items-center justify-center rounded-lg bg-sky-500/10 text-sky-600 dark:text-sky-400">
-                  <Truck className="size-4" aria-hidden="true" />
-                </div>
-              </div>
-              <div className="mt-3">
-                <span className="font-mono text-xl font-bold tabular-nums text-foreground sm:text-2xl">
-                  {formatOrderMoney(current.stats.shippingFees)}
-                </span>
-              </div>
-              <div className="mt-1 flex items-center gap-1.5 text-[0.6875rem] text-muted-foreground">
-                <span className="size-1.5 rounded-full bg-sky-500" aria-hidden="true" />
-                <span>Tổng cước vận chuyển ghi nhận</span>
-              </div>
-            </div>
-          </section>
-
-          {/* Order Status Breakdown Section */}
-          <section
-            aria-label="Cơ cấu đơn hàng theo trạng thái"
-            className="rounded-xl border border-border bg-card shadow-2xs"
-          >
-            <div className="flex items-center justify-between border-b border-border px-5 py-4">
-              <div className="flex items-center gap-2">
-                <h2 className="text-sm font-semibold text-foreground">
-                  Cơ cấu đơn hàng theo trạng thái
-                </h2>
-                <span className="rounded-md border border-border bg-muted/60 px-2 py-0.5 text-xs font-semibold tabular-nums text-muted-foreground">
-                  Tổng {totalOrdersCount} đơn đặt
-                </span>
-              </div>
-              <Link
-                href="/store-orders"
-                className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
-              >
-                <span>Xem danh sách đơn</span>
-                <ArrowUpRight className="size-3.5" aria-hidden="true" />
-              </Link>
-            </div>
-
-            <div className="grid grid-cols-2 gap-3 p-5 sm:grid-cols-4 xl:grid-cols-8">
-              {ORDERED_STATUSES.map((status) => {
-                const cfg = STATUS_CONFIG[status];
-                const count = current.stats!.counts[status] ?? 0;
-                const percent = totalOrdersCount > 0
-                  ? Math.round((count / totalOrdersCount) * 100)
-                  : 0;
-
-                return (
-                  <div
-                    key={status}
-                    className={`flex flex-col justify-between rounded-xl border border-border bg-muted/20 p-3.5 transition-colors ${cfg.borderClass}`}
-                  >
-                    <div className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-                      <span className={`size-1.5 shrink-0 rounded-full ${cfg.dotClass}`} aria-hidden="true" />
-                      <span className="truncate">{cfg.label}</span>
-                    </div>
-
-                    <div className="mt-3 flex items-baseline justify-between">
-                      <span className="font-mono text-xl font-bold tabular-nums text-foreground">
-                        {count}
-                      </span>
-                      {count > 0 && (
-                        <span className="font-mono text-[0.6875rem] font-medium text-muted-foreground">
-                          {percent}%
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </section>
-
-          {/* Daily Revenue Timeline Breakdown */}
-          <section
-            aria-label="Doanh thu theo ngày"
-            className="rounded-xl border border-border bg-card shadow-2xs"
-          >
-            <div className="flex items-center justify-between border-b border-border px-5 py-4">
-              <div className="flex items-center gap-2">
-                <CalendarDays className="size-4 text-primary" aria-hidden="true" />
-                <h2 className="text-sm font-semibold text-foreground">
-                  Doanh thu theo ngày
-                </h2>
-              </div>
-              {peakDay && (
-                <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                  <span>Ngày cao nhất:</span>
-                  <span className="font-semibold text-foreground">
-                    {new Date(`${peakDay.date}T12:00:00+07:00`).toLocaleDateString("vi-VN", {
-                      day: "2-digit",
-                      month: "2-digit",
-                    })}
-                  </span>
-                  <span className="font-mono font-bold text-primary">
-                    ({formatOrderMoney(peakDay.revenue)})
-                  </span>
-                </div>
-              )}
-            </div>
-
-            <div className="p-5">
-              {current.stats.daily.length > 0 ? (
-                <div className="space-y-3">
-                  {current.stats.daily.map((row) => {
-                    const rowRev = Number(row.revenue) || 0;
-                    const percent = Math.max(1, (rowRev / dailyMax) * 100);
-                    const isPeak = peakDay && row.date === peakDay.date && rowRev > 0;
-
-                    return (
-                      <div
-                        key={row.date}
-                        className="group grid grid-cols-[4.5rem_1fr_auto] items-center gap-3 text-xs sm:grid-cols-[5.5rem_1fr_auto]"
-                      >
-                        <span className="font-mono font-medium text-muted-foreground group-hover:text-foreground">
-                          {new Date(`${row.date}T12:00:00+07:00`).toLocaleDateString("vi-VN", {
-                            day: "2-digit",
-                            month: "2-digit",
-                          })}
-                        </span>
-
-                        <div
-                          aria-hidden="true"
-                          className="h-3 overflow-hidden rounded-full bg-muted/60 p-0.5"
-                        >
-                          <div
-                            className={`h-full rounded-full transition-all duration-300 ${
-                              isPeak ? "bg-amber-500" : "bg-primary"
-                            }`}
-                            style={{ width: `${percent}%` }}
-                          />
-                        </div>
-
-                        <div className="flex items-center gap-2 text-right">
-                          {isPeak && (
-                            <span className="hidden rounded-sm bg-amber-500/10 px-1.5 py-0.5 text-[0.625rem] font-bold text-amber-700 dark:text-amber-400 sm:inline-block">
-                              Đỉnh
-                            </span>
-                          )}
-                          <span className="min-w-[5.5rem] font-mono font-semibold tabular-nums text-foreground">
-                            {formatOrderMoney(row.revenue)}
-                          </span>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              ) : (
-                <div className="py-8 text-center text-xs text-muted-foreground">
-                  Không có doanh thu hoàn tất trong khoảng thời gian đã chọn.
-                </div>
-              )}
-            </div>
-          </section>
-
-          {/* Top Rankings: Products & Customers */}
-          <div className="grid gap-6 lg:grid-cols-2">
-            {/* Top Products */}
-            <section
-              aria-label="Sản phẩm bán chạy"
-              className="overflow-hidden rounded-xl border border-border bg-card shadow-2xs"
-            >
-              <div className="flex items-center justify-between border-b border-border px-5 py-4">
-                <div className="flex items-center gap-2">
-                  <Award className="size-4 text-primary" aria-hidden="true" />
-                  <h2 className="text-sm font-semibold text-foreground">
-                    Sản phẩm bán chạy
-                  </h2>
-                </div>
-                <span className="text-xs text-muted-foreground">Theo doanh thu hoàn tất</span>
-              </div>
-
-              <div className="overflow-x-auto">
-                <table className="w-full min-w-[380px] text-left text-xs">
-                  <thead className="border-b border-border bg-muted/40 uppercase tracking-wider text-[0.6875rem] font-semibold text-muted-foreground">
-                    <tr>
-                      <th className="w-12 px-4 py-3 text-center">Hạng</th>
-                      <th className="px-4 py-3">Sản phẩm</th>
-                      <th className="w-24 px-4 py-3 text-right">Số lượng</th>
-                      <th className="w-32 px-4 py-3 text-right">Doanh thu</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-border">
-                    {current.stats.topProducts.map((item, idx) => (
-                      <tr
-                        key={item.productId}
-                        className="transition-colors hover:bg-muted/30"
-                      >
-                        <td className="px-4 py-3 text-center">
-                          {renderRankBadge(idx + 1)}
-                        </td>
-                        <td className="px-4 py-3 font-medium text-foreground">
-                          {item.name}
-                        </td>
-                        <td className="px-4 py-3 text-right font-mono font-semibold tabular-nums text-foreground">
-                          {item.quantity}
-                        </td>
-                        <td className="px-4 py-3 text-right font-mono font-bold tabular-nums text-foreground">
-                          {formatOrderMoney(item.revenue)}
-                        </td>
-                      </tr>
-                    ))}
-
-                    {!current.stats.topProducts.length && (
-                      <tr>
-                        <td colSpan={4} className="py-12 text-center text-muted-foreground">
-                          <PackageOpen className="mx-auto size-7 text-muted-foreground/40 mb-1.5" />
-                          <span>Chưa có dữ liệu sản phẩm trong khoảng này.</span>
-                        </td>
-                      </tr>
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            </section>
-
-            {/* Top Customers */}
-            <section
-              aria-label="Khách hàng mua nhiều"
-              className="overflow-hidden rounded-xl border border-border bg-card shadow-2xs"
-            >
-              <div className="flex items-center justify-between border-b border-border px-5 py-4">
-                <div className="flex items-center gap-2">
-                  <Users className="size-4 text-primary" aria-hidden="true" />
-                  <h2 className="text-sm font-semibold text-foreground">
-                    Khách hàng mua nhiều
-                  </h2>
-                </div>
-                <span className="text-xs text-muted-foreground">Khách hàng chi tiêu cao nhất</span>
-              </div>
-
-              <div className="overflow-x-auto">
-                <table className="w-full min-w-[380px] text-left text-xs">
-                  <thead className="border-b border-border bg-muted/40 uppercase tracking-wider text-[0.6875rem] font-semibold text-muted-foreground">
-                    <tr>
-                      <th className="w-12 px-4 py-3 text-center">Hạng</th>
-                      <th className="px-4 py-3">Khách hàng</th>
-                      <th className="w-20 px-4 py-3 text-right">Đơn</th>
-                      <th className="w-32 px-4 py-3 text-right">Tổng chi tiêu</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-border">
-                    {current.stats.topCustomers.map((customer, idx) => (
-                      <tr
-                        key={customer.userId}
-                        className="transition-colors hover:bg-muted/30"
-                      >
-                        <td className="px-4 py-3 text-center">
-                          {renderRankBadge(idx + 1)}
-                        </td>
-                        <td className="px-4 py-3">
-                          <Link
-                            className="font-medium text-foreground transition-colors hover:text-primary hover:underline"
-                            href={`/store-orders/customers/${encodeURIComponent(customer.userId)}`}
-                          >
-                            {customer.name || customer.email}
-                          </Link>
-                          {customer.name && (
-                            <p className="break-all font-mono text-[0.6875rem] text-muted-foreground mt-0.5">
-                              {customer.email}
-                            </p>
-                          )}
-                        </td>
-                        <td className="px-4 py-3 text-right font-mono font-semibold tabular-nums text-foreground">
-                          {customer.orderCount}
-                        </td>
-                        <td className="px-4 py-3 text-right font-mono font-bold tabular-nums text-foreground">
-                          {formatOrderMoney(customer.revenue)}
-                        </td>
-                      </tr>
-                    ))}
-
-                    {!current.stats.topCustomers.length && (
-                      <tr>
-                        <td colSpan={4} className="py-12 text-center text-muted-foreground">
-                          <Users className="mx-auto size-7 text-muted-foreground/40 mb-1.5" />
-                          <span>Chưa có dữ liệu khách hàng trong khoảng này.</span>
-                        </td>
-                      </tr>
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            </section>
-          </div>
-        </>
-      )}
-    </div>
-  );
+    </>}
+  </div>;
 }
 
-function renderRankBadge(rank: number) {
-  if (rank === 1) {
-    return (
-      <span className="inline-flex size-5.5 items-center justify-center rounded-full border border-amber-500/30 bg-amber-500/15 font-mono text-[0.6875rem] font-bold text-amber-700 dark:text-amber-400">
-        1
-      </span>
-    );
-  }
-  if (rank === 2) {
-    return (
-      <span className="inline-flex size-5.5 items-center justify-center rounded-full border border-slate-400/30 bg-slate-400/15 font-mono text-[0.6875rem] font-bold text-slate-700 dark:text-slate-300">
-        2
-      </span>
-    );
-  }
-  if (rank === 3) {
-    return (
-      <span className="inline-flex size-5.5 items-center justify-center rounded-full border border-amber-700/30 bg-amber-700/15 font-mono text-[0.6875rem] font-bold text-amber-800 dark:text-amber-600">
-        3
-      </span>
-    );
-  }
-  return (
-    <span className="inline-flex size-5.5 items-center justify-center rounded-full border border-border bg-muted/60 font-mono text-[0.6875rem] font-medium text-muted-foreground">
-      {rank}
-    </span>
+function Metric({ icon, color, title, value, compare }: { icon: ReactNode; color: "green" | "blue" | "orange" | "stone"; title: string; value: string; compare: ReturnType<typeof comparison> }) {
+  const colors = { green: "bg-green-50 text-green-700", blue: "bg-blue-50 text-blue-600", orange: "bg-orange-50 text-orange-600", stone: "bg-stone-100 text-stone-700" };
+  return <div className="flex min-w-0 gap-3 rounded-xl border border-[#ecd8c8] bg-white p-4 shadow-sm"><span className={`flex size-12 shrink-0 items-center justify-center rounded-xl ${colors[color]}`}>{icon}</span><div className="min-w-0"><p className="text-sm font-medium">{title}</p><strong className="block truncate text-2xl font-bold">{value}</strong>{compare && <p className={`mt-1 text-xs ${compare.up ? "text-green-700" : "text-red-700"}`}>{compare.up ? "↑" : "↓"} {compare.label} <span className="text-stone-600">so với kỳ trước</span></p>}</div></div>;
+}
+
+function dailyAov(day: StoreOrderStats["daily"][number]) {
+  return day.completedOrders > 0
+    ? formatOrderMoney(String(Math.round(Number(day.revenue) / day.completedOrders)))
+    : "—";
+}
+
+function RevenueChart({ daily, peakDate }: { daily: StoreOrderStats["daily"]; peakDate?: string }) {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const [containerWidth, setContainerWidth] = useState(1160);
+  const [activeDate, setActiveDate] = useState<string | null>(null);
+  const maxRevenue = Math.max(0, ...daily.map((item) => Number(item.revenue)));
+
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+    const observer = new ResizeObserver(([entry]) => setContainerWidth(entry.contentRect.width));
+    observer.observe(container);
+    return () => observer.disconnect();
+  }, [maxRevenue]);
+
+  if (!maxRevenue) return <div className="flex h-56 items-center justify-center text-sm text-stone-500">Chưa có doanh thu hoàn tất trong khoảng thời gian này.</div>;
+
+  const width = Math.max(760, containerWidth);
+  const height = 230;
+  const left = 86;
+  const right = 18;
+  const top = 39;
+  const baseline = 197;
+  const targetStep = maxRevenue / 8;
+  const magnitude = 10 ** Math.floor(Math.log10(targetStep));
+  const candidates = [1, 2, 2.5, 5, 10, 20].map((value) => value * magnitude);
+  let step = candidates.reduce((best, value) => Math.abs(value - targetStep) < Math.abs(best - targetStep) ? value : best);
+  if (Math.ceil(maxRevenue / step) > 9) step = candidates.find((value) => value > step) ?? step;
+  const tickCount = Math.floor(maxRevenue / step) + 1;
+  const axisMax = tickCount * step;
+  const x = (index: number) => daily.length === 1 ? (left + width - right) / 2 : left + index * (width - left - right) / (daily.length - 1);
+  const y = (value: number) => baseline - (value / axisMax) * (baseline - top);
+  const barWidth = Math.min(27, (width - left - right) / daily.length * .62);
+  const labelEvery = Math.max(1, Math.ceil(daily.length * 35 / (width - left - right)));
+  const peakIndex = daily.findIndex((item) => item.date === peakDate);
+  const activeIndex = daily.findIndex((item) => item.date === activeDate);
+  const tooltipIndex = activeIndex >= 0 ? activeIndex : peakIndex;
+  const tooltipDay = tooltipIndex >= 0 ? daily[tooltipIndex] : null;
+  const expandedTooltip = activeIndex >= 0;
+  const tooltipWidth = expandedTooltip ? 230 : tooltipDay ? Math.max(100, formatOrderMoney(tooltipDay.revenue).length * 8 + 20) : 100;
+  const tooltipX = !tooltipDay ? 0 : expandedTooltip
+    ? x(tooltipIndex) + barWidth / 2 + 12 + tooltipWidth <= width - right
+      ? x(tooltipIndex) + barWidth / 2 + 12
+      : Math.max(left, x(tooltipIndex) - barWidth / 2 - 12 - tooltipWidth)
+    : Math.max(left, Math.min(width - right - tooltipWidth, x(tooltipIndex) - tooltipWidth / 2));
+  const tooltipY = !tooltipDay ? 0 : expandedTooltip
+    ? Math.max(4, Math.min(baseline - 98, y(Number(tooltipDay.revenue)) - 49))
+    : Math.max(3, y(Number(tooltipDay.revenue)) - 41);
+  const revenueLine = daily.flatMap((item, index) =>
+    Number(item.revenue) > 0 ? [`${x(index)},${y(Number(item.revenue))}`] : [],
   );
+
+  return <div>
+    <p className="mb-1 text-xs font-medium text-[#664638]">Doanh thu (đ)</p>
+    <div ref={containerRef} className="overflow-x-auto">
+      <svg role="img" aria-label="Biểu đồ doanh thu hoàn tất theo ngày" viewBox={`0 0 ${width} ${height}`} width={width} height={height} className="block" preserveAspectRatio="xMinYMin meet">
+        <defs><linearGradient id="store-revenue-column" x1="0" y1="0" x2="0" y2="1"><stop stopColor="#ffad58" stopOpacity=".58" /><stop offset="1" stopColor="#ffe2c4" stopOpacity=".78" /></linearGradient></defs>
+        {Array.from({ length: tickCount + 1 }, (_, index) => { const value = index * step; return <g key={index}><line x1={left} x2={width - right} y1={y(value)} y2={y(value)} stroke="#e9e4df" strokeWidth="1" /><text x={left - 10} y={y(value) + 4} textAnchor="end" fontSize="11" fill="#60453a">{Math.round(value).toLocaleString("vi-VN")}</text></g>; })}
+        {daily.map((item, index) => { const value = Number(item.revenue); return value > 0 && <rect key={item.date} x={x(index) - barWidth / 2} y={y(value)} width={barWidth} height={baseline - y(value)} rx="2" fill="url(#store-revenue-column)" stroke={activeDate === item.date ? "#ed6900" : "none"} strokeWidth="1.5" className="cursor-help focus:outline-none" tabIndex={0} aria-label={`${shortDate(item.date)}: doanh thu ${formatOrderMoney(item.revenue)}, ${item.completedOrders} đơn hoàn tất, AOV ${dailyAov(item)}`} onPointerEnter={() => setActiveDate(item.date)} onPointerLeave={() => setActiveDate(null)} onFocus={() => setActiveDate(item.date)} onBlur={() => setActiveDate(null)} />; })}
+        {revenueLine.length > 1 && <polyline points={revenueLine.join(" ")} fill="none" stroke="#f97316" strokeWidth="2.6" strokeLinejoin="round" strokeLinecap="round" pointerEvents="none" />}
+        {daily.map((item, index) => <g key={item.date}>{Number(item.revenue) > 0 && <circle cx={x(index)} cy={y(Number(item.revenue))} r={item.date === peakDate ? 4.5 : 3.5} fill="white" stroke="#f97316" strokeWidth="2" pointerEvents="none" />}{(index % labelEvery === 0 || index === daily.length - 1) && <text x={x(index)} y={height - 10} textAnchor="middle" fontSize="10" fill="#60453a">{shortDate(item.date).slice(0, 5)}</text>}</g>)}
+        {tooltipDay && (expandedTooltip ? <g pointerEvents="none">
+          <rect x={tooltipX} y={tooltipY} width={tooltipWidth} height="98" rx="9" fill="#fffdf9" stroke="#e9c8ad" />
+          <text x={tooltipX + 11} y={tooltipY + 19} fontSize="12" fontWeight="700" fill="#54240f">{shortDate(tooltipDay.date)}</text>
+          <line x1={tooltipX + 10} x2={tooltipX + tooltipWidth - 10} y1={tooltipY + 27} y2={tooltipY + 27} stroke="#f0dfd0" />
+          <text x={tooltipX + 11} y={tooltipY + 45} fontSize="11" fill="#664638">Doanh thu hoàn tất</text>
+          <text x={tooltipX + tooltipWidth - 11} y={tooltipY + 45} textAnchor="end" fontSize="11" fontWeight="700" fill="#a84a00">{formatOrderMoney(tooltipDay.revenue)}</text>
+          <text x={tooltipX + 11} y={tooltipY + 65} fontSize="11" fill="#664638">Đơn hoàn tất</text>
+          <text x={tooltipX + tooltipWidth - 11} y={tooltipY + 65} textAnchor="end" fontSize="11" fontWeight="700" fill="#54240f">{tooltipDay.completedOrders}</text>
+          <text x={tooltipX + 11} y={tooltipY + 85} fontSize="11" fill="#664638">AOV ngày</text>
+          <text x={tooltipX + tooltipWidth - 11} y={tooltipY + 85} textAnchor="end" fontSize="11" fontWeight="700" fill="#54240f">{dailyAov(tooltipDay)}</text>
+        </g> : <g pointerEvents="none"><rect x={tooltipX} y={tooltipY} width={tooltipWidth} height="26" rx="5" fill="#ed6900" /><path d={`M ${x(tooltipIndex) - 5} ${tooltipY + 26} L ${x(tooltipIndex) + 5} ${tooltipY + 26} L ${x(tooltipIndex)} ${tooltipY + 33} Z`} fill="#ed6900" /><text x={tooltipX + tooltipWidth / 2} y={tooltipY + 18} textAnchor="middle" fontSize="12" fontWeight="700" fill="white">{formatOrderMoney(tooltipDay.revenue)}</text></g>)}
+      </svg>
+    </div>
+  </div>;
 }

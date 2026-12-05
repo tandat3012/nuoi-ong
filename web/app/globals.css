@@ -11,7 +11,7 @@
   --popover: #ffffff;
   --popover-foreground: #2d241e;
 
-  /* Primary Brand (Honey — storefront palette, deepened for AA text contrast on white) */
+  /* Primary brand tone, also used by text links and icons. */
   --primary: #a16207;
   --primary-foreground: #ffffff;
 
@@ -56,7 +56,7 @@
   --popover: #1c1814;
   --popover-foreground: #f5efe6;
 
-  /* Primary Brand (Honey amber, matches storefront dark) */
+  /* Primary brand tone for dark surfaces. */
   --primary: #f59e0b;
   --primary-foreground: #1c140e;
 
@@ -166,6 +166,16 @@ body:has(.management-shell) {
   --border: #ead8c5;
   --input: #c9ad92;
   --ring: #c76a00;
+}
+
+body:has(.management-shell) button[data-variant="default"] {
+  background-color: #ed7900;
+  border-color: #ed7900;
+  color: #ffffff;
+}
+
+body:has(.management-shell) button[data-variant="default"]:hover:not(:disabled) {
+  background-color: #d96f00;
 }
 
 .management-shell table tbody {

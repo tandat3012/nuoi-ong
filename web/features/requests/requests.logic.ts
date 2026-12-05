@@ -72,19 +72,28 @@ export function parseRequestsQuery(
   params: Pick<URLSearchParams, "get">,
   roles: readonly string[],
 ): RequestsQuery {
+  const type = params.get("type") === "transfer" ? "transfer" : "maintenance";
   const status = params.get("status");
   const page = params.get("page") ?? "";
   const id = params.get("id") ?? "";
   const validStatus = status === "ALL" || status === "PENDING_APPROVAL" ||
     status === "IN_TRANSIT" || status === "DISCREPANCY" || status === "CONFIRMED" ||
     status === "REJECTED";
+  const fallbackStatus = type === "maintenance" ? "ALL" : canApproveRequests(roles) ? "PENDING_APPROVAL" : "ALL";
+  const dateFrom = params.get("dateFrom") ?? undefined;
+  const dateTo = params.get("dateTo") ?? undefined;
+  const validDate = (value?: string) => Boolean(value && /^\d{4}-\d{2}-\d{2}$/.test(value) &&
+    !Number.isNaN(Date.parse(value)) && new Date(value).toISOString().slice(0, 10) === value);
+  const validDateRange = (!dateFrom || validDate(dateFrom)) && (!dateTo || validDate(dateTo)) &&
+    !(dateFrom && dateTo && dateFrom > dateTo);
   return {
-    type: params.get("type") === "transfer" ? "transfer" : "maintenance",
-    status: validStatus ? status : canApproveRequests(roles) ? "PENDING_APPROVAL" : "ALL",
+    type,
+    status: validStatus ? status : fallbackStatus,
     page: /^[1-9]\d*$/.test(page) && Number.isSafeInteger(Number(page) * 20)
       ? Number(page) : 1,
     id: /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id)
       ? id : undefined,
+    ...(validDateRange && (dateFrom || dateTo) ? { dateFrom, dateTo } : {}),
   };
 }
 
@@ -93,6 +102,8 @@ export function requestsHref(query: RequestsQuery) {
     type: query.type, status: query.status, page: String(query.page),
   });
   if (query.id) params.set("id", query.id);
+  if (query.dateFrom) params.set("dateFrom", query.dateFrom);
+  if (query.dateTo) params.set("dateTo", query.dateTo);
   return `/requests?${params}`;
 }
 

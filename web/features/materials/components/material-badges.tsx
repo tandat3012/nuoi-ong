@@ -2,31 +2,32 @@
 
 import {
   MATERIAL_KIND_LABELS,
-  MATERIAL_TRACKING_MODE_LABELS,
   RECORD_STATUS_LABELS,
   type MaterialKind,
   type MaterialTrackingMode,
   type RecordStatus,
 } from "../types/material";
-import { CalendarClock, Hash } from "lucide-react";
+import { Archive, Boxes, CheckCircle2, Layers } from "lucide-react";
 
-export function MaterialStatusBadge({ status }: { status: RecordStatus }) {
+export function MaterialStatusBadge({
+  status,
+  size = "default",
+}: {
+  status: RecordStatus;
+  size?: "default" | "medium";
+}) {
   const isActive = status === "ACTIVE";
+  const Icon = isActive ? CheckCircle2 : Archive;
 
   return (
     <span
-      className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-0.5 text-xs font-medium ${
+      className={`inline-flex items-center whitespace-nowrap rounded-full border font-medium ${size === "medium" ? "gap-1.5 px-2.5 py-1 text-sm" : "gap-1.5 px-2.5 py-0.5 text-sm"} ${
         isActive
-          ? "border-emerald-500/20 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
-          : "border-zinc-500/20 bg-zinc-500/10 text-zinc-600 dark:text-zinc-400"
+          ? "border-success/20 bg-success/10 text-success"
+          : "border-border bg-muted text-muted-foreground"
       }`}
     >
-      <span
-        className={`size-1.5 shrink-0 rounded-full ${
-          isActive ? "bg-emerald-500" : "bg-zinc-400"
-        }`}
-        aria-hidden="true"
-      />
+      <Icon className="size-3.5 shrink-0" aria-hidden="true" />
       {RECORD_STATUS_LABELS[status] ?? status}
     </span>
   );
@@ -61,7 +62,7 @@ const KIND_CONFIG: Record<MaterialKind, { badgeClass: string; dotClass: string }
 
 export function MaterialKindBadge({ kind }: { kind?: MaterialKind | null }) {
   if (!kind) {
-    return <span className="text-muted-foreground text-xs">—</span>;
+    return <span className="text-muted-foreground text-sm">—</span>;
   }
 
   const cfg = KIND_CONFIG[kind] ?? KIND_CONFIG.OTHER;
@@ -69,7 +70,7 @@ export function MaterialKindBadge({ kind }: { kind?: MaterialKind | null }) {
 
   return (
     <span
-      className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-md border px-2 py-0.5 text-[0.6875rem] font-medium ${cfg.badgeClass}`}
+      className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-md border px-2 py-0.5 text-sm font-medium ${cfg.badgeClass}`}
     >
       <span className={`size-1.5 shrink-0 rounded-full ${cfg.dotClass}`} aria-hidden="true" />
       {label}
@@ -82,18 +83,18 @@ export function MaterialTrackingBadge({ mode }: { mode: MaterialTrackingMode }) 
 
   return (
     <span
-      className={`inline-flex items-center gap-1 whitespace-nowrap rounded-md border px-2 py-0.5 text-xs font-medium ${
+      className={`inline-flex items-center gap-1 whitespace-nowrap rounded-md border px-2 py-0.5 text-sm font-medium ${
         isLot
-          ? "border-sky-500/20 bg-sky-500/10 text-sky-700 dark:text-sky-400"
+          ? "border-purple-200/50 bg-purple-500/10 text-purple-700 dark:text-purple-300"
           : "border-border bg-muted/40 text-muted-foreground"
       }`}
     >
       {isLot ? (
-        <CalendarClock className="size-3 shrink-0 text-sky-600 dark:text-sky-400" aria-hidden="true" />
+        <Layers className="size-3.5 shrink-0" aria-hidden="true" />
       ) : (
-        <Hash className="size-3 shrink-0 text-muted-foreground" aria-hidden="true" />
+        <Boxes className="size-3.5 shrink-0" aria-hidden="true" />
       )}
-      <span>{MATERIAL_TRACKING_MODE_LABELS[mode] ?? mode}</span>
+      <span>{isLot ? "Theo lô" : "Số lượng"}</span>
     </span>
   );
 }
