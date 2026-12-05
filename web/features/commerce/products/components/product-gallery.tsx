@@ -17,6 +17,7 @@ export interface ProductGalleryProps {
   productName: string;
   image?: StorefrontProductImage;
   images?: StorefrontProductImage[];
+  preferredImage?: StorefrontProductImage;
   className?: string;
 }
 
@@ -24,21 +25,41 @@ export function ProductGallery({
   productName,
   image,
   images,
+  preferredImage,
   className,
 }: ProductGalleryProps) {
   // Aggregate verified images list without duplicates
   const galleryImages: StorefrontProductImage[] = React.useMemo(() => {
-    if (Array.isArray(images) && images.length > 0) {
-      return images;
+    const base =
+      Array.isArray(images) && images.length > 0
+        ? images
+        : image?.src
+          ? [image]
+          : [];
+    if (
+      preferredImage?.src &&
+      !base.some((item) => item.src === preferredImage.src)
+    ) {
+      return [preferredImage, ...base];
     }
-    if (image?.src) {
-      return [image];
-    }
-    return [];
-  }, [image, images]);
+    return base;
+  }, [image, images, preferredImage]);
 
-  const [selectedIndex, setSelectedIndex] = React.useState(0);
+  const [selection, setSelection] = React.useState<{
+    preferredSrc?: string;
+    index: number;
+  } | null>(null);
   const [isZoomOpen, setIsZoomOpen] = React.useState(false);
+
+  const preferredIndex = preferredImage?.src
+    ? galleryImages.findIndex((item) => item.src === preferredImage.src)
+    : -1;
+  const selectedIndex =
+    selection && selection.preferredSrc === preferredImage?.src
+      ? selection.index
+      : preferredIndex >= 0
+        ? preferredIndex
+        : 0;
 
   // Keep index in bound if images list changes
   const activeIndex = Math.min(
@@ -126,7 +147,9 @@ export function ProductGallery({
               <button
                 key={`${img.src}-${index}`}
                 type="button"
-                onClick={() => setSelectedIndex(index)}
+                onClick={() =>
+                  setSelection({ preferredSrc: preferredImage?.src, index })
+                }
                 aria-label={`Xem ảnh ${index + 1} của ${productName}`}
                 aria-pressed={isSelected}
                 className={cn(

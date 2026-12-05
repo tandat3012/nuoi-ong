@@ -364,6 +364,7 @@ export function ProductDetailContent({
           productName={product.name}
           image={product.image}
           images={product.images}
+          preferredImage={selectedVariant?.image}
         />
         <ProductDetailSummary
           product={product}

@@ -6,18 +6,7 @@ import {
   Logger,
   NotFoundException,
 } from '@nestjs/common';
-import {
-  and,
-  asc,
-  count,
-  desc,
-  eq,
-  ilike,
-  inArray,
-  or,
-  sql,
-  SQL,
-} from 'drizzle-orm';
+import { and, asc, count, desc, eq, inArray, or, sql, SQL } from 'drizzle-orm';
 import { PaginationParams } from '../../common/query-params';
 import { CloudinaryService } from '../../cloudinary/cloudinary.service';
 import { DatabaseService } from '../../db/database.service';
@@ -85,6 +74,21 @@ export function isStoreImage(file: Buffer) {
   );
 }
 
+const VI_ACCENTED =
+  'áàảãạăắằẳẵặâấầẩẫậđéèẻẽẹêếềểễệíìỉĩịóòỏõọôốồổỗộơớờởỡợúùủũụưứừửữựýỳỷỹỵ';
+const VI_PLAIN =
+  'aaaaaaaaaaaaaaaaadeeeeeeeeeeeiiiiiooooooooooooooooouuuuuuuuuuuyyyyy';
+
+const foldVietnamese = (column: SQL | typeof items.code | typeof items.name) =>
+  sql`translate(lower(${column}), ${VI_ACCENTED}, ${VI_PLAIN})`;
+
+const normalizeSearchFold = (value: string) =>
+  value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/gi, 'd')
+    .toLowerCase();
+
 const imageColumns = {
   id: storeProductImages.id,
   url: storeProductImages.url,
@@ -101,6 +105,7 @@ const categoryColumns = {
 const variantColumns = {
   id: storeProductVariants.id,
   unitId: storeProductVariants.unitId,
+  imageId: storeProductVariants.imageId,
   name: storeProductVariants.name,
   price: storeProductVariants.price,
   quantityStep: storeProductVariants.quantityStep,
@@ -627,9 +632,17 @@ export class StoreAdminService {
     const { itemId, ...values } = input;
     return this.mapDatabaseError(
       this.databaseService.db.transaction(async (tx) => {
+        if (typeof values.imageId === 'string') {
+          await this.requireProductImage(tx, productId, values.imageId);
+        }
         const [variant] = await tx
           .insert(storeProductVariants)
-          .values({ ...values, productId, unitId: item.unitId })
+          .values({
+            ...values,
+            imageId: values.imageId ?? null,
+            productId,
+            unitId: item.unitId,
+          })
           .returning(variantColumns);
         await tx
           .insert(storeVariantItems)
@@ -672,6 +685,9 @@ export class StoreAdminService {
           .where(condition)
           .for('update');
         if (!before) throw new NotFoundException('Variant not found');
+        if (typeof input.imageId === 'string') {
+          await this.requireProductImage(tx, productId, input.imageId);
+        }
         // Placed orders keep their own price snapshot; only new orders see the change.
         const [variant] = await tx
           .update(storeProductVariants)
@@ -986,32 +1002,116 @@ export class StoreAdminService {
   }
 
   /** Item picker for variants: display fields only, no cost, location or stock history. */
-  async lookupItems(farmId: string, search?: string) {
-    const conditions = [eq(items.farmId, farmId), eq(items.status, 'ACTIVE')];
-    if (search)
+  async lookupItems(
+    farmId: string,
+    options: {
+      search?: string;
+      unitId?: string;
+      variantId?: string;
+      excludeMapped?: boolean;
+      page?: number;
+      pageSize?: number;
+      offset?: number;
+    } = {},
+  ) {
+    const pageSize = options.pageSize ?? 20;
+    const offset = options.offset ?? 0;
+    const conditions: SQL[] = [
+      eq(items.farmId, farmId),
+      eq(items.status, 'ACTIVE'),
+    ];
+    if (options.search) {
+      const pattern = `%${normalizeSearchFold(options.search)}%`;
       conditions.push(
-        or(ilike(items.code, `%${search}%`), ilike(items.name, `%${search}%`))!,
+        or(
+          sql`${foldVietnamese(items.code)} LIKE ${pattern}`,
+          sql`${foldVietnamese(items.name)} LIKE ${pattern}`,
+        )!,
       );
-    const rows = await this.databaseService.db
-      .select({
-        id: items.id,
-        code: items.code,
-        name: items.name,
-        trackingMode: items.trackingMode,
-        unitName: units.name,
-        unitSymbol: units.symbol,
-      })
-      .from(items)
-      .innerJoin(units, eq(units.id, items.unitId))
-      .where(and(...conditions))
-      .orderBy(asc(items.name), asc(items.id))
-      .limit(20);
+    }
+    if (options.unitId) {
+      conditions.push(eq(items.unitId, options.unitId));
+    }
+    if (options.excludeMapped) {
+      conditions.push(
+        options.variantId
+          ? sql`NOT EXISTS (
+              SELECT 1 FROM ${storeVariantItems} m
+              WHERE m.item_id = ${items.id}
+                AND m.variant_id <> ${options.variantId}
+            )`
+          : sql`NOT EXISTS (
+              SELECT 1 FROM ${storeVariantItems} m
+              WHERE m.item_id = ${items.id}
+            )`,
+      );
+    }
+    const where = and(...conditions);
+    const db = this.databaseService.db;
+    const availabilityRank = options.variantId
+      ? sql<number>`CASE
+          WHEN ${storeVariantItems.variantId} = ${options.variantId} THEN 0
+          WHEN ${storeVariantItems.variantId} IS NULL THEN 1
+          ELSE 2
+        END`
+      : sql<number>`CASE
+          WHEN ${storeVariantItems.variantId} IS NULL THEN 0
+          ELSE 1
+        END`;
+    const [rows, [total]] = await Promise.all([
+      db
+        .select({
+          id: items.id,
+          code: items.code,
+          name: items.name,
+          trackingMode: items.trackingMode,
+          unitName: units.name,
+          unitSymbol: units.symbol,
+          mappedVariantId: storeVariantItems.variantId,
+          mappedVariantName: storeProductVariants.name,
+          mappedProductName: storeProducts.name,
+        })
+        .from(items)
+        .innerJoin(units, eq(units.id, items.unitId))
+        .leftJoin(storeVariantItems, eq(storeVariantItems.itemId, items.id))
+        .leftJoin(
+          storeProductVariants,
+          eq(storeProductVariants.id, storeVariantItems.variantId),
+        )
+        .leftJoin(
+          storeProducts,
+          eq(storeProducts.id, storeProductVariants.productId),
+        )
+        .where(where)
+        .orderBy(availabilityRank, asc(items.name), asc(items.id))
+        .limit(pageSize)
+        .offset(offset),
+      db.select({ value: count() }).from(items).where(where),
+    ]);
     return {
-      data: rows.map(({ unitName, unitSymbol, ...item }) => ({
-        item,
-        unitName,
-        unitSymbol,
-      })),
+      data: rows.map(
+        ({
+          unitName,
+          unitSymbol,
+          mappedVariantId,
+          mappedVariantName,
+          mappedProductName,
+          ...item
+        }) => ({
+          item,
+          unitName,
+          unitSymbol,
+          mappedTo:
+            mappedVariantId && mappedVariantName && mappedProductName
+              ? {
+                  variantId: mappedVariantId,
+                  variantName: mappedVariantName,
+                  productName: mappedProductName,
+                }
+              : null,
+        }),
+      ),
+      total: total.value,
     };
   }
 
@@ -1139,6 +1239,23 @@ export class StoreAdminService {
       .where(eq(storeProducts.id, id))
       .limit(1);
     if (!product) throw new NotFoundException('Store product not found');
+  }
+
+  private async requireProductImage(
+    tx: Transaction,
+    productId: string,
+    imageId: string,
+  ) {
+    const [image] = await tx
+      .select({ id: storeProductImages.id })
+      .from(storeProductImages)
+      .where(this.imageCondition(productId, imageId))
+      .limit(1);
+    if (!image) {
+      throw new BadRequestException(
+        'Variant image must belong to this product',
+      );
+    }
   }
 
   private imageCondition(productId: string, imageId: string) {

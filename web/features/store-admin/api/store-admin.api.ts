@@ -248,13 +248,39 @@ export function createStoreCategory(
   });
 }
 
+export type StoreItemLookupRow = ReceiptItemReference & {
+  mappedTo?: {
+    variantId: string;
+    variantName: string;
+    productName: string;
+  } | null;
+};
+
 export function searchStoreItems(
   request: AuthenticatedRequest,
   farmId: string,
   search: string,
+  options?: {
+    unitId?: string;
+    variantId?: string;
+    excludeMapped?: boolean;
+    page?: number;
+    pageSize?: number;
+  },
 ) {
   // Restricted lookup: store-only managers have no access to /items.
-  return request<{ data: ReceiptItemReference[] }>("/store-admin/items", {
-    params: { farmId, search: search.trim() || undefined },
-  });
+  return request<{ data: StoreItemLookupRow[]; total?: number }>(
+    "/store-admin/items",
+    {
+      params: {
+        farmId,
+        search: search.trim() || undefined,
+        unitId: options?.unitId,
+        variantId: options?.variantId,
+        excludeMapped: options?.excludeMapped ? "true" : undefined,
+        page: options?.page,
+        pageSize: options?.pageSize,
+      },
+    },
+  );
 }
