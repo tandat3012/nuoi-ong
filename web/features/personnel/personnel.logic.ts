@@ -69,6 +69,31 @@ const fieldMessages: Record<string, string> = {
   warehouseIds: "Nơi làm việc: chọn tối đa 100 kho hợp lệ, không trùng nhau.",
 };
 
+export const VN_PHONE_REGEX = /^0[35789][0-9]{8}$/;
+
+export function validateWorkProfileFields(profile: {
+  employeeCode: string | null;
+  jobTitle: string | null;
+  phone: string | null;
+  note: string | null;
+}): Record<string, string> {
+  const errors: Record<string, string> = {};
+  const phone = profile.phone?.trim() ?? "";
+  if (phone && !VN_PHONE_REGEX.test(phone)) {
+    errors.phone = fieldMessages.phone;
+  }
+  if ((profile.employeeCode?.trim().length ?? 0) > 50) {
+    errors.employeeCode = fieldMessages.employeeCode;
+  }
+  if ((profile.jobTitle?.trim().length ?? 0) > 100) {
+    errors.jobTitle = fieldMessages.jobTitle;
+  }
+  if ((profile.note?.trim().length ?? 0) > 4000) {
+    errors.note = fieldMessages.note;
+  }
+  return errors;
+}
+
 export function personnelError(error: unknown): {
   code: string | undefined;
   message: string;

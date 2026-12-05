@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/shared/components/ui/button";
 import { ErrorAlert } from "@/shared/components/ui/error-alert";
+import { FieldError } from "@/shared/components/ui/field-error";
 import { Input } from "@/shared/components/ui/input";
 import { personnelError } from "@/features/personnel/personnel.logic";
 import { useAuthenticatedRequest } from "../hooks/use-authenticated-request";
@@ -23,6 +24,15 @@ export function ChangeInitialPassword() {
   const [newPassword, setNewPassword] = useState("");
   const [confirmation, setConfirmation] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const clearFieldError = (field: string) => {
+    setFieldErrors((prev) => {
+      if (!(field in prev)) return prev;
+      const next = { ...prev };
+      delete next[field];
+      return next;
+    });
+  };
   const errorFocus = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (error) errorFocus.current?.focus();
@@ -53,16 +63,30 @@ export function ChangeInitialPassword() {
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (newPassword !== confirmation) {
-      setError("Mật khẩu xác nhận chưa khớp.");
-      return;
+    const nextErrors: Record<string, string> = {};
+    if (!currentPassword) {
+      nextErrors.currentPassword = "Vui lòng nhập mật khẩu hiện tại.";
     }
-    if (currentPassword === newPassword) {
-      setError("Mật khẩu mới phải khác mật khẩu ban đầu.");
+    if (!newPassword) {
+      nextErrors.newPassword = "Vui lòng nhập mật khẩu mới.";
+    } else if (newPassword.length < 8 || newPassword.length > 1024) {
+      nextErrors.newPassword = "Mật khẩu mới phải có từ 8 đến 1024 ký tự.";
+    } else if (currentPassword && currentPassword === newPassword) {
+      nextErrors.newPassword = "Mật khẩu mới phải khác mật khẩu ban đầu.";
+    }
+    if (!confirmation) {
+      nextErrors.confirmation = "Vui lòng nhập lại mật khẩu mới.";
+    } else if (newPassword && newPassword !== confirmation) {
+      nextErrors.confirmation = "Mật khẩu xác nhận chưa khớp.";
+    }
+    if (Object.keys(nextErrors).length > 0) {
+      setFieldErrors(nextErrors);
+      setError(null);
       return;
     }
     setBusy(true);
     setError(null);
+    setFieldErrors({});
     try {
       await request("/auth/change-initial-password", {
         method: "POST",
@@ -74,7 +98,13 @@ export function ChangeInitialPassword() {
       setChanged(true);
       await signOut({ redirectUrl: "/sign-in" });
     } catch (cause) {
-      setError(personnelError(cause).message);
+      const parsed = personnelError(cause);
+      setError(parsed.message);
+      const mapped: Record<string, string> = { ...parsed.fieldErrors };
+      if (parsed.fieldErrors.initialPassword && !mapped.newPassword) {
+        mapped.newPassword = parsed.fieldErrors.initialPassword;
+      }
+      setFieldErrors(mapped);
     } finally {
       setBusy(false);
     }
@@ -106,40 +136,70 @@ export function ChangeInitialPassword() {
           </Button>
         </>
       ) : required ? (
-        <form onSubmit={submit} className="space-y-4">
+        <form noValidate onSubmit={submit} className="space-y-4">
           <label className="block space-y-1 text-sm font-medium">
-            <span>Mật khẩu hiện tại</span>
+            <span>Mật khẩu hiện tại <span className="text-destructive">*</span></span>
             <Input
               type="password"
               autoComplete="current-password"
               required
               maxLength={1024}
+              hasError={!!fieldErrors.currentPassword}
+              aria-describedby={
+                fieldErrors.currentPassword ? "current-password-error" : undefined
+              }
               value={currentPassword}
-              onChange={(event) => setCurrentPassword(event.target.value)}
+              onChange={(event) => {
+                setCurrentPassword(event.target.value);
+                clearFieldError("currentPassword");
+              }}
+            />
+            <FieldError
+              id="current-password-error"
+              message={fieldErrors.currentPassword}
             />
           </label>
           <label className="block space-y-1 text-sm font-medium">
-            <span>Mật khẩu mới</span>
+            <span>Mật khẩu mới <span className="text-destructive">*</span></span>
             <Input
               type="password"
               autoComplete="new-password"
               required
               minLength={8}
               maxLength={1024}
+              hasError={!!fieldErrors.newPassword}
+              aria-describedby={
+                fieldErrors.newPassword ? "new-password-error" : undefined
+              }
               value={newPassword}
-              onChange={(event) => setNewPassword(event.target.value)}
+              onChange={(event) => {
+                setNewPassword(event.target.value);
+                clearFieldError("newPassword");
+              }}
             />
+            <FieldError id="new-password-error" message={fieldErrors.newPassword} />
           </label>
           <label className="block space-y-1 text-sm font-medium">
-            <span>Nhập lại mật khẩu mới</span>
+            <span>Nhập lại mật khẩu mới <span className="text-destructive">*</span></span>
             <Input
               type="password"
               autoComplete="new-password"
               required
               minLength={8}
               maxLength={1024}
+              hasError={!!fieldErrors.confirmation}
+              aria-describedby={
+                fieldErrors.confirmation ? "confirm-password-error" : undefined
+              }
               value={confirmation}
-              onChange={(event) => setConfirmation(event.target.value)}
+              onChange={(event) => {
+                setConfirmation(event.target.value);
+                clearFieldError("confirmation");
+              }}
+            />
+            <FieldError
+              id="confirm-password-error"
+              message={fieldErrors.confirmation}
             />
           </label>
           <Button type="submit" isLoading={busy}>

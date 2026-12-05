@@ -5,6 +5,7 @@ import {
   canEditMember,
   canManagePersonnel,
   personnelError,
+  validateWorkProfileFields,
 } from "./personnel.logic.ts";
 
 test("rejected input identifies fields and permits correction; uncertain creation stays locked", () => {
@@ -145,4 +146,26 @@ test("credential failures never display transport messages, bodies, or exception
       "string",
     );
   }
+});
+
+test("validateWorkProfileFields flags invalid VN phone and overlong fields per key", () => {
+  const errs = validateWorkProfileFields({
+    employeeCode: "x".repeat(51),
+    jobTitle: "y".repeat(101),
+    phone: "0123456789",
+    note: "z".repeat(4001),
+  });
+  assert.match(errs.phone, /10 chữ số/);
+  assert.match(errs.employeeCode, /50/);
+  assert.match(errs.jobTitle, /100/);
+  assert.match(errs.note, /4000/);
+  assert.deepEqual(
+    validateWorkProfileFields({
+      employeeCode: "NV01",
+      jobTitle: "Kỹ thuật",
+      phone: "0912345678",
+      note: null,
+    }),
+    {},
+  );
 });
