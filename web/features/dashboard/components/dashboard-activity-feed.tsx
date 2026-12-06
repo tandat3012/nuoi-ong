@@ -4,6 +4,7 @@ import * as React from 'react';
 import Link from 'next/link';
 import { History, ArrowRight, User } from 'lucide-react';
 import { useAuthenticatedRequest } from '@/features/auth';
+import { ApiError } from '@/shared/api/client';
 import { HISTORY_ACTION_LABELS, HISTORY_ENTITY_LABELS } from '@/features/history/history.logic';
 import type { AuditLogPage } from '@/features/history/types/history';
 import { Skeleton } from '@/shared/components/ui/skeleton';
@@ -44,6 +45,7 @@ export function DashboardActivityFeed({ farmId }: ActivityFeedProps) {
   const [data, setData] = React.useState<AuditLogPage | null>(null);
   const [isLoading, setIsLoading] = React.useState(true);
   const [hasError, setHasError] = React.useState(false);
+  const [isForbidden, setIsForbidden] = React.useState(false);
   const [retry, setRetry] = React.useState(0);
 
   React.useEffect(() => {
@@ -55,12 +57,18 @@ export function DashboardActivityFeed({ farmId }: ActivityFeedProps) {
         if (!cancelled) {
           setData(res);
           setHasError(false);
+          setIsForbidden(false);
           setIsLoading(false);
         }
       })
-      .catch(() => {
+      .catch((error: unknown) => {
         if (!cancelled) {
-          setHasError(true);
+          if (error instanceof ApiError && error.status === 403) {
+            setIsForbidden(true);
+            setHasError(false);
+          } else {
+            setHasError(true);
+          }
           setIsLoading(false);
         }
       });
@@ -69,6 +77,8 @@ export function DashboardActivityFeed({ farmId }: ActivityFeedProps) {
       cancelled = true;
     };
   }, [request, farmId, retry]);
+
+  if (isForbidden) return null;
 
   return (
     <div className="flex h-full flex-col justify-between rounded-2xl border border-[#ead8c4] bg-[#fffefd] p-5 shadow-[0_2px_10px_rgba(93,55,27,0.06)] sm:p-6">
