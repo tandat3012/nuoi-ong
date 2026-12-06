@@ -207,10 +207,11 @@ export function StoreOrdersList({
                 {orders.map((order) => {
                   const selected = selectedOrderId === order.id;
                   return (
-                    <button
+                    <Link
                       key={order.id}
-                      type="button"
-                      onClick={() => onSelectOrder?.(order.id)}
+                      href={`/store-orders/${encodeURIComponent(order.id)}`}
+                      onMouseEnter={() => onSelectOrder?.(order.id)}
+                      onFocus={() => onSelectOrder?.(order.id)}
                       aria-current={selected ? "true" : undefined}
                       className={`group flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-orange-50 focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-orange-500 ${selected ? "bg-orange-50" : "bg-white"}`}
                     >
@@ -232,7 +233,7 @@ export function StoreOrdersList({
                         </span>
                       </span>
                       <ChevronRight className={`size-5 shrink-0 text-stone-600 transition-transform group-hover:translate-x-0.5 ${selected ? "text-orange-700" : ""}`} />
-                    </button>
+                    </Link>
                   );
                 })}
                 {!orders.length && <p className="p-8 text-center text-sm text-muted-foreground">Không có đơn hàng phù hợp.</p>}
