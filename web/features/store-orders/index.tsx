@@ -12,7 +12,7 @@ import { Eye } from "lucide-react";
 import { StoreOrderCustomer } from "./components/store-order-customer";
 import { StoreOrderReports } from "./components/store-order-reports";
 import { StoreOrdersList } from "./components/store-orders-list";
-import { StoreOrderDesignedDetailScreen } from "./components/store-order-designed-detail";
+import { StoreOrderDetail } from "./components/store-order-detail";
 
 export function StoreOrdersScreen() {
   const { data, selectedFarmId } = useAuthContext();
@@ -54,7 +54,22 @@ export function StoreOrdersScreen() {
 }
 
 export function StoreOrderDetailScreen({ id }: { id: string }) {
-  return <StoreOrderDesignedDetailScreen id={id} />;
+  const { data, selectedFarmId } = useAuthContext();
+  const membership = data.memberships.find(
+    ({ farm }) => farm.id === selectedFarmId,
+  );
+  if (!membership || !canManageOrders(membership.roles))
+    return (
+      <ErrorAlert message="Bạn không có quyền xử lý đơn hàng trong trại đang chọn." />
+    );
+  return (
+    <StoreOrderDetail
+      key={`${membership.farm.id}:${id}`}
+      farmId={membership.farm.id}
+      id={id}
+      canWrite
+    />
+  );
 }
 
 export function StoreOrderCustomerScreen({ userId }: { userId: string }) {
