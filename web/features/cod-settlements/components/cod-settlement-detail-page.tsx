@@ -1,14 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState, type ReactNode } from "react";
+import { useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { ArrowLeft, Banknote, Clock3, FileText, Package } from "lucide-react";
 import { useFarmMembership } from "@/features/auth";
 import { Badge } from "@/shared/components/ui/badge";
 import { Button } from "@/shared/components/ui/button";
 import { ErrorAlert } from "@/shared/components/ui/error-alert";
+import { FieldError } from "@/shared/components/ui/field-error";
 import { BeeLoader } from "@/shared/components/ui/bee-loader";
 import { useConfirm } from "@/shared/components/ui/confirm-dialog";
+import { Textarea } from "@/shared/components/ui/textarea";
 import { cn } from "@/shared/lib/utils";
 import { COD_SETTLEMENT_STATUS_LABELS, COD_SETTLEMENT_STATUS_VARIANTS, formatCodMoney, matchesSettlementOrderQuery } from "../cod-settlements.logic";
 import { useCodSettlementDetail } from "../hooks/use-cod-settlement-detail";
@@ -25,15 +27,40 @@ export function CodSettlementDetailPage({ id, backTab = "review" }: { id: string
 function SettlementDetail({ farmId, id, backTab }: { farmId: string; id: string; backTab: "submit" | "mine" | "review" }) {
   const [ask, confirmDialog] = useConfirm();
   const [searchQuery, setSearchQuery] = useState("");
+  const [rejecting, setRejecting] = useState(false);
+  const [reason, setReason] = useState("");
   const {
-    detail, loadError, actionError, isBusy,
-    canCancelThis, canManageStore, reload, cancel,
+    detail, loadError, actionError, setActionError, isBusy,
+    canReviewThis, canCancelThis, canManageStore, reload, confirm, reject, cancel,
   } = useCodSettlementDetail(farmId, id, () => undefined);
   const orders = detail?.orders ?? EMPTY_ORDERS;
   const filteredOrders = useMemo(
     () => orders.filter((order) => matchesSettlementOrderQuery(order, searchQuery)),
     [orders, searchQuery],
   );
+
+  async function handleConfirm() {
+    if (!detail) return;
+    const ok = await ask({
+      title: `Xác nhận nhận tiền ${detail.code}`,
+      description: `Bạn xác nhận đã nhận đủ ${formatCodMoney(detail.totalAmount)} (${detail.orderCount} đơn COD) từ ${detail.shipperName} và chuyển toàn bộ sang trạng thái đã nhận tiền COD?`,
+      confirmLabel: "Xác nhận đã nhận tiền",
+    });
+    if (ok) await confirm();
+  }
+
+  async function handleReject(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const trimmed = reason.trim();
+    if (!trimmed) {
+      setActionError("Vui lòng nhập lý do từ chối.");
+      return;
+    }
+    if (await reject(trimmed)) {
+      setRejecting(false);
+      setReason("");
+    }
+  }
 
   async function handleCancel() {
     if (!detail) return;
@@ -55,10 +82,81 @@ function SettlementDetail({ farmId, id, backTab }: { farmId: string; id: string;
       <nav aria-label="Đường dẫn" className="flex flex-wrap items-center gap-2 text-sm text-stone-600"><Link href="/" aria-label="Trang chủ" className="hover:text-orange-800">⌂</Link><span>›</span><Link href="/store-orders" className="hover:text-orange-800">Cửa hàng</Link><span>›</span><Link href={`/cod-settlements?tab=${backTab}`} className="hover:text-orange-800">Kết toán COD</Link><span>›</span><span className="font-semibold text-[#54240f]">Chi tiết phiếu {detail.code}</span></nav>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-3"><BackLink tab={backTab} /><span className="hidden text-stone-300 sm:inline">|</span><h1 className="text-2xl font-bold tracking-tight text-[#54240f] sm:text-3xl">Phiếu nộp COD: {detail.code}</h1><Badge variant={COD_SETTLEMENT_STATUS_VARIANTS[detail.status]} className="font-semibold">{COD_SETTLEMENT_STATUS_LABELS[detail.status]}</Badge></div>
-        {canCancelThis && <div className="flex flex-wrap gap-2"><Button variant="destructive" isLoading={isBusy} onClick={() => void handleCancel()}>Hủy phiếu</Button></div>}
+        {(canReviewThis || canCancelThis) && (
+          <div className="flex flex-wrap gap-2">
+            {canReviewThis && !rejecting && (
+              <>
+                <Button isLoading={isBusy} onClick={() => void handleConfirm()}>
+                  Xác nhận đã nhận tiền
+                </Button>
+                <Button
+                  variant="outline"
+                  disabled={isBusy}
+                  onClick={() => {
+                    setRejecting(true);
+                    setActionError(null);
+                  }}
+                >
+                  Từ chối
+                </Button>
+              </>
+            )}
+            {canCancelThis && (
+              <Button variant="destructive" isLoading={isBusy} onClick={() => void handleCancel()}>
+                Hủy phiếu
+              </Button>
+            )}
+          </div>
+        )}
       </div>
       <p className="-mt-2 text-sm text-stone-600">Được nộp lúc: {formatDate(detail.submittedAt)}</p>
       {actionError && <ErrorAlert message={actionError} />}
+      {canReviewThis && rejecting && (
+        <form
+          noValidate
+          onSubmit={(event) => void handleReject(event)}
+          className="space-y-3 rounded-xl border border-destructive/30 bg-destructive/5 p-4 text-sm"
+        >
+          <label className="block space-y-1">
+            <span className="font-medium">
+              Lý do từ chối <span className="text-destructive">*</span>
+            </span>
+            <Textarea
+              value={reason}
+              hasError={Boolean(actionError && !reason.trim())}
+              onChange={(event) => {
+                setReason(event.target.value);
+                if (actionError) setActionError(null);
+              }}
+              required
+              minLength={1}
+              maxLength={1000}
+              placeholder="Ví dụ: Thiếu tiền mặt đơn DH000012, vui lòng kiểm tra lại"
+              disabled={isBusy}
+            />
+            <FieldError
+              message={actionError && !reason.trim() ? actionError : null}
+            />
+          </label>
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              disabled={isBusy}
+              onClick={() => {
+                setRejecting(false);
+                setReason("");
+                setActionError(null);
+              }}
+            >
+              Hủy nhập lý do
+            </Button>
+            <Button type="submit" variant="destructive" isLoading={isBusy}>
+              Xác nhận từ chối
+            </Button>
+          </div>
+        </form>
+      )}
 
       <div className="grid gap-3 xl:grid-cols-2">
         <InfoCard title="Thông tin phiếu" icon={<FileText className="size-5 text-orange-700" />}>
